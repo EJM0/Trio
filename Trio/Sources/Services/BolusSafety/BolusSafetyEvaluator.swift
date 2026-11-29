@@ -57,7 +57,7 @@ extension BolusSafetyRejection {
         case let .exceedsMaxBolus(maxBolus):
             return String(
                 localized:
-                "The bolus cannot be larger than the pump setting max bolus (\(maxBolus.description))."
+                "The bolus cannot be larger than the pump setting max bolus (\(maxBolus.formatted(.insulin)))."
             )
         case .iobUnavailable:
             return String(

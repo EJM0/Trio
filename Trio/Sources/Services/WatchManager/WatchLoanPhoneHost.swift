@@ -598,7 +598,7 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
     }
 
     func auditNotice(units: Double, isShortfall: Bool) {
-        let number = Formatter.bolusFormatter.string(from: Decimal(units).rounded(scale: 2) as NSNumber) ?? "\(units)"
+        let number = Decimal(units).rounded(scale: 2).formatted(.insulin)
         let amount = "\(number) \(HKUnit.internationalUnit().localizedShortUnitString)"
         if isShortfall {
             issue(

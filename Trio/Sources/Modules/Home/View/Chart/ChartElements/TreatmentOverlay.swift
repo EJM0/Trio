@@ -126,7 +126,7 @@ struct TreatmentOverlay: View {
                 path: TreatmentTriangleSymbol(pointsDown: true).path(in: rect),
                 color: .insulin,
                 label: labelled
-                    ? Text(Formatter.bolusFormatter.string(from: amount as NSDecimalNumber) ?? "")
+                    ? Text(amount.formatted(.insulin))
                     .font(.caption2).foregroundStyle(Color.primary)
                     : nil,
                 labelPoint: CGPoint(x: rect.midX, y: rect.minY - Self.labelSpacing),

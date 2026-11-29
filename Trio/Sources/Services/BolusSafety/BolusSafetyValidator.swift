@@ -5,27 +5,19 @@ import Swinject
 /// Shared safety checks applied to any bolus command originating outside the main bolus UI
 /// (remote notifications, Shortcuts, Apple Watch, etc.). Keeps validation logic consistent across call sites.
 protocol BolusSafetyValidator {
-    /// - Parameter lookbackStart: start of the window used for the recent-bolus 20% check.
-    ///   Defaults to `now - BolusSafetyEvaluator.recentBolusWindowMinutes`. Callers that know when the
-    ///   command was originally issued (e.g. APNS payload timestamp) should pass that instead so the
-    ///   check covers any bolus since the command was sent.
+    /// Max bolus, max IOB, and the recent-bolus 20% check over the last
+    /// `BolusSafetyEvaluator.recentBolusWindowMinutes`.
     /// - Parameter overriding: checks the user has seen fail and chosen to bolus through. Only checks whose
     ///   `canBeOverridden` is true are skipped.
-    func validate(
-        bolusAmount: Decimal,
-        lookbackStart: Date?,
-        overriding: Set<BolusSafetyCheck>
-    ) async throws -> BolusSafetyResult
+    func validate(bolusAmount: Decimal, overriding: Set<BolusSafetyCheck>) async throws -> BolusSafetyResult
+    /// Max bolus and max IOB only, for callers that check recent treatments themselves.
+    func validateLimits(bolusAmount: Decimal) -> BolusSafetyResult
     func fetchTotalRecentBolusAmount(since date: Date) async throws -> Decimal
 }
 
 extension BolusSafetyValidator {
     func validate(bolusAmount: Decimal) async throws -> BolusSafetyResult {
-        try await validate(bolusAmount: bolusAmount, lookbackStart: nil, overriding: [])
-    }
-
-    func validate(bolusAmount: Decimal, lookbackStart: Date?) async throws -> BolusSafetyResult {
-        try await validate(bolusAmount: bolusAmount, lookbackStart: lookbackStart, overriding: [])
+        try await validate(bolusAmount: bolusAmount, overriding: [])
     }
 }
 
@@ -37,13 +29,18 @@ final class BaseBolusSafetyValidator: BolusSafetyValidator, Injectable {
         injectServices(resolver)
     }
 
-    func validate(
-        bolusAmount: Decimal,
-        lookbackStart: Date?,
-        overriding: Set<BolusSafetyCheck>
-    ) async throws -> BolusSafetyResult {
-        let windowStart = lookbackStart
-            ?? Date().addingTimeInterval(-Double(BolusSafetyEvaluator.recentBolusWindowMinutes * 60))
+    func validateLimits(bolusAmount: Decimal) -> BolusSafetyResult {
+        let inputs = BolusSafetyInputs(
+            maxBolus: settingsManager.pumpSettings.maxBolus,
+            maxIOB: settingsManager.preferences.maxIOB,
+            currentIOB: iobService.currentIOB,
+            totalRecentBolus: 0
+        )
+        return BolusSafetyEvaluator.evaluate(bolusAmount: bolusAmount, inputs: inputs, overriding: [.recentBolus])
+    }
+
+    func validate(bolusAmount: Decimal, overriding: Set<BolusSafetyCheck>) async throws -> BolusSafetyResult {
+        let windowStart = Date().addingTimeInterval(-Double(BolusSafetyEvaluator.recentBolusWindowMinutes * 60))
         let inputs = BolusSafetyInputs(
             maxBolus: settingsManager.pumpSettings.maxBolus,
             maxIOB: settingsManager.preferences.maxIOB,

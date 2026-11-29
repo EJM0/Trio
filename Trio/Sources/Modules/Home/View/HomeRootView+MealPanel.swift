@@ -28,15 +28,11 @@ extension Home.RootView {
     }
 
     func basalRateLabel(_ rate: Decimal) -> String {
-        let value = Formatter.decimalFormatterWithTwoFractionDigits
-            .string(from: NSDecimalNumber(decimal: rate)) ?? "\(rate)"
-        return value + String(localized: " U/hr", comment: "Unit per hour with space")
+        rate.formatted(.insulin) + String(localized: " U/hr", comment: "Unit per hour with space")
     }
 
     func basalRateAccessibilityLabel(_ rate: Decimal) -> String {
-        let value = Formatter.decimalFormatterWithTwoFractionDigits
-            .string(from: NSDecimalNumber(decimal: rate)) ?? "\(rate)"
-        return value + " " + UnitSpelling.spoken("U/hr")
+        rate.formatted(.insulin) + " " + UnitSpelling.spoken("U/hr")
     }
 
     /// The meal slot has two states: the live IOB / COB / delivery-rate row, and — while the
@@ -212,6 +208,7 @@ extension Home.RootView {
         // cf. https://github.com/nightscout/Trio/issues/1381
         let isSnoozed = state.alarmsSnoozeUntil > state.timerDate
         let remainingMinutes = max(Int(ceil(state.alarmsSnoozeUntil.timeIntervalSince(max(state.timerDate, Date())) / 60)), 0)
+        let remaining = Duration.seconds(remainingMinutes * 60)
 
         Button {
             showSnoozeSheet = true
@@ -221,7 +218,7 @@ extension Home.RootView {
                     HStack(spacing: 5) {
                         Image(systemName: "bell.slash.fill")
                             .font(.callout)
-                        Text("\(remainingMinutes) m")
+                        Text(remaining.formattedTimeSpan(.minutes))
                             .font(.callout).fontWeight(.bold).fontDesign(.rounded)
                     }
                     .padding(.vertical, 5)
@@ -249,8 +246,8 @@ extension Home.RootView {
         .accessibilityValue(Text(
             isSnoozed
                 ? String(
-                    format: String(localized: "snoozed, %d minutes remaining", comment: "Accessibility: alarm snooze"),
-                    remainingMinutes
+                    localized: "snoozed, \(remaining.formattedSpokenTimeSpan(.minutes)) remaining",
+                    comment: "Accessibility: alarm snooze; %@ is a duration like \"15 minutes\". Word it so %@ stays unchanged."
                 )
                 : String(localized: "active", comment: "Accessibility: alarms active")
         ))

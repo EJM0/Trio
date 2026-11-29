@@ -48,7 +48,7 @@ struct ForecastChart: View {
             badge(color: .blue) {
                 Text("IOB").font(.caption2.weight(.semibold)).opacity(0.8)
                 Text(
-                    (Formatter.bolusFormatter.string(from: totalInsulin as NSNumber) ?? totalInsulin.description) + " "
+                    totalInsulin.formatted(.insulin) + " "
                         + String(localized: "U", comment: "Insulin unit").trimmingCharacters(in: .whitespaces)
                 )
             }

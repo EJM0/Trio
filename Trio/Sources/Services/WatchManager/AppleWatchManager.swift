@@ -1173,7 +1173,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     private func passesBolusSafetyChecks(_ amount: Decimal, overriding: Set<BolusSafetyCheck>) async -> Bool {
         let result: BolusSafetyResult
         do {
-            result = try await bolusSafetyValidator.validate(bolusAmount: amount, lookbackStart: nil, overriding: overriding)
+            result = try await bolusSafetyValidator.validate(bolusAmount: amount, overriding: overriding)
         } catch {
             warning(.bolus, "Watch bolus blocked, the safety checks could not run", error: error)
             sendAcknowledgment(
