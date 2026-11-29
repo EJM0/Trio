@@ -50,7 +50,7 @@ struct ForecastChart: View {
             HStack {
                 Image(systemName: "syringe.fill")
                 Text(
-                    "\(Formatter.bolusFormatter.string(from: totalInsulin as NSNumber) ?? totalInsulin.description) "
+                    "\(totalInsulin.formatted(.insulin)) "
                 ) + Text(String(localized: "U", comment: "Insulin unit"))
             }
             .font(.footnote)
