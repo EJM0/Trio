@@ -10,11 +10,16 @@ extension Home {
 
         @Environment(\.managedObjectContext) var moc
         @Environment(\.colorScheme) var colorScheme
+        @Environment(\.verticalSizeClass) var verticalSizeClass
+        @Environment(\.layoutDirection) var layoutDirection
         @Environment(AppState.self) var appState
 
         @State var state = StateModel()
 
         @State var settingsPath = NavigationPath()
+        /// When the user last left the settings tab with a screen pushed, or `nil` while they are
+        /// on it — wall clock, so time spent with the app backgrounded counts.
+        @State private var settingsLeftAt: Date?
         @State var settingsSearchHighlight = SettingsSearchHighlight()
         @State var isStatusPopupPresented = false
         @State var showCancelAlert = false
@@ -26,6 +31,11 @@ extension Home {
         @State var showTreatments = false
         @State var selectedTab: Int = 0
         static let treatmentTabTag = 4
+
+        /// How long the settings tab keeps the screen the user was on after they leave it.
+        /// A hop to the home screen to check a number and straight back lands where they were;
+        /// coming back later starts at the settings root, as before.
+        static let settingsPathRetention: TimeInterval = 30
         @State var showQuickPickTreatmentsPicker = false
         @State var showQuickPickTreatmentsNoHistory = false
         @State var showPumpSelection: Bool = false
@@ -35,22 +45,31 @@ extension Home {
         @State var showSnoozeSheet: Bool = false
         @State var showManualGlucose: Bool = false
         @State var showReleaseNotes: Bool = false
+        @State var trioOnWatch = TrioOnWatchPhoneModel()
+        @State var showTrioOnWatch = false
+        @State var watchStartDrag = TrioOnWatchStartDrag()
+        /// True while a touch holds the glucose; resets on its own when the system cancels the touch.
+        @GestureState var glucoseTouched = false
         @ObservedObject var releaseNotesService = ReleaseNotesService.shared
         // Pull-down-to-force-loop (see HomeRootView+Refresh.swift)
         @State var pullOffset: CGFloat = 0
         @State var isRefreshArmed = false
         @State var isForcingLoop = false
         @State var notificationsDisabled = false
-        /// Date under the finger while the chart is scrubbed, else nil. Owned here because the
-        /// readout lives in the meal slot, outside the chart.
+        /// Date under the finger while the main chart is being scrubbed, else nil. Owned
+        /// here because the readout lives in the meal slot, outside the chart.
         @State var chartSelection: Date? = nil
-        /// Last scrub position that resolved to a reading / a determination. The readout renders
-        /// from these, so holes decay instead of flickering the slot (see `updateChartReadout`).
+        /// Last scrub position that resolved to a glucose reading / to a determination. The
+        /// readout renders from these, not from `chartSelection`, so holes in either series
+        /// decay instead of flickering the slot (see `updateChartReadout`).
         /// They outlive the readout itself — it needs values to fade out with.
         @State var chartReadoutDate: Date? = nil
         @State var chartReadoutDeterminationDate: Date? = nil
         /// Whether the readout owns the meal slot. The one thing the fade is keyed on.
         @State var isChartReadoutVisible = false
+        /// Where the display cutout sits, and how wide it is. Re-read on every rotation
+        /// (see `HousingInsetsReader`); zero in portrait.
+        @State var housingInsets = HousingInsets()
 
         @FetchRequest(fetchRequest: OverrideStored.fetch(
             NSPredicate.lastActiveOverride,
@@ -63,6 +82,13 @@ extension Home {
             ascending: false,
             fetchLimit: 1
         )) var latestTempTarget: FetchedResults<TempTargetStored>
+
+        /// iPhone held sideways. A compact height is the phone-landscape signal specifically:
+        /// iPad stays regular in both orientations, so it keeps the full dashboard.
+        ///
+        /// Gates the whole landscape treatment — chart-only layout, no tab bar, no treatment
+        /// button (see `HomeRootView+Landscape`).
+        var isLandscapeChart: Bool { verticalSizeClass == .compact }
 
         var historySFSymbol: String {
             if #available(iOS 17.0, *) {
@@ -89,6 +115,7 @@ extension Home {
                     glucoseColorScheme: state.glucoseColorScheme,
                     displayXgridLines: state.displayXgridLines,
                     displayYgridLines: state.displayYgridLines,
+                    showGlucoseEpisodes: state.showGlucoseEpisodes,
                     thresholdLines: state.thresholdLines,
                     state: state,
                     selection: $chartSelection
@@ -98,7 +125,7 @@ extension Home {
             .frame(height: chartHeight)
             .overlay(alignment: .bottomTrailing) {
                 chartInfoButton
-                    .offset(x: 0, y: -18)
+                    .offset(x: 0, y: -10)
             }
             .overlay(alignment: .topLeading) {
                 if let profileName = state.activeTherapyProfileName {
@@ -145,66 +172,44 @@ extension Home {
             }
         }
 
-        /// Rate pill: what the pump delivers, and whether the temp is the user's own.
-        private var currentBasalReadout: (label: String, accessibilityLabel: String, isManual: Bool)? {
-            switch state.activeBasalDelivery {
-            case .none:
-                return nil
-            case .suspended:
-                let label = String(localized: "Suspended", comment: "Basal delivery suspended on the pump")
-                return (label, label, false)
-            case let .temp(rate):
-                let manual = state.manualTempBasal
-                let label = basalRateLabel(rate)
-                let spoken = manual
-                    ? String(
-                        localized: "Manual basal \(basalRateAccessibilityLabel(rate))",
-                        comment: "Accessibility: manual temp basal rate the user set on the pump"
-                    )
-                    : basalRateAccessibilityLabel(rate)
-                return (label, spoken, manual)
-            case let .scheduled(rate):
-                return (basalRateLabel(rate), basalRateAccessibilityLabel(rate), false)
-            }
-        }
-
-        private func basalRateLabel(_ rate: Decimal) -> String {
-            rate.formatted(.insulin) + String(localized: " U/hr", comment: "Unit per hour with space")
-        }
-
-        private func basalRateAccessibilityLabel(_ rate: Decimal) -> String {
-            rate.formatted(.insulin) + " " + UnitSpelling.spoken("U/hr")
-        }
-
         @ViewBuilder private var chartInfoButton: some View {
-            Button {
+            ChartOverlayButton(systemImage: "info") {
                 state.isLegendPresented.toggle()
-            } label: {
-                // styled to match the alarm bell pill in the meal row
-                Image(systemName: "info")
-                    .font(.callout)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
-                    .frame(width: 32, height: 32)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.primary.opacity(0.4), lineWidth: 2)
-                    )
-                    .accessibilityLabel(Text("Chart legend"))
             }
-            .buttonStyle(.plain)
-            .contentShape(Circle())
+            .accessibilityLabel(Text("Chart legend"))
             .padding(.bottom, 6)
-            // same trailing inset as the alarm bell in the meal row
+            // same trailing inset as the meal row
             .padding(.trailing, 16)
         }
 
         @ViewBuilder func mainViewElements(_ geo: GeometryProxy) -> some View {
+            if isLandscapeChart {
+                // Sideways the chart claims the whole display, safe area included: it runs
+                // under the sensor housing behind a frost rather than stopping short of it,
+                // and flush to every other edge, none of which has hardware to protect. All
+                // edges, not just the horizontal ones — leaving the bottom inset in place
+                // left the home-indicator strip standing there as a black band under the
+                // chart, which reads as a border rather than as a margin.
+                //
+                // The reader below therefore reports the full size — and, having had the safe
+                // area taken off it, no insets at all, which is why the housing is measured
+                // off the window instead (`HousingInsets`).
+                GeometryReader { fullGeo in
+                    landscapeChart(geo: fullGeo, housing: housingInsets)
+                }
+                .ignoresSafeArea()
+                .modifier(HousingInsetsReader(insets: $housingInsets))
+                .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
+            } else {
+                portraitDashboard(geo)
+            }
+        }
+
+        /// The dashboard proper: header, meal slot, chart, bottom zone, pull-to-loop.
+        @ViewBuilder private func portraitDashboard(_ geo: GeometryProxy) -> some View {
             // viewport-sized content: rubber-bands for the pull-down, never scrolls
             ScrollView(.vertical, showsIndicators: false) {
                 dashboardContent(geo)
-                    .padding(.top, isForcingLoop ? HomeLayout.refreshIndicatorHeight : 0)
-                    .animation(.easeInOut(duration: 0.25), value: isForcingLoop)
                     .background(
                         GeometryReader { g in
                             Color.clear.preference(
@@ -263,10 +268,11 @@ extension Home {
 
                 mealPanel()
                     .frame(height: HomeLayout.mealSlotHeight)
-                    // Fades the readout in and out. Keyed on visibility, not on the date: a
-                    // scrub step leaves the flag alone, so only the swap animates and the
-                    // values inside keep updating unanimated.
-                    .animation(ChartSelectionLookup.readoutFade, value: isChartReadoutVisible)
+                    // No `.animation(_:value:)` here: the fade is driven from the mutation
+                    // site, in `updateChartReadout`. See `ChartSelectionLookup.readoutFade`
+                    // — the container form animated the arrival but dropped the departure,
+                    // because by the time the slot empties the view carrying the modifier is
+                    // already on its way out.
                     .task(id: chartSelection) { await updateChartReadout() }
 
                 mainChart(geo: geo)
@@ -288,8 +294,37 @@ extension Home {
             .task {
                 await releaseNotesService.load()
             }
+            .task {
+                trioOnWatch.attach(resolver)
+                #if DEBUG
+                    if TrioOnWatchPhoneFixture.current?.opensSheet == true { showTrioOnWatch = true }
+                    switch TrioOnWatchPhoneFixture.current?.opens {
+                    case "treatments": state.showModal(for: .treatmentView)
+                    case "adjustments": selectedTab = 2
+                    case "settings": selectedTab = 3
+                    default: break
+                    }
+                #endif
+                while !Task.isCancelled {
+                    await trioOnWatch.refresh()
+                    if state.watchLoopSpans != trioOnWatch.spans { state.watchLoopSpans = trioOnWatch.spans }
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                }
+            }
+            .onChange(of: trioOnWatch.status.replacesLoopRing, initial: true) { _, watchHasPump in
+                state.watchHoldsPump = watchHasPump
+            }
+            .sheet(isPresented: $showTrioOnWatch) {
+                #if DEBUG
+                    TrioOnWatchSheet(model: trioOnWatch, presents: TrioOnWatchPhoneFixture.current?.dialog)
+                #else
+                    TrioOnWatchSheet(model: trioOnWatch)
+                #endif
+            }
             .navigationTitle("Home")
             .navigationBarHidden(true)
+            // sideways the chart owns the screen; the bar would spend a fifth of its height
+            .toolbar(isLandscapeChart ? .hidden : .visible, for: .tabBar)
             .blur(radius: state.isLoopStatusPresented ? 3 : 0)
             .sheet(isPresented: $state.isLoopStatusPresented) {
                 LoopStatusView(state: state)
@@ -325,54 +360,66 @@ extension Home {
                     PumpConfig.PumpSettingsView(
                         pumpManager: pumpManager,
                         bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                        watchLoanGate: resolver.resolve(WatchLoanGate.self)!,
                         completionDelegate: state,
                         setupDelegate: state
                     )
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+                    .ignoresSafeArea(.all, edges: .bottom)
                 } else if let pumpEntry = state.setupPumpEntry {
                     PumpConfig.PumpSetupView(
                         pumpEntry: pumpEntry,
                         pumpInitialSettings: state.pumpInitialSettings,
                         bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                        watchLoanGate: resolver.resolve(WatchLoanGate.self)!,
                         completionDelegate: state,
                         setupDelegate: state
                     )
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+                    .ignoresSafeArea(.all, edges: .bottom)
                 }
             }
             // CGM RELATED
             .sheet(isPresented: $state.shouldDisplayCGMSetupSheet) {
-                switch state.cgmCurrent.type {
-                case .nightscout,
-                     .none,
-                     .simulator,
-                     .xdrip:
-                    CGMSettings.CustomCGMOptionsView(
-                        resolver: self.resolver,
-                        state: state.cgmStateModel,
-                        cgmCurrent: state.cgmCurrent,
-                        deleteCGM: state.deleteCGM
-                    )
-                    .environment(settingsSearchHighlight)
-                case .plugin:
-                    if let fetchGlucoseManager = state.fetchGlucoseManager,
-                       let cgmManager = fetchGlucoseManager.cgmManager,
-                       state.cgmCurrent.type == fetchGlucoseManager.cgmGlucoseSourceType,
-                       state.cgmCurrent.id == fetchGlucoseManager.cgmGlucosePluginId
-                    {
-                        CGMSettings.CGMSettingsView(
-                            cgmManager: cgmManager,
-                            bluetoothManager: state.provider.apsManager.bluetoothManager!,
-                            unit: state.settingsManager.settings.units,
-                            completionDelegate: state
+                Group {
+                    switch state.cgmCurrent.type {
+                    case .nightscout,
+                         .none,
+                         .simulator,
+                         .xdrip:
+                        CGMSettings.CustomCGMOptionsView(
+                            resolver: self.resolver,
+                            state: state.cgmStateModel,
+                            cgmCurrent: state.cgmCurrent,
+                            deleteCGM: state.deleteCGM
                         )
-                    } else {
-                        CGMSettings.CGMSetupView(
-                            CGMType: state.cgmCurrent,
-                            bluetoothManager: state.provider.apsManager.bluetoothManager!,
-                            unit: state.settingsManager.settings.units,
-                            completionDelegate: state,
-                            setupDelegate: state,
-                            pluginCGMManager: self.state.pluginCGMManager
-                        )
+                        .environment(settingsSearchHighlight)
+                    case .plugin:
+                        if let fetchGlucoseManager = state.fetchGlucoseManager,
+                           let cgmManager = fetchGlucoseManager.cgmManager,
+                           state.cgmCurrent.type == fetchGlucoseManager.cgmGlucoseSourceType,
+                           state.cgmCurrent.id == fetchGlucoseManager.cgmGlucosePluginId
+                        {
+                            CGMSettings.CGMSettingsView(
+                                cgmManager: cgmManager,
+                                bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                                unit: state.settingsManager.settings.units,
+                                completionDelegate: state
+                            )
+                            .ignoresSafeArea(.keyboard, edges: .bottom)
+                            .ignoresSafeArea(.all, edges: .bottom)
+                        } else {
+                            CGMSettings.CGMSetupView(
+                                CGMType: state.cgmCurrent,
+                                bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                                unit: state.settingsManager.settings.units,
+                                completionDelegate: state,
+                                setupDelegate: state,
+                                pluginCGMManager: self.state.pluginCGMManager
+                            )
+                            .ignoresSafeArea(.keyboard, edges: .bottom)
+                            .ignoresSafeArea(.all, edges: .bottom)
+                        }
                     }
                 }
             }
@@ -402,11 +449,13 @@ extension Home {
                     let carbsRequiredBadge: String? = carbsRequiredBadgeValue
 
                     NavigationStack { mainView() }
-                        .tabItem { Label("", systemImage: "chart.xyaxis.line").accessibilityLabel(Text("Main")) }
+                        .tabItem { Label("", systemImage: "chart.xyaxis.line") }
                         .badge(carbsRequiredBadge).tag(0)
+                        .accessibilityLabel(Text("Main"))
 
                     NavigationStack { History.RootView(resolver: resolver) }
-                        .tabItem { Label("", systemImage: historySFSymbol).accessibilityLabel(Text("History")) }.tag(1)
+                        .tabItem { Label("", systemImage: historySFSymbol) }.tag(1)
+                        .accessibilityLabel(Text("History"))
 
                     Spacer()
                         // nbsp title + empty image: invisible item that still
@@ -423,7 +472,8 @@ extension Home {
                             Label(
                                 "",
                                 systemImage: "slider.horizontal.2.gobackward"
-                            ).accessibilityLabel(Text("Adjustments")) }.tag(2)
+                            ) }.tag(2)
+                        .accessibilityLabel(Text("Adjustments"))
 
                     NavigationStack(path: self.$settingsPath) {
                         Settings.RootView(resolver: resolver) }
@@ -431,25 +481,38 @@ extension Home {
                         .tabItem { Label(
                             "",
                             systemImage: "gear"
-                        ).accessibilityLabel(Text("Settings")) }.tag(3)
+                        ) }.tag(3)
+                        .accessibilityLabel(Text("Settings"))
                 }
                 .tint(Color.tabBar)
 
                 // fixed distance from the physical screen bottom; immune to
                 // safe-area changes (keyboard, accessories)
-                GeometryReader { geo in
-                    treatmentButton
-                        .position(treatmentButtonPosition(in: geo))
+                if !isLandscapeChart {
+                    GeometryReader { geo in
+                        treatmentButton
+                            .position(treatmentButtonPosition(in: geo))
+                    }
+                    .ignoresSafeArea(.all, edges: .bottom)
                 }
-                .ignoresSafeArea(.all, edges: .bottom)
             }
             .ignoresSafeArea(.container, edges: .bottom)
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .blur(radius: state.waitForSuggestion ? 8 : 0)
-            .onChange(of: selectedTab) {
-                if selectedTab != 3, !settingsPath.isEmpty {
+            .onChange(of: selectedTab) { syncSettingsPath() }
+        }
+
+        /// Drops the settings navigation stack once the user has been away from that tab for
+        /// longer than `settingsPathRetention`. Resetting on the way back rather than on the way
+        /// out is what makes the short hop away free; programmatic pushes survive either way.
+        private func syncSettingsPath() {
+            if selectedTab == 3 {
+                if let leftAt = settingsLeftAt, Date().timeIntervalSince(leftAt) > Self.settingsPathRetention {
                     settingsPath = NavigationPath()
                 }
+                settingsLeftAt = nil
+            } else if settingsLeftAt == nil, !settingsPath.isEmpty {
+                settingsLeftAt = Date()
             }
         }
 
@@ -495,6 +558,8 @@ extension Home {
                     state.showModal(for: .treatmentView)
                 }
                 .onLongPressGesture(minimumDuration: 0.5) {
+                    // carbs stored here wouldn't reach the watch; Treatments says why
+                    guard !trioOnWatch.status.replacesLoopRing else { return state.showModal(for: .treatmentView) }
                     guard state.enableQuickPickTreatments else { return }
                     let impactHeavy = UIImpactFeedbackGenerator(style: .heavy)
                     impactHeavy.impactOccurred()
@@ -508,22 +573,6 @@ extension Home {
                     }
                 }
                 .accessibilityLabel(Text("Add Treatment"))
-                .accessibilityAddTraits(.isButton)
-                // the tap/long-press gestures are invisible to VoiceOver; expose both
-                .accessibilityAction {
-                    state.showModal(for: .treatmentView)
-                }
-                .accessibilityAction(named: Text("Quick Pick Treatments")) {
-                    guard state.enableQuickPickTreatments else { return }
-                    Task {
-                        await state.loadQuickPickTreatmentSuggestions()
-                        if state.quickPickBolusSuggestions.isEmpty, state.quickPickCarbSuggestions.isEmpty {
-                            showQuickPickTreatmentsNoHistory = true
-                        } else {
-                            showQuickPickTreatmentsPicker = true
-                        }
-                    }
-                }
         }
 
         private var carbsRequiredBadgeValue: String? {
@@ -583,14 +632,11 @@ extension Home {
                 }
                 .tint(Color.tabBar)
 
-                treatmentButton
-            }.ignoresSafeArea(.keyboard, edges: .bottom).blur(radius: state.waitForSuggestion ? 8 : 0)
-                .onChange(of: selectedTab) {
-                    // reset only when leaving Settings; programmatic pushes survive the switch
-                    if selectedTab != 3, !settingsPath.isEmpty {
-                        settingsPath = NavigationPath()
-                    }
+                if !isLandscapeChart {
+                    treatmentButton
                 }
+            }.ignoresSafeArea(.keyboard, edges: .bottom).blur(radius: state.waitForSuggestion ? 8 : 0)
+                .onChange(of: selectedTab) { syncSettingsPath() }
         }
 
         var body: some View {
@@ -600,6 +646,24 @@ extension Home {
                 if state.waitForSuggestion {
                     CustomProgressView(text: String(localized: "Updating IOB...", comment: "Progress text when updating IOB"))
                 }
+
+                if watchStartDrag.isActive {
+                    TrioOnWatchStartOverlay(
+                        drag: watchStartDrag,
+                        model: trioOnWatch,
+                        ring: { glucoseRing },
+                        onEnd: { showTrioOnWatch = true }
+                    )
+                }
+            }
+            // Landscape exists for the Home chart alone; every other tab is portrait-only
+            // (see `OrientationGate`).
+            .onAppear { OrientationGate.setAllowsLandscape(selectedTab == 0) }
+            .onChange(of: selectedTab) { _, newValue in
+                // The treatment tag is a transient bounce, not a destination (see
+                // `modernTabSelection`); acting on it would flip the app to portrait and back.
+                guard newValue != RootView.treatmentTabTag else { return }
+                OrientationGate.setAllowsLandscape(newValue == 0)
             }
             .sheet(isPresented: $showQuickPickTreatmentsPicker) {
                 QuickPickTreatmentsView(
@@ -610,6 +674,19 @@ extension Home {
                     },
                     isPresented: $showQuickPickTreatmentsPicker
                 )
+            }
+            .alert(
+                String(localized: "Start Trio on Watch?", comment: "Drag-to-watch Start confirmation title"),
+                isPresented: $watchStartDrag.isConfirming
+            ) {
+                Button(String(localized: "Start", comment: "Drag-to-watch Start confirmation button")) {
+                    Task { await watchStartDrag.handOff(model: trioOnWatch) }
+                }
+                Button(String(localized: "Cancel"), role: .cancel) {
+                    withAnimation(.spring(duration: 0.3)) { watchStartDrag.reset() }
+                }
+            } message: {
+                Text(TrioOnWatchStartDrag.confirmationText(patch: trioOnWatch.status.pumpIsPatch))
             }
             .alert(
                 String(

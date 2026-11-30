@@ -30,9 +30,12 @@ struct BolusInputView: View {
         // recommendation itself is zero). In that case there is nothing to bolus, so
         // offer a plain "Log Carbs" action instead of a dead-end disabled button.
         let isCarbsOnly = state.carbsAmount > 0 && adjustedBolusAmount <= 0
+        // while the watch holds the pump, the phone's low-glucose warning (DD-8)
+        let lowWarning = isCarbsOnly ? nil : LoanTreatments.host?.lowGlucoseBolusWarning()
         let actionButtonLabel = isCarbsOnly
             ? String(localized: "No Bolus, Log Carbs", comment: "Button Label to Log Carbs on Watch")
-            : String(localized: "Enact Bolus")
+            : lowWarning?
+            .shouldConfirm == true ? String(localized: "Ignore Warning and Enact Bolus") : String(localized: "Enact Bolus")
 
         VStack {
             if state.showBolusCalculationProgress {
@@ -50,12 +53,11 @@ struct BolusInputView: View {
                     .scenePadding()
                 } else {
                     if state.carbsAmount > 0 {
-                        // Display the current carb amount
-                        HStack {
-                            Text("Carbs:").bold().font(.subheadline).padding(.leading)
-                            Text("\(state.carbsAmount) g").font(.subheadline).foregroundStyle(Color.orange)
-                            Spacer()
-                        }
+                        // The current carb amount; the icon and color say what it is, so it needs no title.
+                        Label("\(state.carbsAmount) g", systemImage: "fork.knife")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color.orange)
                     }
 
                     Spacer()
@@ -107,10 +109,10 @@ struct BolusInputView: View {
                         .disabled(bolusAmount >= effectiveBolusLimit)
                     }.padding(.horizontal)
 
-                    Text("Insulin")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .padding(.bottom)
+                    if state.isReducedBolusAvailable || state.isSuperBolusAvailable {
+                        bolusOptions
+                            .padding(.top, 4)
+                    }
 
                     Spacer()
 
@@ -120,8 +122,19 @@ struct BolusInputView: View {
                             .foregroundColor(.loopRed)
                     }
 
+                    if let lowWarning {
+                        Text(lowWarning.message)
+                            .font(.footnote)
+                            .foregroundColor(.loopRed)
+                    }
+
                     Button(actionButtonLabel) {
-                        if isCarbsOnly {
+                        if isCarbsOnly, let host = LoanTreatments.host, state.isEntryFresh() {
+                            let grams = state.carbsAmount
+                            state.clearEntry()
+                            Task { await host.addCarbs(Decimal(grams)) }
+                            navigationPath.append(LoanCarbsSaved(grams: grams))
+                        } else if isCarbsOnly {
                             state.sendCarbsEntry(state.carbsAmount)
                             navigationPath.append(NavigationDestinations.acknowledgmentPending)
                         } else {
@@ -136,7 +149,7 @@ struct BolusInputView: View {
                     Text(String(
                         format: "\(String(localized: "Recommended:", comment: "Recommended bolus on Watch")) %.1f \(String(localized: "U", comment: "Insulin unit"))",
                         NSDecimalNumber(decimal: state.recommendedBolus).doubleValue
-                    ))
+                    ) + selectedBolusOptionSuffix)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -161,7 +174,16 @@ struct BolusInputView: View {
             state.markEntryEdited()
             // Set initial bolus amount to recommended value
             // Only do this if user has not updated amount previously, e.g., when navigating to next and then back to this view
-            if bolusAmount == 0 {
+            // while the watch holds the pump, limits and the recommendation come from the watch, not the phone
+            if let host = LoanTreatments.host, let limits = host.bolusLimits {
+                state.maxBolus = limits.maxBolus
+                state.bolusIncrement = limits.increment
+                if bolusAmount == 0 {
+                    let carbs = Decimal(state.carbsAmount)
+                    // lands through onChange(of: recommendedBolus), which also fills the amount
+                    Task { state.recommendedBolus = await host.recommendBolus(carbs: carbs)?.insulinCalculated ?? 0 }
+                }
+            } else if bolusAmount == 0 {
                 state.requestBolusRecommendation()
                 bolusAmount = Double(truncating: NSDecimalNumber(decimal: state.recommendedBolus))
             }
@@ -173,5 +195,75 @@ struct BolusInputView: View {
                 bolusAmount = Double(truncating: NSDecimalNumber(decimal: newValue))
             }
         }
+    }
+
+    // MARK: - Reduced and super bolus
+
+    /// The phone's "Reduced Bolus" and "Super Bolus" options, offered when enabled in its settings. Mutually
+    /// exclusive; each change asks the phone for a new recommendation, which then replaces the amount.
+    private var bolusOptions: some View {
+        HStack(spacing: 6) {
+            if state.isReducedBolusAvailable {
+                bolusOptionButton(
+                    String(localized: "Reduced", comment: "Short bolus option label on the watch bolus screen"),
+                    systemImage: "arrow.down",
+                    accessibilityName: String(localized: "Reduced Bolus"),
+                    isOn: state.useReducedBolus
+                ) {
+                    state.useReducedBolus.toggle()
+                    if state.useReducedBolus { state.useSuperBolus = false }
+                    state.requestBolusRecommendation()
+                }
+            }
+            if state.isSuperBolusAvailable {
+                bolusOptionButton(
+                    String(localized: "Super", comment: "Short bolus option label on the watch bolus screen"),
+                    systemImage: "bolt.fill",
+                    accessibilityName: String(localized: "Super Bolus"),
+                    isOn: state.useSuperBolus
+                ) {
+                    state.useSuperBolus.toggle()
+                    if state.useSuperBolus { state.useReducedBolus = false }
+                    state.requestBolusRecommendation()
+                }
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    /// Names the active option after the recommendation, so it is clear the amount includes it.
+    private var selectedBolusOptionSuffix: String {
+        if state.useReducedBolus {
+            return " (\(String(localized: "Reduced", comment: "Short bolus option label on the watch bolus screen")))"
+        }
+        if state.useSuperBolus {
+            return " (\(String(localized: "Super", comment: "Short bolus option label on the watch bolus screen")))"
+        }
+        return ""
+    }
+
+    private func bolusOptionButton(
+        _ title: String,
+        systemImage: String,
+        accessibilityName: String,
+        isOn: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.titleAndIcon)
+                .font(.caption2)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(isOn ? Color.white : Color.primary)
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity)
+                .background(isOn ? Color.insulin : Color.secondary.opacity(0.25), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityName)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

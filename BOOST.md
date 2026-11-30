@@ -199,6 +199,31 @@ The sleep detector is advanced on the loop cadence (not only on HealthKit callba
 - **Pure NS `boostV5_*` RT fields** (`6067ec9a6d`, `2554b7f963`, `e0f18ddd0e` shadow field) — the underlying *behaviors* (confirm‑gate refactor, cumulative‑cap enforcement, composed‑floor computation) are ported; only the every‑cycle NS RT visibility fields are not (Trio surfaces state via the compact reason tag).
 - **Simple Mode pref masking** (`4dba4d534b`, `1629141b38`) — Simple Mode is an AndroidAPS preference‑masking layer with no Trio equivalent; the follow‑up raw‑read bypass across the shadow + HealthConnect ingest paths is likewise N/A (Trio has no Simple Mode, and reads activity/HR from HealthKit rather than HealthConnect).
 
+## Trio on Watch (this branch)
+
+This branch adds Boost to Trio on Watch, where the watch holds the pump during a loan and loops itself.
+
+- **One second pass for both devices.** `BoostSecondPass` (moved out of `OpenAPS`) runs after `OrefRun.determine` on
+  the phone and inside `OrefRun.run(_, boost: true)` in the watch loop. Previews and the watch's autosens refresh run
+  without it.
+- **State hand-over.** `BoostLoanState` carries Boost's running and learned state (V5 hypothesis, ML ring buffer,
+  activity and sleep snapshot, sleep history, meal times, the composed-floor gate) to the watch with the grant and
+  back with every record batch. Each real Boost cycle stamps it; the newer side wins, so a late batch never rolls the
+  phone back. The confirm-tranche hold stays in memory and is dropped at a hand-over, which fails safe.
+- **Sensing.** `BoostActivitySensor` is `BoostActivityMonitor`'s refresh, shared: the phone runs it from its Health
+  store plus the watch's feed; during a loan the watch runs it from its own Health store after each loop's commands
+  (the next loop reads it). Additions over AAPS:
+  - the watch sends heart rate (one value a minute), steps and Core Motion activity at each CGM wake while Boost is on
+    (`BoostWatchFeed`); per window the more active of phone and watch counts, fresh for 10 minutes;
+  - motion: running or cycling is exercise without steps, any movement holds the inactivity raise off;
+  - the night window learns from Health's recorded sleep (28 nights, from 7 on) before the detector's own sessions.
+- **Smoothing.** The watch smooths its loan readings with the same Adaptive Smoothing pass as the phone
+  (`AdaptiveGlucoseSmoothing`, 34 h window), starting from the phone's learned smoother state in the grant.
+- **Cycle log.** Each Boost cycle, phone or watch, appends a line to `Documents/logs/BoostCycles.jsonl` on the
+  phone; `scripts/boost_report.py` reports lows and hypo-risk calibration, dosing, V5 meal detection and activity.
+- **Insulin-need watch.** Once a day the last 5 days' mean TDD against the 30 before; a change beyond 1.5 standard
+  deviations sends a notification (`BoostInsulinNeed`).
+
 ## Testing
 
 Two layers: deterministic **unit tests** of the pure core, and **backtests** that replay the port

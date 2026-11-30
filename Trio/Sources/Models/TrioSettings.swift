@@ -15,6 +15,12 @@ enum BolusShortcutLimit: String, JSON, CaseIterable, Identifiable {
     }
 }
 
+// Hinzugefügt, um den Fehler "Cannot find type in scope" und die Protokoll-Konformität zu lösen
+enum GlucoseNotificationsOption: String, Codable, Equatable, CaseIterable {
+    case enabled
+    case disabled
+}
+
 struct TrioSettings: JSON, Equatable, Encodable {
     var units: GlucoseUnits = .mgdL
     var dosingMode: DosingMode = .open
@@ -45,12 +51,14 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var glucoseColorScheme: GlucoseColorScheme = .dynamicColor
     var xGridLines: Bool = true
     var yGridLines: Bool = true
+    var showGlucoseEpisodes: Bool = true
     var hideInsulinBadge: Bool = false
     var allowDilution: Bool = false
     var insulinConcentration: Decimal = 1
     var showCobIobChart: Bool = true
     var rulerMarks: Bool = true
     var bolusDisplayThreshold: BolusDisplayThreshold = .allUnits
+    var bolusDisplayThresholdMultiplier: Decimal = 1.3
     var forecastDisplayType: ForecastDisplayType = .cone
     var maxCarbs: Decimal = 250
     var maxFat: Decimal = 250
@@ -59,6 +67,12 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var showForecastWatch: Bool = false
     /// The watch’s own urgent low alarm sounds through Silent Mode.
     var useCriticalAlertsWatch: Bool = false
+    /// Trio on Watch: the watch can take over the pump and loop (with the build's TRIO_ON_WATCH).
+    var trioOnWatchEnabled: Bool = false
+    /// The phone leaves a copy with the watch after each loop; the watch can start from it without the phone.
+    var trioOnWatchWithoutPhone: Bool = false
+    /// The watch starts from the copy by itself when the phone has stopped looping.
+    var trioOnWatchFallback: Bool = false
     var watchComplicationCornerValue: WatchComplicationValue = WatchComplicationDefaults.cornerValue
     var watchComplicationSecondaryValue: WatchComplicationValue = WatchComplicationDefaults.secondaryValue
     var watchComplicationStaleMinutes: Int = WatchComplicationDefaults.staleMinutes
@@ -78,9 +92,28 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var displayGlucoseForecasts: Bool = false
     var bolusShortcut: BolusShortcutLimit = .notAllowed
     var timeInRangeType: TimeInRangeType = .timeInTightRange
+    var mealManagerScannerEnabled: Bool = false
+    var mealManagerOnlyCarbs: Bool = false
+    var openFoodFactsUsername: String = ""
+    var openFoodFactsPassword: String = ""
+    /// CoreBluetooth identifier of the paired scale; empty when none is paired.
+    var scaleID: String = ""
+    var scaleName: String = ""
     var homeStatsPanelFace: HomeStatsPanelFace = .timeInRange
     var homeStatsPanelRange: HomeStatsPanelRange = .today
     var requireAdjustmentsConfirmation: Bool = false
+
+    // MARK: - Fehlende Eigenschaften im Haupt-Struct ergänzt
+
+    var notificationsPump: Bool = false
+    var notificationsCgm: Bool = false
+    var notificationsCarb: Bool = false
+    var notificationsAlgorithm: Bool = false
+    var showGlucosePeaks: Bool = false
+    var glucoseNotificationsOption: GlucoseNotificationsOption = .enabled
+    var addSourceInfoToGlucoseNotifications: Bool = false
+    var lowGlucose: Decimal = 70
+    var highGlucose: Decimal = 180
 
     /// Selected Garmin watchface (Trio or SwissAlpine)
     var garminWatchface: GarminWatchface = .trio
@@ -137,6 +170,8 @@ extension TrioSettings: Decodable {
     /// Custom decoder to handle incomplete JSON and provide default values for missing fields
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        // Wir erstellen eine lokale, veränderbare Kopie ohne die Restriktionen des Haupt-Structs während des Inits
         var settings = TrioSettings()
 
         if let units = try? container.decode(GlucoseUnits.self, forKey: .units) {
@@ -158,7 +193,8 @@ extension TrioSettings: Decodable {
             settings.isDownloadEnabled = isDownloadEnabled
         }
 
-        if let useLocalGlucoseSource = try? container.decode(Bool.self, forKey: .useLocalGlucoseSource) {
+        if let useLocalGlucoseSource = try? container.decode(Bool.self, forKey: .useLocalGlucoseSource)
+        {
             settings.useLocalGlucoseSource = useLocalGlucoseSource
         }
 
@@ -190,11 +226,15 @@ extension TrioSettings: Decodable {
             settings.useCalendar = useCalendar
         }
 
-        if let displayCalendarIOBandCOB = try? container.decode(Bool.self, forKey: .displayCalendarIOBandCOB) {
+        if let displayCalendarIOBandCOB = try? container.decode(
+            Bool.self, forKey: .displayCalendarIOBandCOB
+        )
+        {
             settings.displayCalendarIOBandCOB = displayCalendarIOBandCOB
         }
 
-        if let displayCalendarEmojis = try? container.decode(Bool.self, forKey: .displayCalendarEmojis) {
+        if let displayCalendarEmojis = try? container.decode(Bool.self, forKey: .displayCalendarEmojis)
+        {
             settings.displayCalendarEmojis = displayCalendarEmojis
         }
 
@@ -210,7 +250,10 @@ extension TrioSettings: Decodable {
             settings.useFPUconversion = useFPUconversion
         }
 
-        if let individualAdjustmentFactor = try? container.decode(Decimal.self, forKey: .individualAdjustmentFactor) {
+        if let individualAdjustmentFactor = try? container.decode(
+            Decimal.self, forKey: .individualAdjustmentFactor
+        )
+        {
             settings.individualAdjustmentFactor = individualAdjustmentFactor
         }
 
@@ -242,11 +285,58 @@ extension TrioSettings: Decodable {
             settings.delay = delay
         }
 
-        if let carbsRequiredThreshold = try? container.decode(Decimal.self, forKey: .carbsRequiredThreshold) {
+        if let notificationsPump = try? container.decode(Bool.self, forKey: .notificationsPump) {
+            settings.notificationsPump = notificationsPump
+        }
+
+        if let notificationsCgm = try? container.decode(Bool.self, forKey: .notificationsCgm) {
+            settings.notificationsCgm = notificationsCgm
+        }
+
+        if let notificationsCarb = try? container.decode(Bool.self, forKey: .notificationsCarb) {
+            settings.notificationsCarb = notificationsCarb
+        }
+
+        if let notificationsAlgorithm = try? container.decode(
+            Bool.self, forKey: .notificationsAlgorithm
+        )
+        {
+            settings.notificationsAlgorithm = notificationsAlgorithm
+        }
+
+        if let glucoseNotificationsOption = try? container.decode(
+            GlucoseNotificationsOption.self,
+            forKey: .glucoseNotificationsOption
+        ) {
+            settings.glucoseNotificationsOption = glucoseNotificationsOption
+        }
+
+        if let addSourceInfoToGlucoseNotifications = try? container.decode(
+            Bool.self,
+            forKey: .addSourceInfoToGlucoseNotifications
+        ) {
+            settings.addSourceInfoToGlucoseNotifications = addSourceInfoToGlucoseNotifications
+        }
+
+        if let lowGlucose = try? container.decode(Decimal.self, forKey: .lowGlucose) {
+            settings.lowGlucose = lowGlucose
+        }
+
+        if let highGlucose = try? container.decode(Decimal.self, forKey: .highGlucose) {
+            settings.highGlucose = highGlucose
+        }
+
+        if let carbsRequiredThreshold = try? container.decode(
+            Decimal.self, forKey: .carbsRequiredThreshold
+        )
+        {
             settings.carbsRequiredThreshold = carbsRequiredThreshold
         }
 
-        if let showCarbsRequiredBadge = try? container.decode(Bool.self, forKey: .showCarbsRequiredBadge) {
+        if let showCarbsRequiredBadge = try? container.decode(
+            Bool.self, forKey: .showCarbsRequiredBadge
+        )
+        {
             settings.showCarbsRequiredBadge = showCarbsRequiredBadge
         }
 
@@ -262,7 +352,10 @@ extension TrioSettings: Decodable {
             settings.high = high
         }
 
-        if let glucoseColorScheme = try? container.decode(GlucoseColorScheme.self, forKey: .glucoseColorScheme) {
+        if let glucoseColorScheme = try? container.decode(
+            GlucoseColorScheme.self, forKey: .glucoseColorScheme
+        )
+        {
             settings.glucoseColorScheme = glucoseColorScheme
         }
 
@@ -272,6 +365,14 @@ extension TrioSettings: Decodable {
 
         if let yGridLines = try? container.decode(Bool.self, forKey: .yGridLines) {
             settings.yGridLines = yGridLines
+        }
+
+        if let showGlucoseEpisodes = try? container.decode(Bool.self, forKey: .showGlucoseEpisodes) {
+            settings.showGlucoseEpisodes = showGlucoseEpisodes
+        }
+
+        if let showGlucosePeaks = try? container.decode(Bool.self, forKey: .showGlucosePeaks) {
+            settings.showGlucosePeaks = showGlucosePeaks
         }
 
         if let showCobIobChart = try? container.decode(Bool.self, forKey: .showCobIobChart) {
@@ -294,15 +395,31 @@ extension TrioSettings: Decodable {
             settings.rulerMarks = rulerMarks
         }
 
-        if let bolusDisplayThreshold = try? container.decode(BolusDisplayThreshold.self, forKey: .bolusDisplayThreshold) {
+        if let bolusDisplayThreshold = try? container.decode(
+            BolusDisplayThreshold.self, forKey: .bolusDisplayThreshold
+        )
+        {
             settings.bolusDisplayThreshold = bolusDisplayThreshold
         }
 
-        if let forecastDisplayType = try? container.decode(ForecastDisplayType.self, forKey: .forecastDisplayType) {
+        if let bolusDisplayThresholdMultiplier = try? container.decode(
+            Decimal.self, forKey: .bolusDisplayThresholdMultiplier
+        )
+        {
+            settings.bolusDisplayThresholdMultiplier = bolusDisplayThresholdMultiplier
+        }
+
+        if let forecastDisplayType = try? container.decode(
+            ForecastDisplayType.self, forKey: .forecastDisplayType
+        )
+        {
             settings.forecastDisplayType = forecastDisplayType
         }
 
-        if let eA1cDisplayUnit = try? container.decode(EstimatedA1cDisplayUnit.self, forKey: .eA1cDisplayUnit) {
+        if let eA1cDisplayUnit = try? container.decode(
+            EstimatedA1cDisplayUnit.self, forKey: .eA1cDisplayUnit
+        )
+        {
             settings.eA1cDisplayUnit = eA1cDisplayUnit
         }
 
@@ -328,6 +445,18 @@ extension TrioSettings: Decodable {
 
         if let useCriticalAlertsWatch = try? container.decode(Bool.self, forKey: .useCriticalAlertsWatch) {
             settings.useCriticalAlertsWatch = useCriticalAlertsWatch
+        }
+
+        if let value = try? container.decode(Bool.self, forKey: .trioOnWatchEnabled) {
+            settings.trioOnWatchEnabled = value
+        }
+
+        if let value = try? container.decode(Bool.self, forKey: .trioOnWatchWithoutPhone) {
+            settings.trioOnWatchWithoutPhone = value
+        }
+
+        if let value = try? container.decode(Bool.self, forKey: .trioOnWatchFallback) {
+            settings.trioOnWatchFallback = value
         }
 
         if let value = try? container.decode(WatchComplicationValue.self, forKey: .watchComplicationCornerValue) {
@@ -389,6 +518,46 @@ extension TrioSettings: Decodable {
 
         if let timeInRangeType = try? container.decode(TimeInRangeType.self, forKey: .timeInRangeType) {
             settings.timeInRangeType = timeInRangeType
+        }
+
+        if let mealManagerScannerEnabled = try? container.decode(
+            Bool.self, forKey: .mealManagerScannerEnabled
+        )
+        {
+            settings.mealManagerScannerEnabled = mealManagerScannerEnabled
+        } else if let legacyValue = decodeLegacyBool(from: decoder, legacyKey: "barcodeScannerEnabled") {
+            // Migrate the pre-rename "barcodeScannerEnabled" key so existing users keep their opt-in.
+            settings.mealManagerScannerEnabled = legacyValue
+        }
+
+        if let mealManagerOnlyCarbs = try? container.decode(
+            Bool.self, forKey: .mealManagerOnlyCarbs
+        )
+        {
+            settings.mealManagerOnlyCarbs = mealManagerOnlyCarbs
+        } else if let legacyValue = decodeLegacyBool(from: decoder, legacyKey: "barcodeScannerOnlyCarbs") {
+            // Migrate the pre-rename "barcodeScannerOnlyCarbs" key.
+            settings.mealManagerOnlyCarbs = legacyValue
+        }
+
+        if let openFoodFactsUsername = try? container.decode(
+            String.self, forKey: .openFoodFactsUsername
+        ) {
+            settings.openFoodFactsUsername = openFoodFactsUsername
+        }
+
+        if let openFoodFactsPassword = try? container.decode(
+            String.self, forKey: .openFoodFactsPassword
+        ) {
+            settings.openFoodFactsPassword = openFoodFactsPassword
+        }
+
+        if let scaleID = try? container.decode(String.self, forKey: .scaleID) {
+            settings.scaleID = scaleID
+        }
+
+        if let scaleName = try? container.decode(String.self, forKey: .scaleName) {
+            settings.scaleName = scaleName
         }
 
         if let homeStatsPanelFace = try? container.decode(HomeStatsPanelFace.self, forKey: .homeStatsPanelFace) {

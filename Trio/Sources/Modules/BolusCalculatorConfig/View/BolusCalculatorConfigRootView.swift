@@ -91,7 +91,9 @@ extension BolusCalculatorConfig {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Default: OFF").bold()
                         Text("Default Percent: 70%").bold()
-                        Text("Do not enable this feature until you have optimized your CR (carb ratio) setting.").bold()
+                        Text(
+                            "Do not enable this feature until you have optimized your CR (carb ratio) setting."
+                        ).bold()
                         Text(
                             "Enabling this setting adds a \"Reduced Bolus\" option to the bolus calculator. Once this feature is enabled, a percentage setting will appear for you to select."
                         )
@@ -127,7 +129,9 @@ extension BolusCalculatorConfig {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Default: OFF").bold()
                         Text("Default Percent: 100%").bold()
-                        Text("Do not enable this feature until you have optimized your CR (carb ratio) setting.").bold()
+                        Text(
+                            "Do not enable this feature until you have optimized your CR (carb ratio) setting."
+                        ).bold()
                         Text(
                             "Enabling this setting adds a \"Super Bolus\" option to the bolus calculator. Once this feature is enabled, a percentage setting will appear for you to select."
                         )
@@ -171,6 +175,191 @@ extension BolusCalculatorConfig {
                         )
                     }
                 )
+
+                Section(header: Text("Meal Manager")) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle(isOn: $state.mealManagerScannerEnabled) {
+                            Text(String(localized: "Enable Barcode Scanner"))
+                        }
+
+                        HStack(alignment: .center) {
+                            Text(String(localized: "Scan QR codes to enter carbs."))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button {
+                                hintLabel = String(localized: "Enable Barcode Scanner")
+                                selectedVerboseHint = AnyView(
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        Text("Default: OFF").bold()
+                                        Text(
+                                            "Enables barcode scanning to import nutritional data directly in the app."
+                                        )
+                                        Text(
+                                            "To add more than one food item, scan again. You can edit or remove each item in the list view."
+                                        )
+                                        Text(
+                                            "Optional: Add your OpenFoodFacts login in the sub-options below to reduce rate limits for anonymous requests and to upload corrections for wrong nutritional values directly to the OpenFoodFacts database."
+                                        )
+                                        Text(
+                                            "Nutritional data may be slightly inaccurate if manufacturers change product recipes over time. Please verify values on first scan. If you find incorrect data, edit it and submit the correction to the Open Food Facts database in their app to help improve data quality for everyone."
+                                        )
+                                    }
+                                )
+                                shouldDisplayHint = true
+                            } label: {
+                                Image(systemName: "questionmark.circle")
+                            }
+                            .buttonStyle(BorderlessButtonStyle())
+                        }
+
+                        if state.mealManagerScannerEnabled {
+                            Divider()
+
+                            Toggle(isOn: $state.mealManagerOnlyCarbs) {
+                                Text(String(localized: "Only Allow Carbs"))
+                            }
+
+                            HStack(alignment: .center) {
+                                Text(String(localized: "Do not allow logging of FTUs."))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button {
+                                    hintLabel = String(localized: "Only Allow Carbs from Barcode Scanner")
+                                    selectedVerboseHint = AnyView(
+                                        VStack(alignment: .leading, spacing: 10) {
+                                            Text("Default: OFF").bold()
+                                            Text(
+                                                "For users who only want to log carbs via the barcode scanner and not FTUs (fats, proteins, and fibers)."
+                                            )
+                                            Text(
+                                                "If \"Only Allow Carbs from Barcode Scanner\" is enabled, logging FTUs (fats, proteins, and fibers) is disabled."
+                                            )
+                                        }
+                                    )
+                                    shouldDisplayHint = true
+                                } label: {
+                                    Image(systemName: "questionmark.circle")
+                                }
+                                .buttonStyle(BorderlessButtonStyle())
+                            }
+
+                            Divider()
+
+                            HStack(alignment: .center) {
+                                Text(String(localized: "OpenFoodFacts Login"))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button {
+                                    hintLabel = String(localized: "OpenFoodFacts Login")
+                                    selectedVerboseHint = AnyView(
+                                        VStack(alignment: .leading, spacing: 10) {
+                                            Text(
+                                                "Logging in to OpenFoodFacts helps avoid stricter rate limits that apply to anonymous users."
+                                            )
+                                            Text(
+                                                "It also enables you to submit corrected nutrition values from edited scanned items back to the OpenFoodFacts database, helping improve data quality for everyone."
+                                            )
+                                        }
+                                    )
+                                    shouldDisplayHint = true
+                                } label: {
+                                    Image(systemName: "questionmark.circle")
+                                }
+                                .buttonStyle(BorderlessButtonStyle())
+                            }
+
+                            if !state.isOpenFoodFactsLoginSuccessful {
+                                TextField("Username", text: $state.openFoodFactsUsername)
+                                    .disableAutocorrection(true)
+                                    .autocapitalization(.none)
+                                    .textInputAutocapitalization(.never)
+
+                                Divider()
+                                    .padding(.vertical, 0.5)
+
+                                SecureField("Password", text: $state.openFoodFactsPassword)
+                                    .disableAutocorrection(true)
+                                    .autocapitalization(.none)
+                                    .textInputAutocapitalization(.never)
+
+                                Divider()
+                                    .padding(.vertical, 0.5)
+                            }
+
+                            if state.isOpenFoodFactsLoginSuccessful {
+                                Button(role: .destructive) {
+                                    state.disconnectAndRemoveOpenFoodFacts()
+                                } label: {
+                                    Text("Disconnect and Remove")
+                                        .font(.title3)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .buttonStyle(.bordered)
+                                .tint(Color.loopRed)
+                                .disabled(state.isOpenFoodFactsLoginInProgress)
+                                .padding(.top, 5)
+                            } else {
+                                Button {
+                                    state.loginToOpenFoodFacts()
+                                } label: {
+                                    Text("Login")
+                                        .font(.title3)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .buttonStyle(.bordered)
+                                .disabled(state.isOpenFoodFactsLoginInProgress)
+                                .padding(.top, 5)
+                            }
+
+                            if state.isOpenFoodFactsLoginInProgress {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                            }
+
+                            if let error = state.openFoodFactsLoginError, !error.isEmpty {
+                                Text(error)
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listRowBackground(Color.chart)
+                .settingsSearchTarget(label: String(localized: "meal manager"))
+                .settingsSearchTarget(label: String(localized: "Enable Barcode Scanner"))
+                .settingsSearchTarget(label: String(localized: "Only Allow Carbs"))
+                .settingsSearchTarget(label: String(localized: "OpenFoodFacts Login"))
+
+                Section(
+                    header: Text("Connected Scale"),
+                    content: {
+                        NavigationLink(
+                            destination: ScaleSettingsView(state: state),
+                            label: {
+                                HStack {
+                                    Text("Connect")
+                                    Spacer()
+                                    ZStack {
+                                        if !state.scaleID.isEmpty {
+                                            Image(systemName: "dot.radiowaves.left.and.right")
+                                            Image(systemName: "checkmark.circle.fill").foregroundColor(.green).font(
+                                                .caption2
+                                            )
+                                            .offset(x: 9, y: 6)
+                                        } else {
+                                            Image(systemName: "dot.radiowaves.left.and.right")
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                ).listRowBackground(Color.chart)
             }
             .listSectionSpacing(sectionSpacing)
             .sheet(isPresented: $shouldDisplayHint) {
@@ -182,7 +371,10 @@ extension BolusCalculatorConfig {
                     sheetTitle: String(localized: "Help", comment: "Help sheet title")
                 )
             }
-            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme))
+            .scrollContentBackground(.hidden).background(
+                appState.trioBackgroundColor(for: colorScheme)
+                    .ignoresSafeArea()
+            )
             .onAppear(perform: configureView)
             .navigationBarTitle("Bolus Calculator")
             .navigationBarTitleDisplayMode(.automatic)

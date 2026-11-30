@@ -4,6 +4,8 @@ enum WatchMessageKeys {
     static let units = "units"
     static let requestWatchUpdate = "requestWatchUpdate"
     static let watchState = "watchState"
+    /// Bool: Boost is on, so the watch sends its heart rate, steps and motion (`BoostWatchFeed`).
+    static let boostSensing = "boostSensing"
     static let acknowledged = "acknowledged"
     static let ackCode = "ackCode"
     static let message = "message"
@@ -17,6 +19,10 @@ enum WatchMessageKeys {
     static let activeBolusAmount = "activeBolusAmount"
     static let deliveredAmount = "deliveredAmount"
     static let bolusProgressTimestamp = "bolusProgressTimestamp"
+    /// Bolus safety checks (`BolusSafetyCheck` raw values) the user confirmed on the Watch to bolus through
+    static let overriddenBolusChecks = "overriddenBolusChecks"
+    /// When the phone asked the Watch to confirm a bolus past a safety check, on the phone's clock, sent back unchanged
+    static let bolusOverrideIssuedAt = "bolusOverrideIssuedAt"
 
     // Recommendation Keys
     static let requestBolusRecommendation = "requestBolusRecommendation"
@@ -38,12 +44,20 @@ enum WatchMessageKeys {
     static let iob = "iob"
     static let cob = "cob"
     static let lastLoopTime = "lastLoopTime"
-    static let lastLoopDate = "lastLoopDate"
     static let glucoseValues = "glucoseValues"
     static let minYAxisValue = "minYAxisValue"
     static let maxYAxisValue = "maxYAxisValue"
     static let overridePresets = "overridePresets"
     static let tempTargetPresets = "tempTargetPresets"
+
+    // Treatment markers on the glucose chart: epoch-second timestamps of the last 24 h, times only.
+    static let chartBoluses = "chartBoluses"
+    static let chartSMBs = "chartSMBs"
+    static let chartCarbs = "chartCarbs"
+    /// Each loop's IOB, COB and time over the last 24 h, for the chart's scrub line: parallel arrays, same length.
+    static let chartIob = "chartIob"
+    static let chartCob = "chartCob"
+    static let chartIobCobDates = "chartIobCobDates"
 
     // Limits and Settings Keys
     static let maxBolus = "maxBolus"
@@ -53,6 +67,14 @@ enum WatchMessageKeys {
     static let bolusIncrement = "bolusIncrement"
     static let confirmBolusFaster = "confirmBolusFaster"
 
+    // Bolus calculator options, mirroring the phone's Treatments view
+    /// Whether the options are enabled in the phone's settings ("fatty meals", "sweet meals").
+    static let isReducedBolusAvailable = "isReducedBolusAvailable"
+    static let isSuperBolusAvailable = "isSuperBolusAvailable"
+    /// Sent with `requestBolusRecommendation`; at most one of the two is set.
+    static let useReducedBolus = "useReducedBolus"
+    static let useSuperBolus = "useSuperBolus"
+    static let lastLoopDate = "lastLoopDate"
     static let lowGlucoseLimit = "lowGlucoseLimit"
     static let highGlucoseLimit = "highGlucoseLimit"
 
@@ -70,6 +92,10 @@ enum WatchMessageKeys {
     static let showForecastWatch = "showForecastWatch"
     /// Whether the watch's own urgent low alarm should use Critical Alerts.
     static let useCriticalAlertsWatch = "useCriticalAlertsWatch"
+    /// Trio on Watch's own setting, and its Allow Without iPhone and Fallback Loop.
+    static let trioOnWatchEnabled = "trioOnWatchEnabled"
+    static let trioOnWatchWithoutPhone = "trioOnWatchWithoutPhone"
+    static let trioOnWatchFallback = "trioOnWatchFallback"
     /// Latest CGM export for the watch's own sensor link; can be absent while the phone is starting.
     static let watchSensorConfiguration = "watchSensorConfiguration"
     /// The CGM's Read on Apple Watch; independent of whether the phone's CGM manager is loaded yet.

@@ -48,6 +48,7 @@ final class BaseTrioAlertManager: TrioAlertManager, Injectable {
 
     @Injected() private var alertHistoryStorage: AlertHistoryStorage!
     @Injected() private var broadcaster: Broadcaster!
+    @Injected() private var watchLoanGate: WatchLoanGate!
 
     let muter: AlertMuter
     private let throttler: AlertThrottler
@@ -189,22 +190,50 @@ final class BaseTrioAlertManager: TrioAlertManager, Injectable {
         // Honor `playsSound: false` (alert was issued with sound: nil) —
         // user explicitly opted out of audio on this alarm.
         guard let soundName = alert.sound?.filename else { return }
+        let playback = Self.playback(for: alert)
         Task { @MainActor in
             // AlarmKit pierces silent/Focus and survives app suspension.
             if alarmScheduler == nil { alarmScheduler = CriticalAlertAlarmScheduler() }
             let scheduled = alarmScheduler?.scheduleAlarm(for: alert) { [weak self] in
-                Task { @MainActor in self?.playAudioFallback(soundNamed: soundName, for: alert.identifier) }
+                Task { @MainActor in self?.playAudioFallback(soundNamed: soundName, for: alert.identifier, playback: playback) }
             } ?? false
             guard !scheduled else { return }
             // Fallback: in-process audio. Only sounds while Trio is running.
-            playAudioFallback(soundNamed: soundName, for: alert.identifier)
+            playAudioFallback(soundNamed: soundName, for: alert.identifier, playback: playback)
         }
     }
 
-    @MainActor private func playAudioFallback(soundNamed soundName: String, for identifier: Alert.Identifier) {
+    @MainActor private func playAudioFallback(
+        soundNamed soundName: String,
+        for identifier: Alert.Identifier,
+        playback: AlarmSoundPlayback = .untilAcknowledged
+    ) {
         if criticalAudioPlayer == nil { criticalAudioPlayer = CriticalAlertAudioPlayer() }
         criticalAudioOwner = identifier
-        criticalAudioPlayer?.play(soundNamed: soundName)
+        criticalAudioPlayer?.play(soundNamed: soundName, playback: playback)
+    }
+
+    /// The tier config's playback shape for this alarm, read at fire time rather
+    /// than carried on the `Alert`: a `.delayed` alarm arms long before it
+    /// sounds, and the user may have changed the setting in between.
+    private static func playback(for alert: Alert) -> AlarmSoundPlayback {
+        guard let entry = AlertCatalogRegistry.lookup(alert.identifier),
+              let tier = DeviceAlertSeverity(level: entry.interruptionLevel)
+        else { return glucosePlayback(for: alert) }
+        let now = Date()
+        let isNight = GlucoseAlertsStore.shared.configuration.isNight(at: now)
+        return DeviceAlertsStore.shared
+            .config(for: tier, at: now, isNight: isNight)?
+            .playback ?? .untilAcknowledged
+    }
+
+    /// Trio's own glucose alarms are not in the catalog — each one carries its
+    /// own trim settings, so the identifier names the alarm to read them from.
+    private static func glucosePlayback(for alert: Alert) -> AlarmSoundPlayback {
+        guard let alarmID = GlucoseAlertCoordinator.alarmID(from: alert.identifier),
+              let alarm = GlucoseAlertsStore.shared.alerts.first(where: { $0.id == alarmID })
+        else { return .untilAcknowledged }
+        return alarm.playback
     }
 
     @MainActor private func stopCriticalAudio(for identifier: Alert.Identifier) {
@@ -249,7 +278,15 @@ final class BaseTrioAlertManager: TrioAlertManager, Injectable {
                 debug(.alerts, "Alert \(alert.identifier.value) dropped, all variants in tier \(tier) disabled")
                 return
             }
-            effective = Self.applyDeviceSeverityConfig(config, entry: entry, to: alert)
+            // Per-concept silencing rides on top of the tier config: the alarm
+            // still reaches the user, it just arrives without a tone (and so
+            // without the critical-audio fallback, which keys off `sound`).
+            var resolved = config
+            if DeviceAlertsStore.shared.isSilenced(entry.concept) {
+                resolved.playsSound = false
+                debug(.alerts, "TrioAlertManager silenced tone for \(alert.identifier.value): concept opted out")
+            }
+            effective = Self.applyDeviceSeverityConfig(resolved, entry: entry, to: alert)
         } else {
             effective = alert
         }
@@ -385,6 +422,8 @@ final class BaseTrioAlertManager: TrioAlertManager, Injectable {
     private func acknowledgeOnDevice(identifier: Alert.Identifier) {
         guard let responder = queue.sync(execute: { responders[identifier.managerIdentifier]?.ref as? AlertResponder })
         else { return }
+        // Omnipod acknowledges with a pod command
+        guard !(responder is PumpManager) || watchLoanGate.permits("Alert acknowledgement", userInitiated: true) else { return }
         Task {
             do {
                 try await responder.acknowledgeAlert(alertIdentifier: identifier.alertIdentifier)

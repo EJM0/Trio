@@ -303,22 +303,9 @@ extension Home.RootView {
         }
     }
 
-    // same track pattern as BolusProgressBar, slightly slimmer
-    @ViewBuilder func remainingBar(_ fraction: Double?, tint: Color) -> some View {
-        GeometryReader { barGeo in
-            if let fraction {
-                RoundedRectangle(cornerRadius: 15)
-                    .fill(tint.opacity(0.85))
-                    .frame(width: barGeo.size.width * fraction, height: 4)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-            }
-        }
-        .frame(height: 4)
-    }
-
     @ViewBuilder func adjustmentView() -> some View {
         let tint = adjustmentTint
-        // concurrent override + temp target: halved tint, one remaining bar per half
+        // concurrent override + temp target: halved tint, one remaining shade per half
         let isConcurrent = overrideString != nil && tempTargetString != nil
 
         ZStack {
@@ -330,6 +317,22 @@ extension Home.RootView {
                 }
                 .clipShape(GlassChrome.panelShape)
             }
+            // remaining time reads as a shade filling the unit, matching the bolus panel;
+            // concurrent adjustments shade their own half from its own leading edge
+            Group {
+                if isConcurrent {
+                    HStack(spacing: 0) {
+                        PanelProgressShade(progress: overrideRemainingFraction ?? 0, tint: .purple)
+                        PanelProgressShade(progress: tempTargetRemainingFraction ?? 0, tint: .loopGreen)
+                    }
+                } else if let tint = tint {
+                    PanelProgressShade(
+                        progress: overrideRemainingFraction ?? tempTargetRemainingFraction ?? 0,
+                        tint: tint
+                    )
+                }
+            }
+            .clipShape(GlassChrome.panelShape)
             HStack {
                 if let overrideString = overrideString, let tempTargetString = tempTargetString {
                     // content halves match the tint halves so icons clear the seam
@@ -346,7 +349,7 @@ extension Home.RootView {
 
                             Spacer(minLength: 0)
 
-                            adjustmentsCancelView({
+                            if !trioOnWatch.status.replacesLoopRing { adjustmentsCancelView({
                                 if !latestTempTarget.isEmpty, !latestOverride.isEmpty {
                                     showCancelConfirmDialog = true
                                 } else if !latestOverride.isEmpty {
@@ -354,20 +357,21 @@ extension Home.RootView {
                                 } else if !latestTempTarget.isEmpty {
                                     showCancelAlert = true
                                 }
-                            })
+                            }) }
                         }
                         .frame(maxWidth: .infinity)
                     }
                 } else if let overrideString = overrideString {
                     adjustmentsOverrideView(overrideString)
                     Spacer()
-                    adjustmentsCancelOverrideView()
+                    // while Apple Watch loops, only the watch stops an adjustment
+                    if !trioOnWatch.status.replacesLoopRing { adjustmentsCancelOverrideView() }
 
                 } else if let tempTargetString = tempTargetString {
                     HStack {
                         adjustmentsTempTargetView(tempTargetString)
                         Spacer()
-                        adjustmentsCancelTempTargetView()
+                        if !trioOnWatch.status.replacesLoopRing { adjustmentsCancelTempTargetView() }
                     }
                 } else {
                     noActiveAdjustmentsView()
@@ -421,21 +425,6 @@ extension Home.RootView {
                 )
                 : nil
         )
-        .overlay(alignment: .bottom) {
-            // anchored like the bolus progress bar so both panels match
-            Group {
-                if isConcurrent {
-                    HStack(spacing: 6) {
-                        remainingBar(overrideRemainingFraction, tint: .purple)
-                        remainingBar(tempTargetRemainingFraction, tint: .loopGreen)
-                    }
-                } else if let tint = tint {
-                    remainingBar(overrideRemainingFraction ?? tempTargetRemainingFraction, tint: tint)
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 1)
-        }
         // whole panel navigates; the cancel buttons' own gestures take precedence
         .contentShape(Rectangle())
         .onTapGesture {
@@ -498,13 +487,12 @@ extension Home.RootView {
             .padding(.horizontal, 10)
             .padding(.trailing, 8)
             .frame(height: HomeLayout.bottomPanelHeight)
-            .glassPanel(tint: .insulin, tintOpacity: 0.18, strokeOpacity: 0.30)
-            .overlay(alignment: .bottom) {
-                // bar hugs the panel's bottom edge (the slot no longer has outer bottom padding)
-                BolusProgressBar(progress: progress)
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 1)
+            .background(alignment: .leading) {
+                // progress reads as a shade filling the glass unit instead of a hairline bar
+                PanelProgressShade(progress: progress, tint: .insulin)
+                    .clipShape(GlassChrome.panelShape)
             }
+            .glassPanel(tint: .insulin, tintOpacity: 0.18, strokeOpacity: 0.30)
             .padding(.horizontal, 10)
         }
     }
@@ -641,6 +629,7 @@ extension Home.RootView {
             tidepoolLoginRequired: state.tidepoolLoginRequired,
             hasUnacknowledgedReleaseNotes: releaseNotesService.hasUnacknowledgedNotes,
             dosingMode: state.dosingMode,
+            trioOnWatch: trioOnWatch.status.showsBanner,
             now: state.timerDate
         )
     }
@@ -766,6 +755,17 @@ extension Home.RootView {
                 tint: .orange
             ) {
                 openDosingModeSetting()
+            }
+        case .trioOnWatch:
+            let banner = trioOnWatch.status.banner(now: state.timerDate)
+            panelBanner(
+                systemImage: banner.symbol,
+                title: banner.title,
+                subtitle: banner.subtitle,
+                tint: banner.tint,
+                isCritical: banner.isCritical
+            ) {
+                showTrioOnWatch = true
             }
         case .stats:
             statsBanner()

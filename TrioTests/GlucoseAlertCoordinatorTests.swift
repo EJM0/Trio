@@ -1,38 +1,39 @@
 import Foundation
+import LoopKit
 import Testing
 
 @testable import Trio
 
 @Suite("Trio Alerts: GlucoseAlertCoordinator breach/retract") struct GlucoseAlertCoordinatorTests {
     @Test("low breaches at or below threshold 70") func lowBreach() {
-        #expect(GlucoseAlertCoordinator.breached(type: .low, latestMgDL: 70, thresholdMgDL: 70))
-        #expect(!GlucoseAlertCoordinator.breached(type: .low, latestMgDL: 71, thresholdMgDL: 70))
+        #expect(GlucoseAlarmEvaluation.breached(type: .low, latestMgDL: 70, thresholdMgDL: 70))
+        #expect(!GlucoseAlarmEvaluation.breached(type: .low, latestMgDL: 71, thresholdMgDL: 70))
     }
 
     @Test("low retracts only at threshold + margin (70 + 5)") func lowRetract() {
-        #expect(!GlucoseAlertCoordinator.shouldRetract(
+        #expect(!GlucoseAlarmEvaluation.shouldRetract(
             type: .low, latestMgDL: 74, thresholdMgDL: 70, recoveryMarginMgDL: 5
         ))
-        #expect(GlucoseAlertCoordinator.shouldRetract(
+        #expect(GlucoseAlarmEvaluation.shouldRetract(
             type: .low, latestMgDL: 75, thresholdMgDL: 70, recoveryMarginMgDL: 5
         ))
     }
 
     @Test("urgentLow breaches at or below threshold 54") func urgentLowBreach() {
-        #expect(GlucoseAlertCoordinator.breached(type: .urgentLow, latestMgDL: 54, thresholdMgDL: 54))
-        #expect(!GlucoseAlertCoordinator.breached(type: .urgentLow, latestMgDL: 55, thresholdMgDL: 54))
+        #expect(GlucoseAlarmEvaluation.breached(type: .urgentLow, latestMgDL: 54, thresholdMgDL: 54))
+        #expect(!GlucoseAlarmEvaluation.breached(type: .urgentLow, latestMgDL: 55, thresholdMgDL: 54))
     }
 
     @Test("high breaches at or above threshold 270") func highBreach() {
-        #expect(GlucoseAlertCoordinator.breached(type: .high, latestMgDL: 270, thresholdMgDL: 270))
-        #expect(!GlucoseAlertCoordinator.breached(type: .high, latestMgDL: 269, thresholdMgDL: 270))
+        #expect(GlucoseAlarmEvaluation.breached(type: .high, latestMgDL: 270, thresholdMgDL: 270))
+        #expect(!GlucoseAlarmEvaluation.breached(type: .high, latestMgDL: 269, thresholdMgDL: 270))
     }
 
     @Test("high retracts only at threshold - margin (270 - 5)") func highRetract() {
-        #expect(!GlucoseAlertCoordinator.shouldRetract(
+        #expect(!GlucoseAlarmEvaluation.shouldRetract(
             type: .high, latestMgDL: 266, thresholdMgDL: 270, recoveryMarginMgDL: 5
         ))
-        #expect(GlucoseAlertCoordinator.shouldRetract(
+        #expect(GlucoseAlarmEvaluation.shouldRetract(
             type: .high, latestMgDL: 265, thresholdMgDL: 270, recoveryMarginMgDL: 5
         ))
     }
@@ -47,8 +48,8 @@ import Testing
     }
 
     @Test("shouldRetract uses the default 5 mg/dL margin when omitted") func defaultMarginWiring() {
-        #expect(GlucoseAlertCoordinator.shouldRetract(type: .low, latestMgDL: 75, thresholdMgDL: 70))
-        #expect(!GlucoseAlertCoordinator.shouldRetract(type: .low, latestMgDL: 74, thresholdMgDL: 70))
+        #expect(GlucoseAlarmEvaluation.shouldRetract(type: .low, latestMgDL: 75, thresholdMgDL: 70))
+        #expect(!GlucoseAlarmEvaluation.shouldRetract(type: .low, latestMgDL: 74, thresholdMgDL: 70))
     }
 
     // MARK: - Carbs Required predicates (mg/dL-based gates are no-ops)
@@ -57,16 +58,16 @@ import Testing
     /// not reading-driven. The shared mg/dL `breached` predicate must never
     /// return true for it, regardless of value / threshold combination.
     @Test("carbsRequired never breaches via the mg/dL predicate") func carbsRequiredNeverBreaches() {
-        #expect(!GlucoseAlertCoordinator.breached(type: .carbsRequired, latestMgDL: 0, thresholdMgDL: 0))
-        #expect(!GlucoseAlertCoordinator.breached(type: .carbsRequired, latestMgDL: 200, thresholdMgDL: 10))
-        #expect(!GlucoseAlertCoordinator.breached(type: .carbsRequired, latestMgDL: 10, thresholdMgDL: 200))
+        #expect(!GlucoseAlarmEvaluation.breached(type: .carbsRequired, latestMgDL: 0, thresholdMgDL: 0))
+        #expect(!GlucoseAlarmEvaluation.breached(type: .carbsRequired, latestMgDL: 200, thresholdMgDL: 10))
+        #expect(!GlucoseAlarmEvaluation.breached(type: .carbsRequired, latestMgDL: 10, thresholdMgDL: 200))
     }
 
     @Test("carbsRequired never retracts via the mg/dL predicate") func carbsRequiredNeverRetractsViaMgDL() {
-        #expect(!GlucoseAlertCoordinator.shouldRetract(
+        #expect(!GlucoseAlarmEvaluation.shouldRetract(
             type: .carbsRequired, latestMgDL: 100, thresholdMgDL: 10, recoveryMarginMgDL: 5
         ))
-        #expect(!GlucoseAlertCoordinator.shouldRetract(
+        #expect(!GlucoseAlarmEvaluation.shouldRetract(
             type: .carbsRequired, latestMgDL: 0, thresholdMgDL: 50, recoveryMarginMgDL: 5
         ))
     }
@@ -88,6 +89,27 @@ import Testing
         #expect(readingDriven == [.high, .low, .urgentLow])
     }
 
+    // MARK: - Identifier round-trip
+
+    @Test("alarmID reads the alarm back out of a glucose identifier") func alarmIDParsesOwnIdentifier() {
+        let id = UUID()
+        let identifier = Alert.Identifier(
+            managerIdentifier: BaseTrioAlertManager.managerIdentifier,
+            alertIdentifier: "glucose.urgentLow.\(id.uuidString)"
+        )
+        #expect(GlucoseAlertCoordinator.alarmID(from: identifier) == id)
+    }
+
+    @Test("alarmID ignores identifiers that aren't glucose alarms") func alarmIDRejectsOthers() {
+        let foreign = Alert.Identifier(
+            managerIdentifier: "org.loopkit.OmnipodKit",
+            alertIdentifier: "pump.reservoir.low"
+        )
+        #expect(GlucoseAlertCoordinator.alarmID(from: foreign) == nil)
+    }
+
+    // Only reading-driven alarms are retracted when a CGM app owns glucose alerts;
+    // forecastedLow and carbsRequired keep their firing state.
     @Test("CGM-owned retraction keeps determination-driven alarms firing") func retractsOnlyReadingDrivenAlarms() {
         let urgentLow = GlucoseAlert(type: .urgentLow)
         let low = GlucoseAlert(type: .low)
@@ -104,6 +126,7 @@ import Testing
         #expect(!result.contains(carbsRequired))
     }
 
+    // A reading-driven alarm that isn't currently firing has nothing to retract.
     @Test("CGM-owned retraction skips reading-driven alarms that are not firing") func skipsNonFiringReadingDrivenAlarms() {
         let low = GlucoseAlert(type: .low)
         let high = GlucoseAlert(type: .high)
@@ -113,6 +136,7 @@ import Testing
         #expect(result == [high])
     }
 
+    // Nothing firing means nothing to retract, regardless of alarm types present.
     @Test("CGM-owned retraction with empty firing set returns nothing") func emptyFiringSetReturnsNothing() {
         let alarms = [GlucoseAlert(type: .urgentLow), GlucoseAlert(type: .low), GlucoseAlert(type: .high)]
 

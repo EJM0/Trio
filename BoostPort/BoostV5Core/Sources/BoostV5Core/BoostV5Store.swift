@@ -42,6 +42,13 @@ public final class BoostV5Store: @unchecked Sendable {
     private var cached: V5PersistedState?
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
+    /// Forgets the in-memory copy, so the next read takes what another device's state wrote to the defaults.
+    public func dropCache() {
+        lock.lock()
+        defer { lock.unlock() }
+        cached = nil
+    }
+
     /// Decode from UserDefaults (cold-start path). Callers must hold `lock`.
     /// A corrupt blob is CLEARED so it doesn't silently re-parse-and-fail on every cold start
     /// (AAPS d91a6a2617 quality pass — falls back to IDLE, safer than carrying unknown state).

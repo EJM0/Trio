@@ -7,6 +7,7 @@ extension Adjustments {
         let resolver: Resolver
         @State var state = StateModel()
         @State var isEditing = false
+        @State private var watchHasPump = false
         @State var showOverrideCreationSheet = false
         @State var showTempTargetCreationSheet = false
         @State var showingDetail = false
@@ -27,11 +28,12 @@ extension Adjustments {
         @State var pendingPresetActivation: PendingPresetActivation?
 
         private var shouldDisplayStickyOverrideStopButton: Bool {
-            state.isOverrideEnabled && state.activeOverrideName.isNotEmpty
+            // while Apple Watch loops, only the watch stops an adjustment
+            !watchHasPump && state.isOverrideEnabled && state.activeOverrideName.isNotEmpty
         }
 
         private var shouldDisplayStickyTempTargetStopButton: Bool {
-            state.isTempTargetEnabled && state.activeTempTargetName.isNotEmpty
+            !watchHasPump && state.isTempTargetEnabled && state.activeTempTargetName.isNotEmpty
         }
 
         @Environment(\.colorScheme) var colorScheme
@@ -53,53 +55,62 @@ extension Adjustments {
                     .padding(.horizontal)
 
                     List {
-                        switch state.selectedTab {
-                        case .overrides: overrides()
-                        case .tempTargets: tempTargets() }
+                        if watchHasPump {
+                            TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.adjustments)
+                        }
+                        Group {
+                            switch state.selectedTab {
+                            case .overrides: overrides()
+                            case .tempTargets: tempTargets() }
+                        }
+                        .disabled(watchHasPump)
                     }
                     .scrollContentBackground(.hidden)
-                    .background(appState.trioBackgroundColor(for: colorScheme))
-                }
-                .listSectionSpacing(10)
-                .safeAreaInset(
-                    edge: .bottom,
-                    spacing: shouldDisplayStickyOverrideStopButton || shouldDisplayStickyTempTargetStopButton ? 30 : 0
-                ) {
-                    if shouldDisplayStickyOverrideStopButton, state.selectedTab == .overrides {
-                        stickyStopOverrideButton
-                    } else if shouldDisplayStickyTempTargetStopButton, state.selectedTab == .tempTargets {
-                        stickyStopTempTargetButton
-                    } else {
-                        EmptyView()
+                    .safeAreaInset(edge: .bottom) {
+                        if state.selectedTab == .overrides, shouldDisplayStickyOverrideStopButton {
+                            stickyStopOverrideButton
+                        } else if state.selectedTab == .tempTargets, shouldDisplayStickyTempTargetStopButton {
+                            stickyStopTempTargetButton
+                        }
                     }
                 }
+                .listSectionSpacing(10)
                 .scrollContentBackground(.hidden)
-                .background(appState.trioBackgroundColor(for: colorScheme))
+                .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
                 .onAppear(perform: configureView)
+                .onAppear {
+                    watchHasPump = resolver.resolve(WatchLoanGate.self)?.phoneMayCommandPump == false
+                    #if DEBUG
+                        if TrioOnWatchPhoneFixture.showsBlockedNotes { watchHasPump = true }
+                    #endif
+                }
                 .navigationBarTitle("Adjustments")
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        switch state.selectedTab {
-                        case .overrides:
-                            Button(action: {
-                                showOverrideCreationSheet = true
-                            }, label: {
-                                HStack {
-                                    Text("Add Override")
-                                    Image(systemName: "plus")
-                                }
-                            })
-                        case .tempTargets:
-                            Button(action: {
-                                showTempTargetCreationSheet = true
-                            }, label: {
-                                HStack {
-                                    Text("Add Temp Target")
-                                    Image(systemName: "plus")
-                                }
-                            })
+                        Group {
+                            switch state.selectedTab {
+                            case .overrides:
+                                Button(action: {
+                                    showOverrideCreationSheet = true
+                                }, label: {
+                                    HStack {
+                                        Text("Add Override")
+                                        Image(systemName: "plus")
+                                    }
+                                })
+                            case .tempTargets:
+                                Button(action: {
+                                    showTempTargetCreationSheet = true
+                                }, label: {
+                                    HStack {
+                                        Text("Add Temp Target")
+                                        Image(systemName: "plus")
+                                    }
+                                })
+                            }
                         }
+                        .disabled(watchHasPump)
                     }
                 }
                 .sheet(isPresented: $state.showOverrideEditSheet, onDismiss: {
@@ -252,6 +263,41 @@ extension Adjustments {
                     .accessibilityAction { editActiveTempTarget() }
                 }
                 .listRowBackground(Color.loopGreen.opacity(0.8))
+            }
+        }
+
+        @ViewBuilder var stopAdjustmentButton: some View {
+            switch state.selectedTab {
+            case .overrides:
+                Section {
+                    Button(action: {
+                        showCancelOverrideConfirmDialog = true
+                    }, label: {
+                        Text("Stop Override")
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.red)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    })
+                        .buttonStyle(.plain)
+                }
+                .listRowBackground(Color.clear)
+            case .tempTargets:
+                Section {
+                    Button(action: {
+                        showCancelTempTargetConfirmDialog = true
+                    }, label: {
+                        Text("Stop Temp Target")
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.red)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    })
+                        .buttonStyle(.plain)
+                }
+                .listRowBackground(Color.clear)
             }
         }
 

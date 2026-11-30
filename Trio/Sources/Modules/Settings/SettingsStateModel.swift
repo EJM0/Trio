@@ -17,6 +17,7 @@ extension Settings {
         @Injected() private var keychain: Keychain!
         @Injected() private var boostActivityMonitor: BoostActivityMonitor!
         @Injected() private var apsManager: APSManager!
+        @Injected() private var watchLoanGate: WatchLoanGate!
 
         @Published var units: GlucoseUnits = .mgdL
         @Published var dosingMode: DosingMode = .open
@@ -258,6 +259,21 @@ extension Settings {
         func markBoostV5ConfirmedCapUserSet() { settingsManager.preferences.boostV5ConfirmedCapUUserSet = true }
         func markBoostV5CommittedCapUserSet() { settingsManager.preferences.boostV5CommittedCapUUserSet = true }
         func markBoostCumulativeSmbCap60MinUserSet() { settingsManager.preferences.boostCumulativeSmbCap60MinUserSet = true }
+
+        /// Nil when Dosing Mode may change, otherwise the reason to show.
+        func dosingModeLockReason() -> String? {
+            Self.dosingModeLockReason(hasCgmAndPump: hasCgmAndPump(), phoneMayCommandPump: watchLoanGate.phoneMayCommandPump)
+        }
+
+        static func dosingModeLockReason(hasCgmAndPump: Bool, phoneMayCommandPump: Bool) -> String? {
+            guard hasCgmAndPump else { return String(localized: "Add a CGM and pump to enable automated insulin delivery") }
+            guard phoneMayCommandPump else {
+                return String(
+                    localized: "Apple Watch is in control. End Trio on Watch to change Dosing Mode. To stop automatic insulin now, use Suspend Insulin on your watch."
+                )
+            }
+            return nil
+        }
     }
 }
 

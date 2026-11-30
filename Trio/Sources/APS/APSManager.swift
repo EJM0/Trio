@@ -22,11 +22,15 @@ protocol APSManager {
     var isLooping: CurrentValueSubject<Bool, Never> { get }
     var lastLoopDate: Date { get }
     var lastLoopDateSubject: PassthroughSubject<Date, Never> { get }
+    /// While the watch holds the pump, the phone doesn't loop, so its `lastLoopDate` goes stale. The watch's loop
+    /// time, carried back on each record batch, is recorded here so the phone's loop timer reflects the watch's loop.
+    func noteWatchLoop(at date: Date)
     var bolusProgress: CurrentValueSubject<Decimal?, Never> { get }
     var pumpExpiresAtDate: CurrentValueSubject<Date?, Never> { get }
     var pumpActivatedAtDate: CurrentValueSubject<Date?, Never> { get }
     var isManualTempBasal: Bool { get }
     var isSuspended: Bool { get }
+    @discardableResult func determineBasal() async throws -> Determination?
     /// Runs a determination outside the loop, after a treatment or adjustment changed what the
     /// algorithm reads. Waits for a loop in flight to finish first, since that loop determined
     /// before the change landed. Concurrent calls collapse into the one already running. Algorithm
@@ -43,6 +47,8 @@ protocol APSManager {
     /// Runs the Boost re-derivation now, from the settings screen, and returns one line per result.
     func runBoostAutoConfigNow(overrideHypoProtections: Bool) async -> [String]
     var iobFileDidUpdate: PassthroughSubject<Void, Never> { get }
+    /// Returns once no loop is running, no bolus is under way and the pump's events are stored.
+    func awaitPumpIdle() async
 }
 
 extension APSManager {
@@ -120,7 +126,7 @@ enum APSError: LocalizedError {
 // MARK: - Thread-safe loop serialization
 
 /// Ensures only one loop runs at a time via actor isolation
-private actor LoopGuard {
+actor LoopGuard {
     private var isRunning = false
     private var isDeterminingStandalone = false
     private var loopWaiters: [CheckedContinuation<Void, Never>] = []
@@ -178,6 +184,7 @@ final class BaseAPSManager: APSManager, Injectable {
     @Injected() private var broadcaster: Broadcaster!
     @Injected() private var trioAlertManager: TrioAlertManager!
     @Injected() private var boostActivityMonitor: BoostActivityMonitor!
+    @Injected() private var watchLoanGate: WatchLoanGate!
     @Persisted(key: "lastLoopStartDate") private var lastLoopStartDate: Date = .distantPast
     private var lastDosingMode: DosingMode?
     @Persisted(key: "lastLoopDate") var lastLoopDate: Date = .distantPast {
@@ -186,11 +193,20 @@ final class BaseAPSManager: APSManager, Injectable {
         }
     }
 
+    /// The watch looped while it held the pump; reflect its loop time in the phone's loop timer. Only ever advances,
+    /// so a late or out-of-order batch can't move the timer backwards. The phone's own loop is gated off during a
+    /// loan (`watchLoanGate.permits("Loop")`), so this never races a phone loop.
+    func noteWatchLoop(at date: Date) {
+        guard date > lastLoopDate else { return }
+        lastLoopDate = date
+    }
+
     private var openAPS: OpenAPS!
 
     private var lifetime = Lifetime()
 
-    private let loopGuard = LoopGuard()
+    // internal for tests
+    let loopGuard = LoopGuard()
     /// All reads/writes are dispatched onto `processQueue` so the bolus
     /// trigger sink, `cancelBolus`, and the `DoseProgressReporter`
     /// callback (which the pump manager already invokes on
@@ -352,6 +368,8 @@ final class BaseAPSManager: APSManager, Injectable {
                 return
             }
 
+            guard watchLoanGate.permits("Loop") else { return }
+
             // Before the loop starts, so the loop doses with the new profile.
             await self.therapyProfileManager?.runDueScheduledSwitch()
 
@@ -421,12 +439,12 @@ final class BaseAPSManager: APSManager, Injectable {
 
     /// Returns whether the determination was enacted.
     private func executeLoop(loopStatRecord: inout LoopStats) async throws -> Bool {
-        try await determineBasal()
+        let determination = try await determineBasal()
 
         // Closed loop: also enact the determination.
         var enacted = false
         if settings.dosingMode.automation != .off {
-            enacted = try await enactDetermination()
+            enacted = try await enactDetermination(id: determination?.id)
         }
 
         let endDate = Date()
@@ -489,6 +507,9 @@ final class BaseAPSManager: APSManager, Injectable {
         guard let pump = pumpManager else {
             return APSError.invalidPumpState(message: String(localized: "Pump not set"))
         }
+        if let refusal = watchLoanGate.refusal("Bolus", userInitiated: true) {
+            return APSError.invalidPumpState(message: refusal)
+        }
         let status = pump.status.pumpStatus
 
         guard !status.bolusing else {
@@ -503,8 +524,7 @@ final class BaseAPSManager: APSManager, Injectable {
     }
 
     private func autosense() async throws -> Bool {
-        guard let autosense = await storage.retrieveAsync(OpenAPS.Settings.autosense, as: Autosens.self),
-              (autosense.timestamp ?? .distantPast).addingTimeInterval(30.minutes.timeInterval) > Date()
+        guard OrefRun.isAutosensFresh(await storage.retrieveAsync(OpenAPS.Settings.autosense, as: Autosens.self), now: Date())
         else {
             let result = try await openAPS.autosense(
                 shouldSmoothGlucose: settingsManager.settings.smoothGlucose
@@ -517,7 +537,7 @@ final class BaseAPSManager: APSManager, Injectable {
 
     /// Calculates and stores the Total Daily Dose (TDD)
     private func calculateAndStoreTDD() async throws {
-        guard let pumpManager else { return }
+        guard let pumpManager, watchLoanGate.permits("Total daily dose") else { return }
 
         let basalProfile = storage.retrieve(OpenAPS.Settings.basalProfile, as: [BasalProfileEntry].self) ?? []
 
@@ -532,7 +552,7 @@ final class BaseAPSManager: APSManager, Injectable {
         await tddStorage.storeTDD(tddResult)
     }
 
-    private func determineBasal() async throws {
+    @discardableResult func determineBasal() async throws -> Determination? {
         // Keep BG impact on ISF consistent with TDD-based ISF before anything reads it (AAPS
         // 3d9d471dbb, f393d02e55). The engine already enforces it at read time; this writes it back
         // so the settings screen shows what the engine uses.
@@ -585,21 +605,21 @@ final class BaseAPSManager: APSManager, Injectable {
                 return false
             }
 
-            guard glucose.count > 2 else {
-                debug(.loop, "Glucose check failed: \(glucose.count) readings in the last hour, need 3")
+            switch LoopGlucoseGuard.check(lastHour: glucose.map(\.date), now: Date()) {
+            case let .notEnoughReadings(count):
+                debug(.loop, "Glucose check failed: \(count) readings in the last hour, need 3")
                 invalidGlucoseError =
                     String(
                         localized: "Not enough glucose data. You need at least three glucose readings in the last six hours to run the algorithm."
                     )
                 return false
-            }
-
-            let dateOfLastGlucose = glucose.first?.date
-            guard dateOfLastGlucose ?? Date() >= Date().addingTimeInterval(-12.minutes.timeInterval) else {
+            case .stale:
                 debug(.loop, "Glucose check failed: latest reading older than 12 min")
                 invalidGlucoseError =
                     String(localized: "Glucose data is stale. The most recent glucose reading is from more than 12 minutes ago.")
                 return false
+            case nil:
+                break
             }
 
             info(.loop, "Glucose ready: BG \(glucose.first?.glucose ?? 0) mg/dL, \(glucose.count) recent readings")
@@ -626,6 +646,9 @@ final class BaseAPSManager: APSManager, Injectable {
             let boostEnabled = (boostPrefs?.boostMode ?? .off) != .off
             if boostEnabled {
                 await boostActivityMonitor.refresh()
+                // once a day, off the dose path: a month of TDD rows
+                let basalProfile = storage.retrieve(OpenAPS.Settings.basalProfile, as: [BasalProfileEntry].self)
+                Task.detached(priority: .utility) { await BoostInsulinNeed.check(now: now, basalProfile: basalProfile) }
             }
 
             // Composed brake-floor hypo-gate (2026-07-08, AAPS 9110ef2520 + 8b492a08e7). The floor is
@@ -683,6 +706,7 @@ final class BaseAPSManager: APSManager, Injectable {
                     }
                 }
             }
+            return determination
         } catch {
             iobFileDidUpdate.send(())
 
@@ -696,6 +720,14 @@ final class BaseAPSManager: APSManager, Injectable {
                 throw APSError.apsError(message: "Error determining basal: \(error.localizedDescription)")
             }
         }
+    }
+
+    func awaitPumpIdle() async {
+        await loopGuard.waitForLoop()
+        while !Task.isCancelled, pumpManager?.status.bolusState ?? .noBolus != .noBolus {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        await deviceDataManager.awaitPumpEventStorage()
     }
 
     func determineBasalSync() async throws {
@@ -839,6 +871,10 @@ final class BaseAPSManager: APSManager, Injectable {
 
     func cancelBolus(_ callback: ((Bool, String) -> Void)?) async {
         guard let pump = pumpManager, pump.status.pumpStatus.bolusing else { return }
+        if let refusal = watchLoanGate.refusal("Bolus cancel", userInitiated: true) {
+            callback?(false, refusal)
+            return
+        }
         debug(.bolus, "Cancelling bolus")
         do {
             _ = try await pump.cancelBolus()
@@ -907,10 +943,14 @@ final class BaseAPSManager: APSManager, Injectable {
     }
 
     /// Returns false when the determination is skipped because the pump is suspended.
-    private func enactDetermination() async throws -> Bool {
-        guard let determinationID = try await determinationStorage
-            .fetchLastDeterminationObjectID(predicate: NSPredicate.predicateFor30MinAgoForDetermination).first
-        else {
+    func enactDetermination(id: UUID?) async throws -> Bool {
+        if let refusal = watchLoanGate.refusal("Determination") {
+            throw APSError.invalidPumpState(message: refusal)
+        }
+        // only the determination this cycle saved; never fall back to an older one
+        let context = CoreDataStack.shared.newTaskContext()
+        context.name = "enactDetermination"
+        guard let id, let values = try await Self.dosingValues(ofDeterminationWithID: id, on: context) else {
             throw APSError.apsError(message: "Determination not found")
         }
 
@@ -928,7 +968,7 @@ final class BaseAPSManager: APSManager, Injectable {
             throw APSError.manualBasalTemp(message: "Loop not possible during the manual basal temp")
         }
 
-        let (rateDecimal, durationInSeconds, smbToDeliver) = try await setValues(determinationID: determinationID)
+        let (rateDecimal, durationInSeconds, smbToDeliver) = values
 
         if let rate = rateDecimal, let duration = durationInSeconds {
             try await performBasal(pump: pump, rate: rate, duration: duration)
@@ -943,23 +983,21 @@ final class BaseAPSManager: APSManager, Injectable {
         return true
     }
 
-    private func setValues(determinationID: NSManagedObjectID) async throws
-        -> (NSDecimalNumber?, TimeInterval?, NSDecimalNumber?)
+    /// Temp basal and SMB of the determination with this id; nil if it wasn't saved or was already enacted.
+    static func dosingValues(ofDeterminationWithID id: UUID, on context: NSManagedObjectContext) async throws
+        -> (NSDecimalNumber?, TimeInterval?, NSDecimalNumber?)?
     {
-        let context = CoreDataStack.shared.newTaskContext()
-        context.name = "setValues"
-        return try await context.perform {
-            do {
-                let determination = try context.existingObject(with: determinationID) as? OrefDetermination
+        try await context.perform {
+            let request = OrefDetermination.fetchRequest() as NSFetchRequest<OrefDetermination>
+            request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+            request.fetchLimit = 1
+            guard let determination = try context.fetch(request).first, !determination.enacted else { return nil }
 
-                let rate = determination?.rate
-                let duration = determination?.duration.flatMap { TimeInterval(truncating: $0) * 60 }
-                let smbToDeliver = determination?.smbToDeliver ?? 0
+            let rate = determination.rate
+            let duration = determination.duration.flatMap { TimeInterval(truncating: $0) * 60 }
+            let smbToDeliver = determination.smbToDeliver ?? 0
 
-                return (rate, duration, smbToDeliver)
-            } catch {
-                throw error
-            }
+            return (rate, duration, smbToDeliver)
         }
     }
 
@@ -1888,8 +1926,8 @@ extension BaseAPSManager: SettingsObserver {
     }
 
     /// Clears a Trio-set temp so a basal test starts from the scheduled rate.
-    private func cancelAutomaticTempBasal() async {
-        guard let pump = pumpManager else { return }
+    func cancelAutomaticTempBasal() async {
+        guard let pump = pumpManager, watchLoanGate.permits("Temp basal cancel") else { return }
 
         // A temp the user set on the pump is theirs to cancel.
         guard !isManualTempBasal else { return }

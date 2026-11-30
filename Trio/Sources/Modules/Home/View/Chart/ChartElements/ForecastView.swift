@@ -10,6 +10,10 @@ struct ForecastView: ChartContent {
     let maxValue: Decimal
     let forecastDisplayType: ForecastDisplayType
     let lastDeterminationDate: Date
+    /// Trailing edge of the chart's x-domain. The domain ends exactly at this same forecast
+    /// (see `Home.StateModel.forecastEndMarker`), so clipping here only bites when the
+    /// prediction runs past `Config.maxForecastHorizon` — otherwise the whole curve is drawn.
+    let chartEndDate: Date
 
     var body: some ChartContent {
         if forecastDisplayType == .lines {
@@ -41,7 +45,7 @@ struct ForecastView: ChartContent {
                         Decimal(minForecast[index] + 1)
                         .asMmolL
 
-                    if xValue <= Date(timeIntervalSinceNow: TimeInterval(hours: 2.5)) {
+                    if xValue <= chartEndDate {
                         AreaMark(
                             x: .value("Time", xValue),
                             // maxValue is already parsed to user units, no need to parse
@@ -57,7 +61,7 @@ struct ForecastView: ChartContent {
                     let yMaxValue = units == .mgdL ? Decimal(maxForecast[index]) : Decimal(maxForecast[index])
                         .asMmolL
 
-                    if xValue <= Date(timeIntervalSinceNow: TimeInterval(hours: 2.5)) {
+                    if xValue <= chartEndDate {
                         AreaMark(
                             x: .value("Time", xValue),
                             // maxValue is already parsed to user units, no need to parse
@@ -80,12 +84,16 @@ struct ForecastView: ChartContent {
             let displayValue = units == .mmolL ? valueAsDecimal.asMmolL : valueAsDecimal
             let xValue = timeForIndex(forecastValue.index)
 
-            if xValue <= Date(timeIntervalSinceNow: TimeInterval(hours: 2.5)) {
+            if xValue <= chartEndDate {
                 LineMark(
                     x: .value("Time", xValue),
                     y: .value("Value", displayValue)
                 )
                 .foregroundStyle(by: .value("Predictions", forecast.type ?? ""))
+                // Forecast values land every 5 min; linear interpolation turns that into a
+                // visibly angular line. `.monotone` rounds it without overshooting, so the
+                // curve never implies a predicted peak or dip that isn't in the data.
+                .interpolationMethod(.monotone)
             }
         }
     }

@@ -14,6 +14,7 @@ class TrioRemoteControl: Injectable {
     @Injected() internal var bolusSafetyValidator: BolusSafetyValidator!
     @Injected() internal var carbEntryMutationService: CarbEntryMutationService!
     @Injected() internal var apsManager: APSManager!
+    @Injected() internal var watchLoanGate: WatchLoanGate!
     @Injected() internal var therapyProfileManager: TherapyProfileManager!
 
     /// How long before now a command may have been sent.
@@ -139,6 +140,16 @@ class TrioRemoteControl: Injectable {
         }
 
         debug(.remote, "Command authenticated, sent \(Int(timeDifference)) s ago")
+
+        // the watch doesn't receive what this phone stores, so nothing is accepted until the loan ends (G-8)
+        guard watchLoanGate.phoneMayCommandPump else {
+            await logError(
+                "Trio on Watch is running. Remote commands are paused until it ends.",
+                payload: commandPayload,
+                ack: RemoteCommandAck(commandId: commandPayload.commandId, mealId: commandPayload.mealId, result: .rejected)
+            )
+            return
+        }
 
         guard commandPayload.commandType.hasOwnReplayGuard || markFirstHandling(of: commandPayload, at: Date()) else { return }
 

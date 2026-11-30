@@ -27,6 +27,10 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var maxFat: Decimal = 250.0
     var maxProtein: Decimal = 250.0
 
+    // Bolus calculator options enabled in settings (reduced bolus: fatty meals, super bolus: sweet meals)
+    var isReducedBolusAvailable: Bool = false
+    var isSuperBolusAvailable: Bool = false
+
     // Pump specific dosing increment
     var bolusIncrement: Decimal = 0.05
     var confirmBolusFaster: Bool = false
@@ -44,6 +48,9 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var watchSensorConfiguration: Data? = nil
     var watchReadsSensor: Bool = false
     var useCriticalAlertsWatch: Bool = false
+    var trioOnWatchEnabled: Bool = false
+    var trioOnWatchWithoutPhone: Bool = false
+    var trioOnWatchFallback: Bool = false
     /// The range and color scheme the watch colors its own readings by.
     var glucoseRangeLow: Decimal = 70
     var glucoseRangeHigh: Decimal = 180
@@ -54,6 +61,16 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var forecastConeMax: [Double] = []
     var forecastLines: [String: [Double]] = [:] // "iob" / "cob" / "uam" / "zt" -> values
 
+    /// Epoch-second timestamps of the phone's boluses, SMBs and real carbs in the last 24 h, for the watch chart's
+    /// treatment markers. Times only — the amounts aren't needed to place the markers.
+    var chartBoluses: [TimeInterval] = []
+    var chartSMBs: [TimeInterval] = []
+    var chartCarbs: [TimeInterval] = []
+    /// Each loop's IOB, COB and time over the last 24 h, for the chart's scrub line. Parallel, equal length.
+    var chartIob: [Double] = []
+    var chartCob: [Double] = []
+    var chartIobCobDates: [TimeInterval] = []
+
     var snoozeUntilDate: Date = .distantPast
 
     static func == (lhs: WatchState, rhs: WatchState) -> Bool {
@@ -61,6 +78,9 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         let watchSensorIsEqual = lhs.watchSensorConfiguration == rhs.watchSensorConfiguration &&
             lhs.watchReadsSensor == rhs.watchReadsSensor &&
             lhs.useCriticalAlertsWatch == rhs.useCriticalAlertsWatch &&
+            lhs.trioOnWatchEnabled == rhs.trioOnWatchEnabled &&
+            lhs.trioOnWatchWithoutPhone == rhs.trioOnWatchWithoutPhone &&
+            lhs.trioOnWatchFallback == rhs.trioOnWatchFallback &&
             lhs.glucoseRangeLow == rhs.glucoseRangeLow &&
             lhs.glucoseRangeHigh == rhs.glucoseRangeHigh &&
             lhs.glucoseRangeTarget == rhs.glucoseRangeTarget &&
@@ -102,6 +122,12 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
             lhs.forecastConeMin == rhs.forecastConeMin &&
             lhs.forecastConeMax == rhs.forecastConeMax &&
             lhs.forecastLines == rhs.forecastLines &&
+            lhs.chartBoluses == rhs.chartBoluses &&
+            lhs.chartSMBs == rhs.chartSMBs &&
+            lhs.chartCarbs == rhs.chartCarbs &&
+            lhs.chartIob == rhs.chartIob &&
+            lhs.chartCob == rhs.chartCob &&
+            lhs.chartIobCobDates == rhs.chartIobCobDates &&
             lhs.snoozeUntilDate == rhs.snoozeUntilDate
     }
 
@@ -142,6 +168,9 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(watchSensorConfiguration)
         hasher.combine(watchReadsSensor)
         hasher.combine(useCriticalAlertsWatch)
+        hasher.combine(trioOnWatchEnabled)
+        hasher.combine(trioOnWatchWithoutPhone)
+        hasher.combine(trioOnWatchFallback)
         hasher.combine(glucoseRangeLow)
         hasher.combine(glucoseRangeHigh)
         hasher.combine(glucoseRangeTarget)
@@ -150,6 +179,12 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(forecastConeMin)
         hasher.combine(forecastConeMax)
         hasher.combine(forecastLines)
+        hasher.combine(chartBoluses)
+        hasher.combine(chartSMBs)
+        hasher.combine(chartCarbs)
+        hasher.combine(chartIob)
+        hasher.combine(chartCob)
+        hasher.combine(chartIobCobDates)
         hasher.combine(snoozeUntilDate)
     }
 }

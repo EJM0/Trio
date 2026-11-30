@@ -19,7 +19,16 @@ final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
             DispatchQueue.main.async { self.handle(backgroundTasks) }
             return
         }
+        // while Trio on Watch reads the sensor, its wakes are held until the loop cycle they start has finished
+        if WatchLoanRuntime.ownsSensor {
+            WatchBackgroundTasks.shared.handle(backgroundTasks)
+            return
+        }
         for task in backgroundTasks {
+            if let host = WatchLoanRuntime.host {
+                let name = String(describing: type(of: task))
+                Task { await host.noteWake(name) }
+            }
             if task is WKApplicationRefreshBackgroundTask {
                 // the CGM's acquisition backstop (`WatchCGMHost`): a sensor connect still missing goes in now
                 task.expirationHandler = { [weak self, weak task] in
@@ -27,15 +36,17 @@ final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
                     if Thread.isMainThread { expire() } else { DispatchQueue.main.sync(execute: expire) }
                 }
                 WatchCGMHost.shared.recheckAcquisition()
+                // and the complications' refresh: the phone's latest context, then a new snapshot
                 Task { @MainActor in
-                    await WatchBackgroundRefresh.refresh(WatchState.shared)
+                    await WatchBackgroundRefresh.refresh()
                     self.complete(task)
                 }
                 continue
             }
             if task is WKWatchConnectivityRefreshBackgroundTask {
+                // held until the phone's message is delivered and the complications reloaded
                 Task { @MainActor in
-                    await WatchBackgroundRefresh.settle(WatchState.shared)
+                    await WatchBackgroundRefresh.settle()
                     self.complete(task)
                 }
                 continue

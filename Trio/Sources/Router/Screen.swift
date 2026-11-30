@@ -19,6 +19,7 @@ enum Screen: Identifiable, Hashable {
     case therapyProfileDetail(String)
     case therapyProfileEditor(TherapyProfiles.Editor, profileName: String)
     case treatmentView
+    case treatmentWithScanner
     case history
     case cgm
     case healthkit
@@ -113,6 +114,11 @@ extension Screen {
             }
         case .treatmentView:
             Treatments.RootView(resolver: resolver)
+        case .treatmentWithScanner:
+            Treatments.RootView(
+                resolver: resolver,
+                opensMealManagerOnAppear: true
+            )
         case .history:
             History.RootView(resolver: resolver)
         case .cgm:

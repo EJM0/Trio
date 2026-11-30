@@ -2,11 +2,28 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>AppDevVersion</key>
+	<string>$(APP_DEV_VERSION)</string>
+	<key>AppGroupID</key>
+	<string>$(APP_GROUP_ID)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>trio-watch</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Boost reads heart rate, steps and sleep for its activity and sleep detection, and sends them to Trio on your iPhone.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Boost reads steps and motion for its activity detection, and sends them to Trio on your iPhone.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
 	</array>
-	<key>AppGroupID</key>
-	<string>$(APP_GROUP_ID)</string>
 </dict>
 </plist>

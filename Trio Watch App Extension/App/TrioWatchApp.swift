@@ -7,18 +7,25 @@ import WatchKit
     @WKApplicationDelegateAdaptor private var delegate: TrioWatchAppDelegate
 
     init() {
+        algorithmLogSink = WatchLogger.shared.algorithm
         _ = WatchState.shared
         // restores the watch's own link to the sensor
         _ = WatchCGMHost.shared
         WatchNotificationHandler.shared.configure()
+        OpenMealBolusIntent.onPerform = { WatchShortcut.openMealBolus() }
         WatchLogger.shared.info(.lifecycle, "App launched")
+        WatchLoanRuntime.start()
     }
 
     var body: some Scene {
         WindowGroup {
             TrioMainWatchView()
+                .onOpenURL { url in
+                    WatchShortcut.handle(url)
+                }
         }
         .onChange(of: scenePhase) { _, newScenePhase in
+            WatchAppState.set(newScenePhase == .active ? "foreground" : newScenePhase == .background ? "background" : "inactive")
             WatchState.shared.setAppActive(newScenePhase == .active)
             if newScenePhase == .background {
                 WatchLogger.shared.info(.lifecycle, "App moved to background")
@@ -52,7 +59,7 @@ import WatchKit
         }
     }
 
-    static func refresh(_ state: WatchState) async {
+    static func refresh(_ state: WatchState = .shared) async {
         WatchLogger.shared.info(.lifecycle, "Background refresh ran")
         schedule()
         await settle(state)
@@ -60,7 +67,7 @@ import WatchKit
         await settle(state)
     }
 
-    static func settle(_ state: WatchState) async {
+    static func settle(_ state: WatchState = .shared) async {
         let deadline = Date(timeIntervalSinceNow: settleTimeout)
         repeat {
             do {

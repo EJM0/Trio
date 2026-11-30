@@ -43,8 +43,10 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     @Injected() private var tempTargetStorage: TempTargetsStorage!
     @Injected() private var adjustmentManager: AdjustmentManager!
     @Injected() private var bolusCalculationManager: BolusCalculationManager!
+    @Injected() private var bolusSafetyValidator: BolusSafetyValidator!
     @Injected() private var iobService: IOBService!
     @Injected() private var notificationsManager: UserNotificationsManager!
+    @Injected() var watchLoanCoordinator: WatchLoanCoordinator!
     @Injected() private var fetchGlucoseManager: FetchGlucoseManager!
 
     private var units: GlucoseUnits = .mgdL
@@ -103,6 +105,27 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             .receive(on: DispatchQueue.global(qos: .background))
             .sink { [weak self] _ in
                 self?.scheduleWatchStatePush()
+            }
+            .store(in: &subscriptions)
+
+        // after each of the phone's loops, the copy for a start on the watch without the phone
+        apsManager.lastLoopDateSubject
+            .sink { [weak self] _ in
+                guard let coordinator = self?.watchLoanCoordinator else { return }
+                Task { await coordinator.sendStandingCopy() }
+            }
+            .store(in: &subscriptions)
+
+        // the running bolus, so the watch can show and stop it; -1 once it ended
+        apsManager.bolusProgress
+            .throttle(for: .seconds(1), scheduler: queue, latest: true)
+            .removeDuplicates()
+            .sink { [weak self] progress in
+                guard let session = self?.session, session.isReachable else { return }
+                let value = progress.map { NSDecimalNumber(decimal: $0).doubleValue } ?? -1
+                session.sendMessage([WatchMessageKeys.bolusProgress: value], replyHandler: nil) { error in
+                    debug(.watch, "Sending bolus progress failed: \(error.localizedDescription)")
+                }
             }
             .store(in: &subscriptions)
 
@@ -228,10 +251,24 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             let tempTargetPresetObjects: [TempTargetStored] = try await CoreDataStack.shared
                 .getNSManagedObject(with: tempTargetPresetIds, context: context)
 
+            // Treatment-marker times (boluses, SMBs, real carbs) of the last 24 h, for the watch chart.
+            let markerTimes = await fetchTreatmentMarkerTimes()
+            let iobCobSeries = await fetchIobCobSeries()
+
             let watchState: WatchState = await context.perform {
                 var watchState = WatchState(date: Date())
                 watchState.snoozeUntilDate = UserDefaults.standard
                     .object(forKey: "UserNotificationsManager.snoozeUntilDate") as? Date ?? .distantPast
+
+                // Boluses, SMBs and carbs of the last 24 h, times only, for the chart's markers.
+                watchState.chartBoluses = markerTimes.boluses
+                watchState.chartSMBs = markerTimes.smbs
+                watchState.chartCarbs = markerTimes.carbs
+
+                // Each loop's IOB and COB of the last 24 h, for the chart's scrub line.
+                watchState.chartIobCobDates = iobCobSeries.dates
+                watchState.chartIob = iobCobSeries.iob
+                watchState.chartCob = iobCobSeries.cob
 
                 // Set lastLoopDate
                 let lastLoopMinutes = Int((Date().timeIntervalSince(self.apsManager.lastLoopDate) - 30) / 60) + 1
@@ -239,8 +276,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     watchState.lastLoopTime = "--"
                 } else {
                     watchState.lastLoopTime = "\(lastLoopMinutes) min"
-                    watchState.lastLoopDate = self.apsManager.lastLoopDate
                 }
+                watchState.lastLoopDate = self.apsManager.lastLoopDate
 
                 watchState.lowGlucoseLimit = self.units == .mgdL
                     ? Double(truncating: self.lowGlucose as NSNumber)
@@ -266,7 +303,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     )
                 }
 
-                guard let latestGlucose = glucoseObjects.first else {
+                // A glucose of 0 is physiologically impossible: it marks a gap or sensor error, never a real
+                // reading. Drop such rows so the latest value, the chart and the delta never show a false 0.
+                let validGlucose = glucoseObjects.filter { $0.glucose > 0 }
+
+                guard let latestGlucose = validGlucose.first else {
                     return watchState
                 }
 
@@ -307,7 +348,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 }
 
                 // Map glucose values
-                watchState.glucoseValues = glucoseObjects.compactMap { glucose in
+                watchState.glucoseValues = validGlucose.compactMap { glucose in
                     let glucoseValue = self.units == .mgdL
                         ? Double(glucose.glucose)
                         : Double(truncating: Decimal(glucose.glucose).asMmolL as NSNumber)
@@ -330,7 +371,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
                 // Set axis domain: min and max Y-axis values
                 // Apply unit parsing conditionally, if user uses mmol/L
-                let maxGlucoseValue = Decimal(glucoseObjects.map { Int($0.glucose) }.max() ?? 200)
+                let maxGlucoseValue = Decimal(validGlucose.map { Int($0.glucose) }.max() ?? 200)
                 var maxYValue = Decimal(200)
 
                 if maxGlucoseValue > maxYValue, maxGlucoseValue <= 225 {
@@ -357,9 +398,9 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.trend = latestGlucose.direction
 
                 // Calculate delta if we have at least 2 readings
-                if glucoseObjects.count >= 2 {
-                    let glucoseLast = Decimal(glucoseObjects[0].glucose)
-                    let glucoseSecondLast = Decimal(glucoseObjects[1].glucose)
+                if validGlucose.count >= 2 {
+                    let glucoseLast = Decimal(validGlucose[0].glucose)
+                    let glucoseSecondLast = Decimal(validGlucose[1].glucose)
                     watchState.delta = (glucoseLast - glucoseSecondLast).formattedDelta(for: self.units)
                 }
 
@@ -381,6 +422,9 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.maxProtein = self.settingsManager.settings.maxProtein
                 watchState.bolusIncrement = self.settingsManager.preferences.bolusIncrement
                 watchState.confirmBolusFaster = self.settingsManager.settings.confirmBolusFaster
+                // Reduced and super bolus are offered on the watch only when enabled in settings, as on the phone.
+                watchState.isReducedBolusAvailable = self.settingsManager.settings.fattyMeals
+                watchState.isSuperBolusAvailable = self.settingsManager.settings.sweetMeals
 
                 watchState.complicationCornerValue = self.settingsManager.settings.watchComplicationCornerValue
                 watchState.complicationSecondaryValue = self.settingsManager.settings.watchComplicationSecondaryValue
@@ -390,6 +434,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.useCriticalAlertsWatch = self.settingsManager.settings.useCriticalAlertsWatch
                 watchState.showForecast = self.settingsManager.settings.showForecastWatch
                 watchState.isForecastCone = self.settingsManager.settings.forecastDisplayType == .cone
+                watchState.useCriticalAlertsWatch = self.settingsManager.settings.useCriticalAlertsWatch
+                let settings = self.settingsManager.settings
+                watchState.trioOnWatchEnabled = settings.trioOnWatchEnabled
+                watchState.trioOnWatchWithoutPhone = settings.trioOnWatchEnabled && settings.trioOnWatchWithoutPhone
+                watchState.trioOnWatchFallback = watchState.trioOnWatchWithoutPhone && settings.trioOnWatchFallback
 
                 // the watch reads the sensor itself while the CGM shares its configuration (G7: Read on Apple Watch),
                 // as LoopKit/Loop#2545's WatchDataManager does
@@ -517,6 +566,87 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    /// The phone's bolus, SMB and real-carb timestamps of the last 24 hours, for the watch chart's treatment markers.
+    /// Times only (epoch seconds): the amounts aren't needed to place a marker. Boluses and SMBs come from the same
+    /// pump events, told apart by the related bolus's `isSMB` flag (external insulin is left out); carbs are the real
+    /// entries, FPUs excluded.
+    private func fetchTreatmentMarkerTimes() async -> (boluses: [TimeInterval], smbs: [TimeInterval], carbs: [TimeInterval]) {
+        let since = Date.oneDayAgo
+        do {
+            let bolusContext = CoreDataStack.shared.newTaskContext()
+            bolusContext.name = "fetchTreatmentMarkerBoluses"
+            let bolusResults = try await CoreDataStack.shared.fetchEntitiesAsync(
+                ofType: PumpEventStored.self,
+                onContext: bolusContext,
+                predicate: NSPredicate(format: "timestamp >= %@ AND bolus != nil", since as NSDate),
+                key: "timestamp",
+                ascending: true,
+                relationshipKeyPathsForPrefetching: ["bolus"]
+            )
+            let (bolusTimes, smbTimes): ([TimeInterval], [TimeInterval]) = try await bolusContext.perform {
+                guard let events = bolusResults as? [PumpEventStored] else {
+                    throw CoreDataError.fetchError(function: #function, file: #file)
+                }
+                var normal: [TimeInterval] = []
+                var smb: [TimeInterval] = []
+                for event in events {
+                    guard let timestamp = event.timestamp, let bolus = event.bolus else { continue }
+                    if bolus.isSMB {
+                        smb.append(timestamp.timeIntervalSince1970)
+                    } else if !bolus.isExternal {
+                        normal.append(timestamp.timeIntervalSince1970)
+                    }
+                }
+                return (normal, smb)
+            }
+
+            let carbContext = CoreDataStack.shared.newTaskContext()
+            carbContext.name = "fetchTreatmentMarkerCarbs"
+            let carbResults = try await CoreDataStack.shared.fetchEntitiesAsync(
+                ofType: CarbEntryStored.self,
+                onContext: carbContext,
+                predicate: NSPredicate.carbsForChart, // isFPU == false AND date >= oneDayAgo AND carbs > 0
+                key: "date",
+                ascending: true
+            )
+            let carbTimes: [TimeInterval] = try await carbContext.perform {
+                guard let entries = carbResults as? [CarbEntryStored] else {
+                    throw CoreDataError.fetchError(function: #function, file: #file)
+                }
+                return entries.compactMap { $0.date?.timeIntervalSince1970 }
+            }
+
+            return (bolusTimes, smbTimes, carbTimes)
+        } catch {
+            warning(.watch, "Fetching treatment marker times failed", error: error)
+            return ([], [], [])
+        }
+    }
+
+    /// Each loop's IOB, COB and deliver time over the last 24 h, for the chart's scrub line, as the phone's own
+    /// COB/IOB chart reads them. Parallel arrays of equal length; empty on failure.
+    private func fetchIobCobSeries() async -> (dates: [TimeInterval], iob: [Double], cob: [Double]) {
+        let context = CoreDataStack.shared.newTaskContext()
+        context.name = "watchChartIobCob"
+        let since = Date.oneDayAgo
+        let request = NSFetchRequest<OrefDetermination>(entityName: "OrefDetermination")
+        request.predicate = NSPredicate.determinationsForCobIobCharts(since: since)
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \OrefDetermination.deliverAt, ascending: true)]
+        return await context.perform {
+            let determinations = (try? context.fetch(request)) ?? []
+            var dates: [TimeInterval] = []
+            var iob: [Double] = []
+            var cob: [Double] = []
+            for determination in determinations {
+                guard let date = determination.deliverAt else { continue }
+                dates.append(date.timeIntervalSince1970)
+                iob.append(determination.iob?.doubleValue ?? 0)
+                cob.append(Double(determination.cob))
+            }
+            return (dates, iob, cob)
+        }
+    }
+
     /// Fetches last pump event that is a non-external bolus from CoreData
     /// - Returns: NSManagedObjectIDs for last bolus
     func fetchLastBolus() async throws -> NSManagedObjectID? {
@@ -567,7 +697,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchMessageKeys.iob: state.iob ?? "",
             WatchMessageKeys.cob: state.cob ?? "",
             WatchMessageKeys.lastLoopTime: state.lastLoopTime ?? "",
-            WatchMessageKeys.lastLoopDate: state.lastLoopDate?.timeIntervalSince1970 ?? 0,
             WatchMessageKeys.glucoseValues: state.glucoseValues.map { value in
                 [
                     "glucose": value.glucose,
@@ -606,6 +735,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchMessageKeys.snoozeUntilDate: state.snoozeUntilDate.timeIntervalSince1970
         ]
 
+        dictionary[WatchMessageKeys.isReducedBolusAvailable] = state.isReducedBolusAvailable
+        dictionary[WatchMessageKeys.isSuperBolusAvailable] = state.isSuperBolusAvailable
+        if let lastLoopDate = state.lastLoopDate {
+            dictionary[WatchMessageKeys.lastLoopDate] = lastLoopDate.timeIntervalSince1970
+        }
         if let lowGlucoseLimit = state.lowGlucoseLimit {
             dictionary[WatchMessageKeys.lowGlucoseLimit] = lowGlucoseLimit
         }
@@ -625,7 +759,18 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
         dictionary[WatchMessageKeys.forecastData] = forecastData
 
+        // the phone's boluses, SMBs and carbs of the last 24 h, times only, for the chart's markers (empty when none)
+        dictionary[WatchMessageKeys.chartBoluses] = state.chartBoluses
+        dictionary[WatchMessageKeys.chartSMBs] = state.chartSMBs
+        dictionary[WatchMessageKeys.chartCarbs] = state.chartCarbs
+        dictionary[WatchMessageKeys.chartIob] = state.chartIob
+        dictionary[WatchMessageKeys.chartCob] = state.chartCob
+        dictionary[WatchMessageKeys.chartIobCobDates] = state.chartIobCobDates
+
         dictionary[WatchMessageKeys.useCriticalAlertsWatch] = state.useCriticalAlertsWatch
+        dictionary[WatchMessageKeys.trioOnWatchEnabled] = state.trioOnWatchEnabled
+        dictionary[WatchMessageKeys.trioOnWatchWithoutPhone] = state.trioOnWatchWithoutPhone
+        dictionary[WatchMessageKeys.trioOnWatchFallback] = state.trioOnWatchFallback
         dictionary[WatchMessageKeys.watchSensorConfiguration] = state.watchSensorConfiguration
         dictionary[WatchMessageKeys.watchReadsSensor] = state.watchReadsSensor
         dictionary[WatchMessageKeys.glucoseRangeLow] = NSDecimalNumber(decimal: state.glucoseRangeLow).doubleValue
@@ -649,11 +794,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     /// - Parameter state: Current WatchState containing glucose data to be sent
     @MainActor func sendDataToWatch(_ state: WatchState) async {
         guard let session = session, let payload = buildWatchStatePayload(state) else { return }
-        updateApplicationContext(with: payload)
+        let contextSent = updateApplicationContext(with: payload)
 
         // Reachable means foreground: also send a message.
         guard session.isReachable else {
-            transferComplicationIfDue(session, payload: payload)
+            if contextSent { transferComplicationIfDue(session, payload: payload) }
             return
         }
 
@@ -689,14 +834,21 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         var state = state
         state.date = Date()
 
-        return Self.watchStateToDictionary(from: state)
+        var dictionary = Self.watchStateToDictionary(from: state)
+        dictionary[WatchMessageKeys.boostSensing] =
+            (fileStorage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self)?.boostMode ?? .off) != .off
+        return dictionary
     }
 
-    @MainActor private func updateApplicationContext(with payload: [String: Any]) {
+    /// - Returns: whether it was sent.
+    @discardableResult @MainActor private func updateApplicationContext(with payload: [String: Any]) -> Bool {
+        guard let session = session else { return false }
         do {
-            try session?.updateApplicationContext([WatchMessageKeys.watchState: payload])
+            try session.updateApplicationContext([WatchMessageKeys.watchState: payload])
+            return true
         } catch {
             warning(.watch, "Updating the watch application context failed", error: error)
+            return false
         }
     }
 
@@ -715,17 +867,22 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         info(.watch, "Transferred new WatchState snapshot for the complication")
     }
 
-    func sendAcknowledgment(toWatch success: Bool, message: String = "", ackCode: AcknowledgmentCode) {
+    func sendAcknowledgment(
+        toWatch success: Bool,
+        message: String = "",
+        ackCode: AcknowledgmentCode,
+        details: [String: Any] = [:]
+    ) {
         guard let session = session, session.isReachable else {
             debug(.watch, "Watch not reachable, acknowledgment not sent")
             return
         }
 
-        let ackMessage: [String: Any] = [
+        let ackMessage: [String: Any] = details.merging([
             WatchMessageKeys.acknowledged: success,
             WatchMessageKeys.message: message,
             WatchMessageKeys.ackCode: ackCode.rawValue
-        ]
+        ]) { _, ack in ack }
 
         session.sendMessage(ackMessage, replyHandler: nil) { error in
             warning(.watch, "Sending acknowledgment to watch failed", error: error)
@@ -754,6 +911,13 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
+        if WatchLoanStartFacts.isQuery(message) {
+            return answerStartFactsQuery(replyHandler)
+        }
+        if WatchLoanWireKey.isStatusQuery(message) {
+            return answerLoanStatusQuery(replyHandler)
+        }
+
         guard let requestWatchUpdate = message[WatchMessageKeys.requestWatchUpdate] as? String,
               requestWatchUpdate == WatchMessageKeys.watchState
         else {
@@ -788,6 +952,13 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchLogIngest.legacyRecords(from: logs).forEach(TrioLogger.sink.accept)
             if message.count == 1 { return }
         }
+        // Boost's activity sensing counts the watch's heart rate, steps and motion
+        if BoostWatchFeed.receive(message), message.count == 1 { return }
+
+        if WatchLoanWireKey.isLoanPayload(message) {
+            forwardLoanPayload(message)
+            return
+        }
 
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -796,6 +967,12 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             if message[WatchMessageKeys.requestWatchUpdate] as? String == WatchMessageKeys.watchState {
                 debug(.watch, "Watch requested a state update without a reply handler")
                 await self.pushWatchState()
+                return
+            }
+
+            if message[WatchMessageKeys.cancelBolus] as? Bool == true {
+                info(.watch, "Watch requested bolus cancel")
+                await self.handleCancelBolus()
                 return
             }
 
@@ -808,7 +985,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                       message[WatchMessageKeys.date] == nil
             {
                 info(.watch, "Watch requested bolus of \(bolusAmount) U")
-                self.handleBolusRequest(Decimal(bolusAmount))
+                self.handleBolusRequest(Decimal(bolusAmount), overriding: self.overriddenBolusChecks(in: message))
             } else if let carbsAmount = message[WatchMessageKeys.carbs] as? Int,
                       let timestamp = message[WatchMessageKeys.date] as? TimeInterval,
                       message[WatchMessageKeys.bolus] == nil
@@ -822,7 +999,12 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             {
                 let date = Date(timeIntervalSince1970: timestamp)
                 info(.watch, "Watch requested bolus of \(bolusAmount) U with \(carbsAmount) g carbs at \(date)")
-                self.handleCombinedRequest(bolusAmount: Decimal(bolusAmount), carbsAmount: Decimal(carbsAmount), date: date)
+                self.handleCombinedRequest(
+                    bolusAmount: Decimal(bolusAmount),
+                    carbsAmount: Decimal(carbsAmount),
+                    date: date,
+                    overriding: self.overriddenBolusChecks(in: message)
+                )
             } else if message[WatchMessageKeys.cancelOverride] == nil,
                       message[WatchMessageKeys.activateOverride] == nil,
                       message[WatchMessageKeys.cancelTempTarget] == nil,
@@ -863,6 +1045,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
             if message[WatchMessageKeys.requestBolusRecommendation] as? Bool == true {
                 let carbs = message[WatchMessageKeys.carbs] as? Int ?? 0
+                // Honored only while the option is enabled in settings, as the phone's Treatments view offers it.
+                let useReducedBolus = message[WatchMessageKeys.useReducedBolus] as? Bool == true &&
+                    self.settingsManager.settings.fattyMeals
+                let useSuperBolus = !useReducedBolus && message[WatchMessageKeys.useSuperBolus] as? Bool == true &&
+                    self.settingsManager.settings.sweetMeals
 
                 var minPredBG: Decimal = 54
 
@@ -894,8 +1081,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     // Get recommendation from BolusCalculationManager
                     let result = await bolusCalculationManager.handleBolusCalculation(
                         carbs: Decimal(carbs),
-                        useFattyMealCorrection: false,
-                        useSuperBolus: false,
+                        useFattyMealCorrection: useReducedBolus,
+                        useSuperBolus: useSuperBolus,
                         lastLoopDate: apsManager.lastLoopDate,
                         minPredBG: minPredBG,
                         simulatedCOB: nil,
@@ -917,9 +1104,19 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    /// The watch's Boost feed when the phone wasn't reachable: the newest one only.
+    func session(_: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        BoostWatchFeed.receive(applicationContext)
+    }
+
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let logs = userInfo["watchLogs"] as? String {
             WatchLogIngest.legacyRecords(from: logs).forEach(TrioLogger.sink.accept)
+        }
+
+        if WatchLoanWireKey.isLoanPayload(userInfo) {
+            forwardLoanPayload(userInfo)
+            return
         }
 
         if let snoozeMinutes = userInfo[WatchMessageKeys.snoozeDuration] as? Int {
@@ -955,9 +1152,13 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     }
 
     /// Processes bolus requests received from the Watch
-    /// - Parameter amount: The requested bolus amount in units
-    private func handleBolusRequest(_ amount: Decimal) {
+    /// - Parameters:
+    ///   - amount: The requested bolus amount in units
+    ///   - overriding: Safety checks the user has confirmed on the Watch to bolus through
+    private func handleBolusRequest(_ amount: Decimal, overriding: Set<BolusSafetyCheck>) {
         Task {
+            guard await passesBolusSafetyChecks(amount, overriding: overriding) else { return }
+
             await apsManager.enactBolus(amount: Double(amount), isSMB: false) { success, message in
                 // Acknowledge success or error of bolus
                 self.sendAcknowledgment(
@@ -970,6 +1171,79 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    /// Runs the shared bolus safety checks (max bolus, max IOB, recent boluses) on a bolus requested from the Watch,
+    /// and tells the Watch when one fails.
+    ///
+    /// A failed check the user may bolus through, like on the main bolus screen, is sent as `.bolusNeedsOverride`
+    /// with the checks to send back if they confirm. Max bolus, and checks that cannot run, block the bolus.
+    /// - Parameters:
+    ///   - amount: The requested bolus amount in units
+    ///   - overriding: Safety checks the user has already confirmed on the Watch to bolus through
+    /// - Returns: `true` if the bolus may be enacted
+    private func passesBolusSafetyChecks(_ amount: Decimal, overriding: Set<BolusSafetyCheck>) async -> Bool {
+        let result: BolusSafetyResult
+        do {
+            result = try await bolusSafetyValidator.validate(bolusAmount: amount, overriding: overriding)
+        } catch {
+            warning(.bolus, "Watch bolus blocked, the safety checks could not run", error: error)
+            sendAcknowledgment(
+                toWatch: false,
+                message: String(
+                    localized: "Bolus blocked: the safety checks could not be completed.",
+                    comment: "Error message sent to watch when the bolus safety checks fail to run"
+                ),
+                ackCode: .genericFailure
+            )
+            return false
+        }
+
+        guard case let .rejected(reason) = result else {
+            if !overriding.isEmpty {
+                info(
+                    .bolus,
+                    "Watch bolus of \(amount) U confirmed past the \(overriding.map(\.rawValue).sorted().joined(separator: ", ")) check"
+                )
+            }
+            return true
+        }
+
+        let message = reason.localizedMessage(requestedAmount: amount)
+        guard reason.check.canBeOverridden else {
+            info(.bolus, "Watch bolus of \(amount) U blocked by the \(reason.check.rawValue) check")
+            sendAcknowledgment(toWatch: false, message: message, ackCode: .genericFailure)
+            return false
+        }
+
+        info(.bolus, "Watch bolus of \(amount) U needs confirmation past the \(reason.check.rawValue) check")
+        sendAcknowledgment(
+            toWatch: false,
+            message: message,
+            ackCode: .bolusNeedsOverride,
+            details: [
+                WatchMessageKeys.bolus: NSDecimalNumber(decimal: amount),
+                WatchMessageKeys.overriddenBolusChecks: overriding.union([reason.check]).map(\.rawValue).sorted(),
+                WatchMessageKeys.bolusOverrideIssuedAt: Date().timeIntervalSince1970
+            ]
+        )
+        return false
+    }
+
+    /// Reads the safety checks a Watch bolus request says the user confirmed to bolus through. An expired
+    /// confirmation is dropped, so every check runs again on current data and the Watch asks again if one still fails.
+    private func overriddenBolusChecks(in message: [String: Any]) -> Set<BolusSafetyCheck> {
+        let rawValues = message[WatchMessageKeys.overriddenBolusChecks] as? [String] ?? []
+        guard !rawValues.isEmpty else { return [] }
+
+        let overriding = BolusSafetyCheck.overridden(
+            rawValues,
+            issuedAt: message[WatchMessageKeys.bolusOverrideIssuedAt] as? TimeInterval
+        )
+        if overriding.isEmpty {
+            info(.bolus, "Watch bolus confirmation expired, running every check again")
+        }
+        return overriding
+    }
+
     /// Handles carbs entry requests received from the Watch
     /// - Parameters:
     ///   - amount: The carbs amount in grams
@@ -978,7 +1252,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         Task {
             let context = CoreDataStack.shared.newTaskContext()
 
-            await context.perform {
+            let saved: Bool = await context.perform {
                 let carbEntry = CarbEntryStored(context: context)
                 carbEntry.id = UUID()
                 carbEntry.carbs = Double(truncating: amount as NSNumber)
@@ -997,7 +1271,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                             message: "Error! Something went wrong when processing your request.",
                             ackCode: .genericFailure
                         )
-                        return
+                        return false
                     }
                     try context.save()
                     debug(.treatments, "Saved \(amount) g carbs from watch")
@@ -1011,12 +1285,22 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                         ),
                         ackCode: .carbsLogged
                     )
+                    return true
                 } catch let saveError {
                     error(.treatments, "Saving carbs from watch failed", error: saveError)
 
                     // Acknowledge failure
                     self.sendAcknowledgment(toWatch: false, message: "Error logging carbs", ackCode: .genericFailure)
+                    return false
                 }
+            }
+
+            // Carbs alone: COB updates now, not at the next loop, so a bolus asked for next counts them
+            guard saved else { return }
+            do {
+                try await self.apsManager.determineBasalSync()
+            } catch {
+                warning(.watch, "Determination after carbs from watch failed", error: error)
             }
         }
     }
@@ -1026,7 +1310,13 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     ///   - bolusAmount: The bolus amount in units
     ///   - carbsAmount: The carbs amount in grams
     ///   - date: Timestamp for the carbs entry
-    private func handleCombinedRequest(bolusAmount: Decimal, carbsAmount: Decimal, date: Date) {
+    ///   - overriding: Safety checks the user has confirmed on the Watch to bolus through
+    private func handleCombinedRequest(
+        bolusAmount: Decimal,
+        carbsAmount: Decimal,
+        date: Date,
+        overriding: Set<BolusSafetyCheck>
+    ) {
         Task {
             let context = CoreDataStack.shared.newTaskContext()
 
@@ -1066,6 +1356,9 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     debug(.treatments, "Saved \(carbsAmount) g carbs from watch")
                 }
 
+                // The carbs stay logged if the bolus is blocked or needs the user to confirm it
+                guard await passesBolusSafetyChecks(bolusAmount, overriding: overriding) else { return }
+
                 // Notify Watch: "Enacting bolus..."
                 sendAcknowledgment(
                     toWatch: true,
@@ -1101,6 +1394,22 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 error(.watch, "Logging carbs and bolus from watch failed", error: requestError)
                 sendAcknowledgment(toWatch: false, message: "Failed to log carbs and bolus", ackCode: .genericFailure)
             }
+        }
+    }
+
+    private func handleCancelBolus() async {
+        var answered = false
+        await apsManager.cancelBolus { success, message in
+            answered = true
+            self.sendAcknowledgment(toWatch: success, message: message, ackCode: success ? .genericSuccess : .genericFailure)
+        }
+        // cancelBolus returns without a word when no bolus runs
+        if !answered {
+            sendAcknowledgment(
+                toWatch: false,
+                message: String(localized: "No bolus is running.", comment: "Watch: cancel requested while no bolus runs"),
+                ackCode: .genericFailure
+            )
         }
     }
 
@@ -1296,6 +1605,8 @@ extension BaseWatchManager {
         case tempTargetStopped = "temp_target_stopped"
         case genericSuccess = "success"
         case genericFailure = "failure"
+        /// A bolus failed a safety check the user may confirm on the Watch to bolus through.
+        case bolusNeedsOverride = "bolus_needs_override"
     }
 }
 

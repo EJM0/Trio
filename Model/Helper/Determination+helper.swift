@@ -31,13 +31,9 @@ extension Determination {
 }
 
 extension OrefDetermination {
-    var reasonParts: [String] {
-        reason?.components(separatedBy: "; ").first?.components(separatedBy: ", ") ?? []
-    }
+    var reasonParts: [String] { DeterminationReason.parts(reason ?? "") }
 
-    var reasonConclusion: String {
-        reason?.components(separatedBy: "; ").last ?? ""
-    }
+    var reasonConclusion: String { DeterminationReason.conclusion(reason ?? "") }
 
     var minPredBGFromReason: Decimal? {
         // Find the part that contains "minPredBG"

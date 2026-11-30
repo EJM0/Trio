@@ -22,6 +22,7 @@ enum BoostComposedFloorGate {
     private static let lock = NSLock()
     private static var storedAllowed = false
     private static var lastComputeMs: Double = 0
+    private static var adoptedOnly = false
 
     /// The fail-closed gate the dosing path (`BoostV5Adapter`) reads each cycle.
     static var allowed: Bool {
@@ -46,14 +47,27 @@ enum BoostComposedFloorGate {
         lock.lock()
         defer { lock.unlock() }
         storedAllowed = result
+        adoptedOnly = false
         lastComputeMs = now.timeIntervalSince1970 * 1000
     }
 
     /// Test/reset hook — clears the in-memory cache back to the fail-closed default.
+    /// The other device's gate, taken only where this one never computed its own (the watch, which has no 14-day
+    /// history to compute it from).
+    static func adopt(allowed: Bool, now: Date) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard lastComputeMs == 0 || adoptedOnly else { return }
+        storedAllowed = allowed
+        adoptedOnly = true
+        if lastComputeMs == 0 { lastComputeMs = now.timeIntervalSince1970 * 1000 }
+    }
+
     static func resetForTesting() {
         lock.lock()
         defer { lock.unlock() }
         storedAllowed = false
+        adoptedOnly = false
         lastComputeMs = 0
     }
 }

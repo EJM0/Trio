@@ -103,12 +103,15 @@ struct FeatureSettingsView: BaseView {
                     NavigationLink(destination: BoostAdvancedSettingsView(state: state)) {
                         Text("Advanced Boost Settings")
                     }
+                    NavigationLink(destination: BoostLastRunView()) {
+                        Text("Last Boost Run")
+                    }
                 }
                 .listRowBackground(Color.chart)
             }
         }
         .scrollContentBackground(.hidden)
-        .background(appState.trioBackgroundColor(for: colorScheme))
+        .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .navigationTitle("Feature Settings")
         .navigationBarTitleDisplayMode(.automatic)
         // Wire the StateModel to the resolver so subscribe() runs and the Boost setting

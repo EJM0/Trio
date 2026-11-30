@@ -7,19 +7,25 @@ extension MainChartCanvas {
         Chart {
             drawCurrentTimeMarker()
             drawCOBIOBChart()
-            drawIobProjection()
-            drawCobProjection()
+            // the projection is the phone's last own one; the watch doses now
+            if !state.watchHoldsPump {
+                drawIobProjection()
+                drawCobProjection()
+            }
         }
         .chartLegend(.hidden)
+        // Full pane height: the time labels are no longer reserved out of this pane at
+        // all. The shell keeps them in a strip *below* the whole canvas, taken off the
+        // chart zone before the pane heights are split (`MainChartView.chartStackHeight`),
+        // so this pane's plot ends exactly where the strip begins.
         .frame(width: canvasWidth, height: cobIobHeight)
         .chartXScale(domain: windowStart ... windowEnd)
-        .chartXAxis { basalChartXAxis }
+        .chartXAxis { mainChartXAxis }
         .chartYAxis { cobIobChartYAxis }
         .chartYScale(domain: combinedYDomain())
-        // report the pane's true plot rect: the hour labels reserve space inside
-        // the pane frame, so the plot is shorter than cobIobHeight. The overlay
-        // (chart-sized, NOT plot-sized) resolves the plot anchor and rebases it
-        // into canvas coordinates for the shell's selection dots.
+        // report the pane's true plot rect. The overlay (chart-sized, NOT plot-sized)
+        // resolves the plot anchor and rebases it into canvas coordinates for the shell's
+        // selection dots and for the top edge of the shell's x-axis strip.
         .chartOverlay { proxy in
             GeometryReader { geo in
                 if let plotAnchor = proxy.plotFrame {
@@ -39,7 +45,9 @@ extension MainChartCanvas {
             minCob: state.minValueCobChart,
             maxCob: state.maxValueCobChart,
             minIob: state.minValueIobChart,
-            maxIob: state.maxValueIobChart
+            maxIob: state.maxValueIobChart,
+            minIsf: state.minValueIsfChart,
+            maxIsf: state.maxValueIsfChart
         )
     }
 
@@ -70,6 +78,8 @@ extension MainChartCanvas {
 
             // Fixed styles + explicit series identity replace foregroundStyle(by:)/
             // position(by:), which dragged every mark through scale resolution.
+            // `.unstacked` is required: dropping position(by:) let the default stacking
+            // pile the IOB area on top of the COB area instead of on the baseline.
             LineMark(x: .value("Time", date), y: .value("Value", amountCOB), series: .value("Series", "COB"))
                 .foregroundStyle(Color.orange)
             AreaMark(
@@ -96,6 +106,14 @@ extension MainChartCanvas {
             .opacity(0.2)
             LineMark(x: .value("Time", date), y: .value("Amount", amountIOB), series: .value("Series", "IOB"))
                 .foregroundStyle(Color.darkerBlue)
+
+            // MARK: - ISF line (no fill)
+
+            let isfValue = item.insulinSensitivity?.doubleValue ?? 0
+
+            LineMark(x: .value("Time", date), y: .value("ISF", isfValue), series: .value("Series", "ISF"))
+                .foregroundStyle(Color.white)
+                .lineStyle(StrokeStyle(lineWidth: 1))
         }
     }
 

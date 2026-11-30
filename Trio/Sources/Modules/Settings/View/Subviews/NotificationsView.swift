@@ -115,7 +115,7 @@ struct NotificationsView: BaseView {
             SnoozeAlertsSheetView(resolver: resolver, isPresented: $showSnoozeSheet)
         }
         .scrollContentBackground(.hidden)
-        .background(appState.trioBackgroundColor(for: colorScheme))
+        .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.automatic)
     }

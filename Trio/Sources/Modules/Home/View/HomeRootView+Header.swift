@@ -68,7 +68,8 @@ extension View {
 // MARK: - Zone B: header (pump panel / glucose bobble / loop status)
 
 extension Home.RootView {
-    var glucoseView: some View {
+    /// The glucose bobble alone; also what is lifted when it is dragged onto the watch.
+    var glucoseRing: some View {
         CurrentGlucoseView(
             timerDate: state.timerDate,
             units: state.units,
@@ -84,42 +85,100 @@ extension Home.RootView {
             cgmSensorExpiresAt: state.cgmSensorExpiresAt,
             cgmWarmupEndsAt: state.cgmWarmupEndsAt
         )
-        .onTapGesture {
-            if !state.cgmAvailable {
-                showCGMSelection.toggle()
-            } else {
-                state.shouldDisplayCGMSetupSheet.toggle()
+    }
+
+    var glucoseView: some View {
+        glucoseRing
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { watchStartDrag.ringFrame = $0 }
+            .onTapGesture {
+                if !state.cgmAvailable {
+                    showCGMSelection.toggle()
+                } else {
+                    state.shouldDisplayCGMSetupSheet.toggle()
+                }
             }
-        }
-        .onLongPressGesture {
-            let impactHeavy = UIImpactFeedbackGenerator(style: .heavy)
-            impactHeavy.impactOccurred()
-            showSnoozeSheet = true
-        }
-        .accessibilityAction {
-            if !state.cgmAvailable {
-                showCGMSelection.toggle()
-            } else {
-                state.shouldDisplayCGMSetupSheet.toggle()
+            .gesture(glucoseHoldGesture)
+            .onChange(of: glucoseTouched) { _, touched in
+                guard !touched else { return }
+                // after the gesture's own end has run: a hold still marked started was cancelled, not ended
+                DispatchQueue.main.async {
+                    guard watchStartDrag.holdStarted else { return }
+                    watchStartDrag.holdStarted = false
+                    if watchStartDrag.step == .dragging, !watchStartDrag.isConfirming {
+                        withAnimation(.spring(duration: 0.3)) { watchStartDrag.reset() }
+                    }
+                }
             }
-        }
-        .accessibilityAction(named: Text("Snooze alerts")) {
-            showSnoozeSheet = true
-        }
+            .accessibilityAction {
+                if !state.cgmAvailable {
+                    showCGMSelection.toggle()
+                } else {
+                    state.shouldDisplayCGMSetupSheet.toggle()
+                }
+            }
+            .accessibilityAction(named: Text("Snooze alerts")) {
+                showSnoozeSheet = true
+            }
+            .accessibilityAction(named: Text(String(
+                localized: "Start Trio on Watch",
+                comment: "Accessibility action on the glucose: the drag-to-watch Start without dragging"
+            ))) {
+                guard trioOnWatch.status.offersDragToStart else { return }
+                watchStartDrag.isConfirming = true
+            }
+    }
+
+    /// Hold the glucose and drag it onto the watch to start Trio on Watch. Alerts are snoozed from the bell.
+    var glucoseHoldGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.5)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($glucoseTouched) { _, touched, _ in touched = true }
+            .onChanged { value in
+                guard case let .second(true, drag) = value else { return }
+                if !watchStartDrag.holdStarted {
+                    watchStartDrag.holdStarted = true
+                    guard trioOnWatch.status.offersDragToStart, !watchStartDrag.isActive else { return }
+                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                    withAnimation(.easeOut(duration: 0.2)) { watchStartDrag.step = .dragging }
+                }
+                guard watchStartDrag.step == .dragging, let drag else { return }
+                let wasOver = watchStartDrag.isOverTarget
+                watchStartDrag.translation = drag.translation
+                if watchStartDrag.isOverTarget != wasOver { UISelectionFeedbackGenerator().selectionChanged() }
+            }
+            .onEnded { _ in
+                watchStartDrag.holdStarted = false
+                guard watchStartDrag.step == .dragging else { return }
+                if watchStartDrag.isOverTarget, trioOnWatch.status.watchReachable {
+                    watchStartDrag.isConfirming = true
+                } else {
+                    withAnimation(.spring(duration: 0.3)) { watchStartDrag.reset() }
+                }
+            }
     }
 
     var pumpView: some View {
-        PumpView(
-            reservoir: state.reservoir,
-            name: state.pumpName,
-            expiresAtDate: state.pumpExpiresAtDate,
-            activatedAtDate: state.pumpActivatedAtDate,
-            timerDate: state.timerDate,
-            pumpStatusHighlightMessage: state.pumpStatusHighlightMessage,
-            battery: state.batteryFromPersistence
-        )
+        Group {
+            if trioOnWatch.status.replacesLoopRing {
+                // this phone's pod readings stop at the hand-off (G-M9)
+                TrioOnWatchPumpPlaceholder()
+            } else {
+                PumpView(
+                    reservoir: state.reservoir,
+                    name: state.pumpName,
+                    expiresAtDate: state.pumpExpiresAtDate,
+                    activatedAtDate: state.pumpActivatedAtDate,
+                    timerDate: state.timerDate,
+                    pumpStatusHighlightMessage: state.pumpStatusHighlightMessage,
+                    battery: state.batteryFromPersistence
+                )
+            }
+        }
         .onTapGesture {
-            if state.pumpDisplayState == nil {
+            if trioOnWatch.status.replacesLoopRing {
+                // the kit's screens offer commands the gate refuses while the watch has the pump
+                showTrioOnWatch = true
+            } else if state.pumpDisplayState == nil {
                 // shows user confirmation dialog with pump model choices, then proceeds to setup
                 showPumpSelection.toggle()
             } else {
@@ -136,7 +195,9 @@ extension Home.RootView {
                 : String(localized: "Opens pump settings", comment: "Accessibility hint")
         ))
         .accessibilityAction {
-            if state.pumpDisplayState == nil {
+            if trioOnWatch.status.replacesLoopRing {
+                showTrioOnWatch = true
+            } else if state.pumpDisplayState == nil {
                 showPumpSelection.toggle()
             } else {
                 state.shouldDisplayPumpSetupSheet.toggle()
@@ -146,27 +207,36 @@ extension Home.RootView {
 
     @ViewBuilder func rightHeaderPanel() -> some View {
         VStack(alignment: .center, spacing: 20) {
-            /// Loop view at bottomLeading
-            LoopView(
-                dosingMode: state.dosingMode,
-                timerDate: state.timerDate,
-                isLooping: state.isLooping,
-                lastLoopDate: state.lastLoopDate,
-                manualTempBasal: state.manualTempBasal,
-                lastGlucoseDate: state.lastGlucoseDate,
-                lastPumpCommsDate: state.lastPumpCommsDate,
-                hasDeviceIssue: state.hasDeviceIssue,
-                determination: state.determinationsFromPersistence
-            )
-            .onTapGesture {
-                state.isLoopStatusPresented = true
+            if trioOnWatch.status.replacesLoopRing {
+                TrioOnWatchPill(pill: trioOnWatch.status.pill(now: state.timerDate))
+                    .onTapGesture { showTrioOnWatch = true }
+                    .accessibilityAction { showTrioOnWatch = true }
+            } else {
+                /// Loop view at bottomLeading
+                LoopView(
+                    dosingMode: state.dosingMode,
+                    timerDate: state.timerDate,
+                    isLooping: state.isLooping,
+                    lastLoopDate: state.lastLoopDate,
+                    manualTempBasal: state.manualTempBasal,
+                    lastGlucoseDate: state.lastGlucoseDate,
+                    lastPumpCommsDate: state.lastPumpCommsDate,
+                    hasDeviceIssue: state.hasDeviceIssue,
+                    determination: state.determinationsFromPersistence
+                )
+                .onTapGesture {
+                    state.isLoopStatusPresented = true
+                }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text(String(localized: "Opens loop status", comment: "Accessibility hint")))
+                .accessibilityAction { state.isLoopStatusPresented = true }
             }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(Text(String(localized: "Opens loop status", comment: "Accessibility hint")))
-            .accessibilityAction { state.isLoopStatusPresented = true }
             /// eventualBG string at bottomTrailing
 
-            if let eventualBG = state.enactedAndNonEnactedDeterminations.first?.eventualBG {
+            // the phone's last own forecast says nothing while the watch doses
+            if !trioOnWatch.status.replacesLoopRing,
+               let eventualBG = state.enactedAndNonEnactedDeterminations.first?.eventualBG
+            {
                 let eventualGlucose = eventualBG as Decimal
                 HStack {
                     Image(systemName: "arrow.right.circle")

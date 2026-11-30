@@ -46,7 +46,7 @@ struct TherapySettingsView: BaseView {
             .listRowBackground(Color.chart)
         }
         .scrollContentBackground(.hidden)
-        .background(appState.trioBackgroundColor(for: colorScheme))
+        .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .navigationTitle("Therapy Settings")
         .navigationBarTitleDisplayMode(.automatic)
     }

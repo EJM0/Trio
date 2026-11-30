@@ -2,6 +2,8 @@ name: 4. Build Trio
 run-name: Build Trio (${{ github.ref_name }})
 on:
   workflow_dispatch:
+  push:
+    branches: [dev]
   schedule:
     # Check for updates every Sunday
     #   Later logic builds if there are updates or if it is the 2nd Sunday of the month
@@ -14,10 +16,63 @@ env:
   TARGET_BRANCH: ${{ github.ref_name }} # target branch on fork to be kept in sync
 
 jobs:
+
+  # Debounce pushes: wait for the branch to stay quiet for 15 minutes before
+  # building. If another commit is pushed while this job waits, this run bails
+  # out and the run triggered by that newer commit takes over the wait.
+  debounce:
+    name: Wait for pushes to settle (15 min)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    timeout-minutes: 30
+    outputs:
+      should_build: ${{ steps.quiet.outputs.should_build }}
+    steps:
+      - name: Wait for a 15 minute quiet period
+        id: quiet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUIET_PERIOD_SECONDS: 900
+          POLL_INTERVAL_SECONDS: 60
+        run: |
+          set -o pipefail
+          BRANCH="${GITHUB_REF#refs/heads/}"
+          echo "Waiting for ${QUIET_PERIOD_SECONDS}s of no new commits on '$BRANCH' (this commit: ${GITHUB_SHA})."
+
+          DEADLINE=$(( $(date +%s) + QUIET_PERIOD_SECONDS ))
+          while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+            REMAINING=$(( DEADLINE - $(date +%s) ))
+            SLEEP=$(( REMAINING < POLL_INTERVAL_SECONDS ? REMAINING : POLL_INTERVAL_SECONDS ))
+            sleep "$SLEEP"
+
+            # A failed API call (rate limit, blip) must not abort the wait.
+            if ! HEAD_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${BRANCH}" --jq .sha 2>/dev/null); then
+              echo "Could not read the head of '$BRANCH' — retrying."
+              continue
+            fi
+
+            if [ "$HEAD_SHA" != "$GITHUB_SHA" ]; then
+              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              echo "### :hourglass: Build superseded" >> "$GITHUB_STEP_SUMMARY"
+              echo "A newer commit (<code>${HEAD_SHA:0:7}</code>) was pushed to <code>$BRANCH</code> while this run was waiting." >> "$GITHUB_STEP_SUMMARY"
+              echo "The run triggered by that commit will start the 15 minute wait again." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Still at ${GITHUB_SHA} — $(( DEADLINE - $(date +%s) ))s left."
+          done
+
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+          echo "### :white_check_mark: Quiet period elapsed" >> "$GITHUB_STEP_SUMMARY"
+          echo "No new commits were pushed to <code>$BRANCH</code> for 15 minutes — starting the build." >> "$GITHUB_STEP_SUMMARY"
   # use a single runner for these sequential steps
   check_status:
-    runs-on: ubuntu-26.04
+    runs-on: self-hosted
     name: Check status to decide whether to build
+    needs: [debounce]
+    # 'debounce' is skipped for non-push runs, so those must not be blocked by it.
+    if: |
+      !cancelled() &&
+        (github.event_name != 'push' || needs.debounce.outputs.should_build == 'true')
     permissions:
       contents: write
     outputs:
@@ -26,19 +81,18 @@ jobs:
 
     # Check GH_PAT, sync repository, check day in month
     steps:
-
       - name: Access
         id: workflow-permission
         run: |
           # Validate Access Token
-          
+
           # Ensure that gh exit codes are handled when output is piped.
           set -o pipefail
-          
+
           # Define patterns to validate the access token (GH_PAT) and distinguish between classic and fine-grained tokens.
           GH_PAT_CLASSIC_PATTERN='^ghp_[a-zA-Z0-9]{36}$'
           GH_PAT_FINE_GRAINED_PATTERN='^github_pat_[a-zA-Z0-9]{22}_[a-zA-Z0-9]{59}$'
-          
+
           # Validate Access Token (GH_PAT)
           if [ -z "$GH_PAT" ]; then
             failed=true
@@ -80,7 +134,7 @@ jobs:
               echo "has_permission=true" >> $GITHUB_OUTPUT
             fi
           fi
-          
+
           # Exit unsuccessfully if secret validation failed.
           if [ $failed ]; then
             exit 2
@@ -96,8 +150,9 @@ jobs:
 
       # This syncs any target branch to upstream branch of the same name
       - name: Sync upstream changes
-        if: | # do not run the upstream sync action on the upstream repository
+        if: | # do not run the upstream sync action on the upstream repository, or when updates are skipped
           steps.workflow-permission.outputs.has_permission == 'true' &&
+          vars.SKIP_UPDATE != 'true' &&
           vars.SCHEDULED_SYNC != 'false' && github.repository_owner != 'nightscout'
         id: sync
         uses: aormsby/Fork-Sync-With-Upstream-action@v3.4.2
@@ -112,20 +167,34 @@ jobs:
       - name: New commits found
         if: |
           steps.workflow-permission.outputs.has_permission == 'true' &&
+          vars.SKIP_UPDATE != 'true' &&
           vars.SCHEDULED_SYNC != 'false' && steps.sync.outputs.has_new_commits == 'true'
         run: echo "New commits were found to sync."
 
       - name: No new commits
         if: |
           steps.workflow-permission.outputs.has_permission == 'true' &&
+          vars.SKIP_UPDATE != 'true' &&
           vars.SCHEDULED_SYNC != 'false' && steps.sync.outputs.has_new_commits == 'false'
         run: echo "There were no new commits."
 
       - name: Show value of 'has_new_commits'
-        if: steps.workflow-permission.outputs.has_permission == 'true' && vars.SCHEDULED_SYNC != 'false'
+        if: |
+          steps.workflow-permission.outputs.has_permission == 'true' &&
+          vars.SKIP_UPDATE != 'true' && vars.SCHEDULED_SYNC != 'false'
         run: |
           echo ${{ steps.sync.outputs.has_new_commits }}
           echo "NEW_COMMITS=${{ steps.sync.outputs.has_new_commits }}" >> $GITHUB_OUTPUT
+
+      # Report that syncing with upstream was intentionally disabled
+      - name: Show update skipped message
+        if: vars.SKIP_UPDATE == 'true'
+        run: |
+          echo "### :fast_forward: Update Skipped :no_entry_sign:" >> $GITHUB_STEP_SUMMARY
+          echo "The repository variable <code>SKIP_UPDATE</code> is set to <code>true</code>." >> $GITHUB_STEP_SUMMARY
+          echo "Synchronizing your fork of <code>Trio</code> with the upstream repository \
+              <code>${{ env.UPSTREAM_REPO }}</code> was skipped." >> $GITHUB_STEP_SUMMARY
+          echo "Unset or change that variable to re-enable automatic updates." >> $GITHUB_STEP_SUMMARY
 
       - name: Show scheduled build configuration message
         if: steps.workflow-permission.outputs.has_permission != 'true'
@@ -157,7 +226,10 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       actions: write
+    # `!cancelled()` and the explicit result check replace the implicit `success()`, which also looks at
+    # `debounce`, skipped on every run that is not a push (see check_status).
     if: |
+      !cancelled() && needs.check_status.result == 'success' &&
       github.event_name == 'schedule' &&
         !(vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') &&
         !(vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true')
@@ -176,31 +248,35 @@ jobs:
   # creates new certs if the repository variable ENABLE_NUKE_CERTS == 'true'
   # only run if a build is planned
   check_certs:
-      needs: [check_status]
-      name: Check certificates
-      uses: ./.github/workflows/create_certs.yml
-      secrets: inherit
-      if: |
-        github.event_name == 'workflow_dispatch' ||
-          (vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') ||
-          (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true' )
+    needs: [check_status]
+    name: Check certificates
+    uses: ./.github/workflows/create_certs.yml
+    secrets: inherit
+    # Without `!cancelled()`, the implicit `success()` also requires `debounce`, which is skipped for manual and
+    # scheduled runs, so those never built.
+    if: |
+      !cancelled() && needs.check_status.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
+        (vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') ||
+        (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true' ))
 
   # Builds Trio
   build:
     name: Build
     needs: [check_certs, check_status]
-    runs-on: xcode-27
+    runs-on: self-hosted
     permissions:
       contents: write
     if:
-      | # builds with manual start; if scheduled: once a month or when new commits are found
-      github.event_name == 'workflow_dispatch' ||
+      | # builds with manual start, on a settled push; if scheduled: once a month or when new commits are found
+      !cancelled() && needs.check_status.result == 'success' && needs.check_certs.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
         (vars.SCHEDULED_BUILD != 'false' && needs.check_status.outputs.IS_SECOND_IN_MONTH == 'true') ||
-        (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true' )
+        (vars.SCHEDULED_SYNC != 'false' && needs.check_status.outputs.NEW_COMMITS == 'true' ))
     steps:
       - name: Select Xcode version
-        run: "sudo xcode-select --switch /Applications/Xcode_27.0.app/Contents/Developer"
-      
+        run: "SUDO_ASKPASS=/usr/local/bin/askpass.sh sudo -A xcode-select --switch /Applications/Xcode-27.2.0.app/Contents/Developer"
+
       - name: Checkout Repo for building
         uses: actions/checkout@v5
         with:
@@ -257,7 +333,7 @@ jobs:
         run: |
           TABLE_PRINTER_PATH=$(ruby -e 'puts Gem::Specification.find_by_name("fastlane").gem_dir')/match/lib/match/table_printer.rb
           if [ -f "$TABLE_PRINTER_PATH" ]; then
-            sed -i "" "/puts(Terminal::Table.new(params))/d" "$TABLE_PRINTER_PATH"
+            SUDO_ASKPASS=/usr/local/bin/askpass.sh sudo -A sed -i "" "/puts(Terminal::Table.new(params))/d" "$TABLE_PRINTER_PATH"
           else
             echo "table_printer.rb not found"
             exit 1
@@ -269,7 +345,7 @@ jobs:
 
       # Sync the GitHub runner clock with the Windows time server (workaround as suggested in https://github.com/actions/runner/issues/2996)
       - name: Sync clock
-        run: sudo sntp -sS time.windows.com
+        run: SUDO_ASKPASS=/usr/local/bin/askpass.sh sudo -A sntp -sS time.windows.com
 
       # Build signed Trio IPA file
       - name: Fastlane Build & Archive

@@ -12,18 +12,18 @@ import Testing
     }
 
     @Test("A locked phone's read failure makes the steps unavailable") func lockedIsUnavailable() {
-        #expect(BaseBoostActivityMonitor.stepReadFailed(hk(.errorDatabaseInaccessible)))
+        #expect(BoostActivitySensor.stepReadFailed(hk(.errorDatabaseInaccessible)))
     }
 
     @Test("An empty window and a successful read are 0 steps, not unavailable") func emptyIsZero() {
-        #expect(!BaseBoostActivityMonitor.stepReadFailed(hk(.errorNoData)))
-        #expect(!BaseBoostActivityMonitor.stepReadFailed(nil as Error?))
+        #expect(!BoostActivitySensor.stepReadFailed(hk(.errorNoData)))
+        #expect(!BoostActivitySensor.stepReadFailed(nil as Error?))
     }
 
     @Test("Any other error is unavailable, which can only withhold the raise") func otherErrors() {
-        #expect(BaseBoostActivityMonitor.stepReadFailed(hk(.errorAuthorizationNotDetermined)))
+        #expect(BoostActivitySensor.stepReadFailed(hk(.errorAuthorizationNotDetermined)))
         #expect(
-            BaseBoostActivityMonitor
+            BoostActivitySensor
                 .stepReadFailed(NSError(domain: NSCocoaErrorDomain, code: HealthKit.HKError.Code.errorNoData.rawValue))
         )
     }

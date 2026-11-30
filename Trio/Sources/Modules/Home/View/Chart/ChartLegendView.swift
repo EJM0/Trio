@@ -23,44 +23,7 @@ struct ChartLegendView: View {
                         VStack(alignment: .leading) {
                             Text("Chart Gestures").bold().padding(.bottom, 5).textCase(.uppercase)
 
-                            DefinitionRow(
-                                term: String(localized: "Drag"),
-                                definition: Text(
-                                    "Pans the chart through time. Flick and let go to keep it gliding."
-                                ),
-                                color: Color.primary,
-                                iconString: "hand.draw"
-                            )
-
-                            DefinitionRow(
-                                term: String(localized: "Pinch"),
-                                definition: Text(
-                                    "Zooms continuously, between one hour and a full day on screen."
-                                ),
-                                color: Color.primary,
-                                iconString: "hand.pinch"
-                            )
-
-                            DefinitionRow(
-                                term: String(localized: "Double-Tap"),
-                                definition: Text(
-                                    "Steps through the zoom presets — 6, 12 and 24 hours — keeping the right-hand edge of the window where it is."
-                                ),
-                                color: Color.primary,
-                                iconString: "hand.tap"
-                            )
-
-                            DefinitionRow(
-                                term: String(localized: "Press and Hold"),
-                                definition: VStack(alignment: .leading, spacing: 10) {
-                                    Text("Rest a finger on the chart to inspect a single reading with its IOB and COB.")
-                                    Text(
-                                        "Keep your finger down and slide to scrub along the curve; slide to either edge and the chart pans along with you."
-                                    )
-                                },
-                                color: Color.primary,
-                                iconString: "hand.point.up.left"
-                            )
+                            legendGesturesView
                         }.listRowBackground(Color.gray.opacity(0.1))
                     }
 
@@ -196,6 +159,15 @@ struct ChartLegendView: View {
                             )
 
                             DefinitionRow(
+                                term: String(localized: "Trio on Watch"),
+                                definition: Text(
+                                    "A blue band at your glucose target marks when Apple Watch had your pump and looped instead of this iPhone. It is brighter while Apple Watch is still in control."
+                                ),
+                                color: Color.insulin.opacity(0.4),
+                                iconString: "button.horizontal.fill"
+                            )
+
+                            DefinitionRow(
                                 term: String(localized: "Past Insulin-on-Board (IOB)"),
                                 definition: Text(
                                     "Shows the IOB value calculated by the algorithm at a specific time in the past. These values are snapshots and won’t change if insulin is added or removed after the fact."
@@ -210,6 +182,15 @@ struct ChartLegendView: View {
                                     "Shows the COB value calculated by the algorithm at a specific time in the past. These values are snapshots and won’t change if carbs are added or removed after the fact."
                                 ),
                                 color: Color.orange.opacity(0.8),
+                                iconString: "line.diagonal"
+                            )
+
+                            DefinitionRow(
+                                term: String(localized: "Insulin Sensitivity Factor (ISF)"),
+                                definition: Text(
+                                    "Shows how much your blood glucose is expected to drop per unit of insulin. This value is calculated by the algorithm and may vary based on Dynamic ISF settings."
+                                ),
+                                color: Color.white.opacity(0.8),
                                 iconString: "line.diagonal"
                             )
                         }.listRowBackground(Color.gray.opacity(0.1))
@@ -270,6 +251,66 @@ struct ChartLegendView: View {
                     "Forecasts future glucose levels and insulin dosing needs for unexpected meals or other causes of glucose reading increases without prior notice."
                 ),
                 color: .uam
+            )
+        }
+    }
+
+    /// The gestures the chart itself answers to. None of them are discoverable from the
+    /// chart — there is nothing on screen to hint at a pinch or a double tap — so the legend
+    /// is where they are written down.
+    var legendGesturesView: some View {
+        Group {
+            DefinitionRow(
+                term: String(localized: "Drag"),
+                definition: Text(
+                    "Pans the chart through time. Flick and let go to keep it gliding, and it comes to rest on its own."
+                ),
+                color: Color.primary,
+                iconString: "hand.draw"
+            )
+
+            DefinitionRow(
+                term: String(localized: "Pinch"),
+                definition: Text(
+                    "Zooms continuously, between one hour and a full day on screen. The moment you pinch around stays put, so the chart grows out of the point you are looking at."
+                ),
+                color: Color.primary,
+                iconString: "hand.pinch"
+            )
+
+            DefinitionRow(
+                term: String(localized: "Double-Tap"),
+                definition: Text(
+                    "Steps through the zoom presets — 6, 12 and 24 hours — anchored under your finger, the same way a pinch is."
+                ),
+                color: Color.primary,
+                iconString: "hand.tap"
+            )
+
+            DefinitionRow(
+                term: String(localized: "Double-Tap and Hold, then Drag"),
+                definition: VStack(alignment: .leading, spacing: 10) {
+                    Text(
+                        "Zooms with one hand: keep your finger down on the second tap and drag up to zoom in, down to zoom out."
+                    )
+                    Text(
+                        "It anchors under your finger like the other two, and the further you drag the faster it moves, so a whole day is a short pull away."
+                    )
+                },
+                color: Color.primary,
+                iconString: "hand.tap.fill"
+            )
+
+            DefinitionRow(
+                term: String(localized: "Press and Hold"),
+                definition: VStack(alignment: .leading, spacing: 10) {
+                    Text("Rest a finger on the chart to inspect a single reading with its IOB and COB.")
+                    Text(
+                        "Keep your finger down and slide to scrub along the curve; slide to either edge and the chart pans along with you."
+                    )
+                },
+                color: Color.primary,
+                iconString: "hand.point.up.left"
             )
         }
     }

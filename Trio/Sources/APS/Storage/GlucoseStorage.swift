@@ -47,9 +47,11 @@ final class BaseGlucoseStorage: GlucoseStorage, Injectable {
     }
 
     private let makeContext: () -> NSManagedObjectContext
+    private let now: () -> Date
 
-    init(resolver: Resolver, contextProvider: (() -> NSManagedObjectContext)? = nil) {
+    init(resolver: Resolver, contextProvider: (() -> NSManagedObjectContext)? = nil, now: @escaping () -> Date = Date.init) {
         makeContext = contextProvider ?? { CoreDataStack.shared.newTaskContext() }
+        self.now = now
         injectServices(resolver)
     }
 
@@ -242,7 +244,10 @@ final class BaseGlucoseStorage: GlucoseStorage, Injectable {
 
     private func configureGlucoseEntry(_ entry: GlucoseStored, with glucose: BloodGlucose) {
         entry.id = UUID()
-        entry.glucose = Int16(glucose.glucose ?? 0)
+        // CGM readings carry their value in `sgv`; only manual/calibration entries fill `glucose`. Readings the
+        // watch records during a loan (via OrefInputs.bloodGlucose) arrive with `sgv` set and `glucose` nil, so a
+        // bare `glucose ?? 0` stored them all as 0. Fall back to `sgv` then `mbg`, as the rest of the app does.
+        entry.glucose = Int16(glucose.glucose ?? glucose.sgv ?? glucose.mbg ?? 0)
         entry.date = glucose.dateString
         entry.direction = glucose.direction?.rawValue
         entry.isManual = glucose.mbg != nil
@@ -412,19 +417,7 @@ final class BaseGlucoseStorage: GlucoseStorage, Injectable {
     }
 
     func filterTooFrequentGlucose(_ glucose: [BloodGlucose], at date: Date) -> [BloodGlucose] {
-        var lastDate = date
-        var filtered: [BloodGlucose] = []
-        let sorted = glucose.sorted { $0.date < $1.date }
-
-        for entry in sorted {
-            guard entry.dateString.addingTimeInterval(-Config.filterTime) > lastDate else {
-                continue
-            }
-            filtered.append(entry)
-            lastDate = entry.dateString
-        }
-
-        return filtered
+        OrefInputs.filterTooFrequentGlucose(glucose, at: date, filterTime: Config.filterTime)
     }
 
     func fetchLatestGlucose(context: NSManagedObjectContext) throws -> GlucoseStored? {
@@ -446,7 +439,7 @@ final class BaseGlucoseStorage: GlucoseStorage, Injectable {
     /// uses the default 24h because its sensitivity algorithm needs that full window.
     func getGlucoseForAlgorithm(shouldSmoothGlucose: Bool, fetchHours: Decimal) async throws -> [BloodGlucose] {
         let context = makeContext()
-        let cutoff = Date().addingTimeInterval(-(Double(truncating: fetchHours as NSNumber) * 3600))
+        let cutoff = OrefInputs.glucoseStart(hours: fetchHours, now: now())
 
         let results = try await CoreDataStack.shared.fetchEntitiesAsync(
             ofType: GlucoseStored.self,
@@ -478,59 +471,39 @@ final class BaseGlucoseStorage: GlucoseStorage, Injectable {
         }
     }
 
-    /// The glucose value the algorithm consumes for a stored reading: the smoothed value when
-    /// smoothing is on and a valid non-zero smoothed CGM value exists, otherwise the raw value
-    /// (finger pricks/manual entries always use the raw value — cf.
-    /// https://github.com/nightscout/Trio/issues/1054).
+    /// The glucose value the algorithm consumes for a stored reading.
     static func algorithmGlucoseValue(
         for glucose: GlucoseStored,
         shouldSmoothGlucose: Bool,
         roundingBehavior: NSDecimalNumberHandler
     ) -> Int16 {
-        if shouldSmoothGlucose {
-            if !glucose.isManual, let smoothedGlucose = glucose.smoothedGlucose, smoothedGlucose != 0 {
-                return smoothedGlucose.rounding(accordingToBehavior: roundingBehavior).int16Value
-            } else {
-                return glucose.glucose
-            }
-        } else {
-            return glucose.glucose
-        }
+        OrefInputs.algorithmGlucoseValue(
+            glucose: glucose.glucose,
+            smoothedGlucose: glucose.smoothedGlucose?.decimalValue,
+            isManual: glucose.isManual,
+            shouldSmoothGlucose: shouldSmoothGlucose,
+            roundingBehavior: roundingBehavior
+        )
     }
 
     /// Maps a `GlucoseStored` to the `BloodGlucose` the algorithm consumes, reproducing exactly
-    /// the coercions the old `AlgorithmGlucose` → JSON → `JSONBridge.glucose` round-trip applied:
-    /// - CGM readings populate `sgv`, manual readings populate `glucose` (driven by `isManual`).
-    /// - `dateString` is the stored reading date. The old path round-tripped it through an ISO8601
-    ///   fractional-seconds string, truncating it to millisecond precision; we keep the full-precision
-    ///   `Date` instead, since the extra sub-millisecond precision is harmless to the algorithm and
-    ///   the JSON representation is unaffected (`dateString` still encodes to 3-digit-ms ISO8601).
-    /// - `date` is the unix-millisecond timestamp as a `Decimal`.
-    /// - `type` is always "sgv" (matching the old hardcoded encode).
+    /// the coercions the old `AlgorithmGlucose` → JSON → `JSONBridge.glucose` round-trip applied.
+    /// `dateString` keeps the full-precision stored date; the old path truncated it to milliseconds,
+    /// which is harmless to the algorithm, and its JSON encoding is unchanged.
     static func mapToBloodGlucose(
         _ glucose: GlucoseStored,
         shouldSmoothGlucose: Bool,
         roundingBehavior: NSDecimalNumberHandler
     ) -> BloodGlucose {
-        let glucoseValue = algorithmGlucoseValue(
-            for: glucose,
+        OrefInputs.bloodGlucose(
+            id: glucose.id,
+            date: glucose.date,
+            glucose: glucose.glucose,
+            smoothedGlucose: glucose.smoothedGlucose?.decimalValue,
+            isManual: glucose.isManual,
+            direction: glucose.direction,
             shouldSmoothGlucose: shouldSmoothGlucose,
             roundingBehavior: roundingBehavior
-        )
-        let isManual = glucose.isManual
-        // The ?? Date() is problematic, but this is how it worked previously
-        // so we'll retain it
-        let dateString = glucose.date ?? Date()
-        let dateMilliseconds = Decimal(Int64(dateString.timeIntervalSince1970 * 1000))
-
-        return BloodGlucose(
-            id: glucose.id?.uuidString ?? UUID().uuidString,
-            sgv: isManual ? nil : Int(glucoseValue),
-            direction: glucose.direction.flatMap { BloodGlucose.Direction(rawValue: $0) },
-            date: dateMilliseconds,
-            dateString: dateString,
-            glucose: isManual ? Int(glucoseValue) : nil,
-            type: "sgv"
         )
     }
 
@@ -877,11 +850,18 @@ final class BaseGlucoseStorage: GlucoseStorage, Injectable {
                     deletedEntry.isManualGlucoseEntry = glucoseToDelete.isManual
                 }
 
+                let date = glucoseToDelete.date
                 context.delete(glucoseToDelete)
 
                 guard context.hasChanges else { return }
                 try context.save()
                 debug(.storage, "Deleted glucose entry")
+                if let date {
+                    Foundation.NotificationCenter.default.post(
+                        name: WatchLoanPhoneChanges.notification,
+                        object: WatchLoanPhoneChanges(deletedGlucoseDates: [date])
+                    )
+                }
             } catch {
                 warning(.storage, "Deleting glucose entry failed", error: error)
             }

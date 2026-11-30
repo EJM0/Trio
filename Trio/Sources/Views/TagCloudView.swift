@@ -78,6 +78,8 @@ struct TagCloudView: View {
                 return .orange
             case textTag where textTag.contains("Smoothing: On"):
                 return .gray
+            case textTag where textTag.hasPrefix("Boost"):
+                return .purple
             default:
                 return .insulin
             }
@@ -86,7 +88,10 @@ struct TagCloudView: View {
         let formattedTextTag = formatGlucoseTags(textTag, isMmolL: isMmolL)
 
         return ZStack {
+            // one line: the cloud lays out rows by the height of a single-line pill
             Text(formattedTextTag)
+                .lineLimit(1)
+                .truncationMode(.middle)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .font(.subheadline)

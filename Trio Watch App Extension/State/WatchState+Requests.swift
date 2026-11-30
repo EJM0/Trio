@@ -36,7 +36,10 @@ extension WatchState {
     /// Sends a bolus insulin request to the paired iPhone
     /// - Parameters:
     ///   - amount: The insulin amount to be delivered
-    func sendBolusRequest(_ amount: Decimal) {
+    ///   - pendingOverride: The phone's request to confirm past failed safety checks, if the user just confirmed it
+    func sendBolusRequest(_ amount: Decimal, confirming pendingOverride: PendingBolusOverride? = nil) {
+        pendingBolusOverride = nil
+
         guard amount > 0 else {
             WatchLogger.shared.warning(.bolus, "Bolus of \(amount) U not sent, amount must be above 0")
             handleRequestNotSent(Self.invalidBolusAmountMessage)
@@ -45,9 +48,24 @@ extension WatchState {
 
         guard let session = reachableSession(.bolus, notSentLog: "Bolus request not sent, phone unreachable") else { return }
 
-        WatchLogger.shared.info(.bolus, "Bolus of \(amount) U requested")
+        if let pendingOverride {
+            WatchLogger.shared.info(
+                .bolus,
+                "Bolus of \(amount) U requested, confirmed past \(pendingOverride.overriddenChecks.joined(separator: ", "))"
+            )
+        } else {
+            WatchLogger.shared.info(.bolus, "Bolus of \(amount) U requested")
+        }
 
-        send([WatchMessageKeys.bolus: amount], on: session, .bolus, failureLog: "Sending bolus request failed")
+        var message: [String: Any] = [
+            WatchMessageKeys.bolus: amount
+        ]
+        if let pendingOverride {
+            message[WatchMessageKeys.overriddenBolusChecks] = pendingOverride.overriddenChecks
+            message[WatchMessageKeys.bolusOverrideIssuedAt] = pendingOverride.issuedAt
+        }
+
+        send(message, on: session, .bolus, failureLog: "Sending bolus request failed")
     }
 
     /// Sends a carbohydrate entry request to the paired iPhone
@@ -67,6 +85,15 @@ extension WatchState {
     }
 
     /// Sends a request to cancel the current override preset to the paired iPhone
+    /// Stops the bolus the phone is delivering.
+    func sendCancelBolusRequest() {
+        guard let session = reachableSession(.bolus, notSentLog: "Bolus cancel not sent, phone unreachable") else { return }
+
+        WatchLogger.shared.info(.bolus, "Bolus cancel requested")
+
+        send([WatchMessageKeys.cancelBolus: true], on: session, .bolus, failureLog: "Sending bolus cancel failed")
+    }
+
     func sendCancelOverrideRequest() {
         guard let session = reachableSession(.treatments, notSentLog: "Override cancel not sent, phone unreachable")
         else { return }
@@ -176,7 +203,9 @@ extension WatchState {
 
         let message: [String: Any] = [
             WatchMessageKeys.requestBolusRecommendation: true,
-            WatchMessageKeys.carbs: carbsAmount
+            WatchMessageKeys.carbs: carbsAmount,
+            WatchMessageKeys.useReducedBolus: useReducedBolus,
+            WatchMessageKeys.useSuperBolus: useSuperBolus
         ]
 
         session.sendMessage(message, replyHandler: nil) { error in

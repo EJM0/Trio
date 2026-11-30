@@ -133,7 +133,7 @@ extension ISFEditor {
                             Text(state.profileSaveError ?? "")
                         }
                 }
-                .background(appState.trioBackgroundColor(for: colorScheme))
+                .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
                 .onAppear { configureView { state.profileName = profileName } }
                 .navigationTitle("Insulin Sensitivities")
                 .navigationBarTitleDisplayMode(.automatic)

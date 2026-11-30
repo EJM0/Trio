@@ -5,6 +5,7 @@ import UIKit
 
 struct LoopView: View {
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     fileprivate enum Config {
         static let lag: TimeInterval = 30
@@ -20,6 +21,12 @@ struct LoopView: View {
     let hasDeviceIssue: Bool
 
     let determination: [OrefDetermination]
+
+    /// `isLooping`, but never shown for less than 2 seconds: a loop can
+    /// finish in well under a second, and a pill that flickers on and off reads as a glitch
+    /// rather than as work. A loop that runs longer than that ends the spin when it ends.
+    @State private var showLooping: Bool = false
+    @State private var spinStart: Date? = nil
 
     /// Fraction of the ring removed at *each* of the two horizontal gaps (3 and 9 o'clock),
     /// leaving a top and a bottom arc. Anything short of full automation reads as an open ring;
@@ -87,22 +94,43 @@ struct LoopView: View {
 
     private var showsCaption: Bool { Self.showsCaption(automation: dosingMode.automation) }
 
-    @ViewBuilder var body: some View {
-        if showsCaption {
-            loopStatus
-                .padding(.vertical, 5)
-                .padding(.horizontal, 10)
-                .overlay(
-                    Capsule()
-                        .stroke(color.opacity(0.4), lineWidth: 2)
-                )
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(loopAccessibilityLabel))
-        } else {
-            // open loop, LGS and basal testing carry no caption; no capsule
-            loopStatus
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(loopAccessibilityLabel))
+    var body: some View {
+        Group {
+            if showsCaption {
+                loopStatus
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, 10)
+                    // Draws the solid capsule itself when idle and sweeps it while looping, so
+                    // there is no separate `.overlay(Capsule())` here — a second static ring
+                    // would sit on top of the travelling one and hide the sweep.
+                    .capsuleSpinner(isActive: showLooping, color: color)
+            } else {
+                // open loop, LGS and basal testing carry no caption; no capsule
+                loopStatus
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(loopAccessibilityLabel))
+        .task(id: isLooping) {
+            if isLooping {
+                spinStart = Date()
+                showLooping = true
+            } else {
+                // nothing was spinning (first run, or a stop that already elapsed)
+                guard let spinStart else {
+                    showLooping = false
+                    return
+                }
+
+                let remaining = 2 - Date().timeIntervalSince(spinStart)
+                if remaining > 0 {
+                    try? await Task.sleep(for: .seconds(remaining))
+                    guard !Task.isCancelled else { return }
+                }
+
+                showLooping = false
+                self.spinStart = nil
+            }
         }
     }
 
@@ -129,7 +157,9 @@ struct LoopView: View {
         }
 
         let age: String
-        if isLooping {
+        // `showLooping`, not `isLooping`: the label has to describe the indicator that is on
+        // screen, which keeps the looping state up for a minimum of 2 seconds.
+        if showLooping {
             age = String(localized: "in progress", comment: "Accessibility: loop currently running")
         } else if dosingMode.automation == .off {
             // loop age says nothing when nothing is enacted; report device contact instead
@@ -164,6 +194,7 @@ struct LoopView: View {
             ZStack {
                 if dosingMode == .closed, !manualTempBasal {
                     Image(systemName: "circle")
+                        .symbolEffect(.pulse, options: .repeating, isActive: showLooping && !reduceMotion)
                 } else {
                     Circle()
                         .trim(from: ringGap / 2, to: 0.5 - ringGap / 2)
@@ -172,7 +203,10 @@ struct LoopView: View {
                         .trim(from: 0.5 + ringGap / 2, to: 1 - ringGap / 2)
                         .stroke(style: StrokeStyle(lineWidth: ringLineWidth, lineCap: .round))
                 }
-                if isLooping {
+                // Where there is a capsule, the sweeping border is what says "looping" and a
+                // spinner in the ring would say it twice. The captionless modes have no
+                // capsule, so there the ring centre carries it.
+                if showLooping, !showsCaption {
                     ProgressView()
                 } else if let centerSymbol {
                     Image(systemName: centerSymbol)
@@ -183,8 +217,9 @@ struct LoopView: View {
             // A caption would imply an action that did not happen in open loop, LGS, or basal testing.
             // Show timestamp only in closed loop, when determination is enacted.
             if showsCaption {
-                if isLooping {
-                    Text("looping")
+                if showLooping, reduceMotion {
+                    // neither the spinning border nor the pulse runs here, so say it in words
+                    Text("Looping", comment: "Loop status label while a loop cycle is running")
                 } else if manualTempBasal {
                     Text("Manual")
                 } else if determination.first?.deliverAt != nil {
@@ -210,21 +245,5 @@ struct LoopView: View {
             hasEnactedDetermination: determination.first?.timestamp != nil,
             secondsSinceLastLoop: timerDate.timeIntervalSince(lastLoopDate)
         )
-    }
-}
-
-extension View {
-    func animateForever(
-        using animation: Animation = Animation.easeInOut(duration: 1),
-        autoreverses: Bool = false,
-        _ action: @escaping () -> Void
-    ) -> some View {
-        let repeated = animation.repeatForever(autoreverses: autoreverses)
-
-        return onAppear {
-            withAnimation(repeated) {
-                action()
-            }
-        }
     }
 }

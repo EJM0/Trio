@@ -7,7 +7,8 @@ import WidgetKit
 /// WatchState manages the communication between the Watch app and the iPhone app using WatchConnectivity.
 /// It handles glucose data synchronization and sending treatment requests (bolus, carbs) to the phone.
 @Observable final class WatchState: NSObject, WCSessionDelegate {
-    /// Shared, not created in a view: the CGM host and the alarms reach it outside any view; one instance keeps the session delegate.
+    /// Shared, not created in a view: the CGM host and the alarms reach it outside any view, and a throwaway
+    /// instance from a view re-init would take over the (weak) session delegate and then be released.
     static let shared = WatchState()
 
     // MARK: - Properties
@@ -30,8 +31,6 @@ import WidgetKit
     var cob: String? = "--"
     var iob: String? = "--"
     var lastLoopTime: String? = "--"
-    /// When the phone last looped; the watch ages it itself.
-    var lastLoopDate: Date?
     var overridePresets: [OverridePresetWatch] = []
     var tempTargetPresets: [TempTargetPresetWatch] = []
     var snoozeUntilDate: Date = .distantPast
@@ -62,6 +61,13 @@ import WidgetKit
     var bolusIncrement: Decimal = 0.05
     var confirmBolusFaster: Bool = false
 
+    // Bolus calculator options, offered when enabled in the phone's settings
+    var isReducedBolusAvailable: Bool = false
+    var isSuperBolusAvailable: Bool = false
+    /// Chosen for the next bolus recommendation; mutually exclusive, as on the phone.
+    var useReducedBolus: Bool = false
+    var useSuperBolus: Bool = false
+    var lastLoopDate: Date?
     var complicationCornerValue: WatchComplicationValue = WatchComplicationDefaults.cornerValue
     var complicationSecondaryValue: WatchComplicationValue = WatchComplicationDefaults.secondaryValue
     var complicationStaleMinutes: Int = WatchComplicationDefaults.staleMinutes
@@ -78,12 +84,28 @@ import WidgetKit
     var forecastConeMax: [Double] = []
     var forecastLines: [String: [Double]] = [:] // "iob" / "cob" / "uam" / "zt" -> values
 
+    /// The phone's boluses, SMBs and carbs of the last 24 hours, for the glucose chart's treatment markers.
+    var phoneTreatmentMarkers: [WatchTreatmentMarker] = []
+
+    /// The watch's own boluses/SMBs/carbs while it loops; empty tethered, then the chart uses the phone's markers.
+    var treatmentMarkers: [WatchTreatmentMarker] = [] {
+        // the cycle's SMB and the user's entries land after its IOB and forecast
+        didSet { saveComplicationSnapshot() }
+    }
+
+    /// IOB/COB per loop for the chart's scrub line: the phone's history, and the watch's own while it loops.
+    /// Empty until wired through WatchConnectivity; the scrub header then shows "–" for IOB and COB.
+    var phoneIobCob: [WatchIobCobPoint] = []
+    var ownIobCob: [WatchIobCobPoint] = []
+
     // Acknowlegement handling
     var showCommsAnimation: Bool = false
     var showAcknowledgmentBanner: Bool = false
     var acknowledgementStatus: AcknowledgementStatus = .pending
     var acknowledgmentMessage: String = ""
     var shouldNavigateToRoot: Bool = true
+    var pendingBolusOverride: PendingBolusOverride?
+
     @ObservationIgnored private var acknowledgmentTimeoutWorkItem: DispatchWorkItem?
 
     /// Long enough for a pump to accept a bolus, short enough that the user isn't left guessing
@@ -110,6 +132,12 @@ import WidgetKit
 
     var recommendedBolus: Decimal = 0
 
+    /// The phone's running bolus, 0...1, while the phone delivers one.
+    var phoneBolusProgress: Double?
+
+    /// Set by the "Meal & Bolus" complication or App Intent; the main view opens the flow and clears it.
+    var isMealBolusShortcutPending: Bool = false
+
     /// Snapshots older than this are dropped at the top of the WC delegate
     /// methods. Single source of truth for `didReceiveMessage`,
     /// `didReceiveUserInfo` and `didReceiveApplicationContext`.
@@ -127,6 +155,7 @@ import WidgetKit
     /// Temporary storage for new data arriving via WatchConnectivity.
     private var pendingData: [String: Any] = [:]
     private var lastSavedComplicationState: ComplicationState?
+    @ObservationIgnored private var sensorStateText: String?
     private static let maxComplicationHistoryPoints = 40.0
 
     /// Work item to schedule finalizing the pending data.
@@ -159,6 +188,20 @@ import WidgetKit
                 }
             }
         }
+    }
+
+    /// Trio on Watch's Allow Without iPhone and Fallback Loop, cached so they apply while the phone is away.
+    /// Trio on Watch's own setting: its page shows only while it is on (or a loan still runs).
+    var trioOnWatchEnabled: Bool = UserDefaults.standard.bool(forKey: WatchMessageKeys.trioOnWatchEnabled) {
+        didSet { UserDefaults.standard.set(trioOnWatchEnabled, forKey: WatchMessageKeys.trioOnWatchEnabled) }
+    }
+
+    var trioOnWatchWithoutPhone: Bool = UserDefaults.standard.bool(forKey: WatchMessageKeys.trioOnWatchWithoutPhone) {
+        didSet { UserDefaults.standard.set(trioOnWatchWithoutPhone, forKey: WatchMessageKeys.trioOnWatchWithoutPhone) }
+    }
+
+    var trioOnWatchFallback: Bool = UserDefaults.standard.bool(forKey: WatchMessageKeys.trioOnWatchFallback) {
+        didSet { UserDefaults.standard.set(trioOnWatchFallback, forKey: WatchMessageKeys.trioOnWatchFallback) }
     }
 
     /// The last CGM export from the phone. Persisted so the link comes back after watchOS ends the app while the phone
@@ -386,9 +429,30 @@ import WidgetKit
         }
     }
 
+    /// Messages that wait for an answer: only the phone's drag-to-watch Start asks for one
+    func session(
+        _ session: WCSession,
+        didReceiveMessage message: [String: Any],
+        replyHandler: @escaping ([String: Any]) -> Void
+    ) {
+        guard message[WatchLoanWireKey.startAsk] != nil else {
+            self.session(session, didReceiveMessage: message)
+            replyHandler([:])
+            return
+        }
+        Task { @MainActor in
+            guard let host = WatchLoanRuntime.host else {
+                return replyHandler([WatchLoanWireKey.startAnswer: LoanRefusal.featureOff.rawValue])
+            }
+            let refusal = await host.startAskedByPhone()
+            replyHandler([WatchLoanWireKey.startAnswer: refusal?.rawValue ?? WatchLoanWireKey.startRequested])
+        }
+    }
+
     /// Handles incoming messages from the paired iPhone when Phone is in the foreground
     func session(_: WCSession, didReceiveMessage message: [String: Any]) {
         if WatchLogger.shared.handlePhoneMessage(message) { return }
+        if WatchLoanRuntime.receive(message) { return }
 
         // Ack at top level — no `watchState` wrapper, no staleness check.
         if let acknowledged = message[WatchMessageKeys.acknowledged] as? Bool,
@@ -407,6 +471,13 @@ import WidgetKit
             return
         }
 
+        if let progress = message[WatchMessageKeys.bolusProgress] as? Double {
+            DispatchQueue.main.async {
+                self.phoneBolusProgress = progress >= 0 ? progress : nil
+            }
+            return
+        }
+
         // Recommended bolus is also not part of the WatchState message.
         if let recommendedBolus = message[WatchMessageKeys.recommendedBolus] as? NSNumber {
             WatchLogger.shared.debug(.bolus, "Bolus recommendation of \(recommendedBolus) U received")
@@ -422,6 +493,7 @@ import WidgetKit
 
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if WatchLogger.shared.handlePhoneMessage(userInfo) { return }
+        if WatchLoanRuntime.receive(userInfo) { return }
         handleIncomingWatchStatePayload(userInfo)
     }
 
@@ -433,6 +505,9 @@ import WidgetKit
         WatchLogger.shared.transferFinished(fileTransfer, error: error)
     }
 
+    /// Shared path for watch-state payloads from every delivery route.
+    /// Enforces the freshness contract in one place on the main queue so the
+    /// routes can't drift or interleave.
     private func handleIncomingWatchStatePayload(_ dictionary: [String: Any]) {
         DispatchQueue.main.async {
             self.acceptWatchStatePayload(dictionary)
@@ -473,7 +548,8 @@ import WidgetKit
         return true
     }
 
-    /// Stale states still bring valid readings. They are the phone's, shown beside the watch's own as any others.
+    /// A stale payload's IOB, COB and trend are outdated, but its glucose readings are not. They are the phone's,
+    /// shown beside the watch's own as any others.
     private func adoptGlucoseValues(fromStale payload: [String: Any]) {
         guard let readings = Self.glucoseValues(from: payload),
               let newest = readings.last?.date,
@@ -524,6 +600,8 @@ import WidgetKit
     /// The main view resets the entry fields when it appears.
     func handleReachabilityChange(isReachable: Bool) {
         self.isReachable = isReachable
+        // the bolus's end may not have reached the watch; the next progress message brings a running one back
+        if !isReachable { phoneBolusProgress = nil }
         if WatchLogger.shared.shouldLog("reachability", state: "\(isReachable)") {
             WatchLogger.shared.debug(.connectivity, "Phone reachable: \(isReachable)")
         }
@@ -607,6 +685,22 @@ import WidgetKit
                 case .comboComplete:
                     self.isMealBolusCombo = false
                     self.handleAcknowledgment(success: acknowledged, message: ackMessage, isFinal: true)
+                case .bolusNeedsOverride:
+                    self.isMealBolusCombo = false
+                    if let amount = message[WatchMessageKeys.bolus] as? NSNumber,
+                       let overriddenChecks = message[WatchMessageKeys.overriddenBolusChecks] as? [String],
+                       let issuedAt = message[WatchMessageKeys.bolusOverrideIssuedAt] as? TimeInterval
+                    {
+                        self.showCommsAnimation = false
+                        self.pendingBolusOverride = PendingBolusOverride(
+                            amount: amount.decimalValue,
+                            reason: ackMessage,
+                            overriddenChecks: overriddenChecks,
+                            issuedAt: issuedAt
+                        )
+                    } else {
+                        self.handleAcknowledgment(success: false, message: ackMessage, isFinal: true)
+                    }
                 default:
                     self.isMealBolusCombo = false
                     self.handleAcknowledgment(success: acknowledged, message: ackMessage, isFinal: true)
@@ -705,20 +799,21 @@ import WidgetKit
             phoneBubble.delta = delta
         }
 
-        if let iob = message[WatchMessageKeys.iob] as? String {
+        // the phone's IOB, COB and loop time give way to the watch's own loop while that one is newer
+        let phoneLoopDate = (message[WatchMessageKeys.lastLoopDate] as? NSNumber)
+            .map { Date(timeIntervalSince1970: $0.doubleValue) } ?? lastLoopDate ?? .distantPast
+        let ownLoopIsNewer = (ownIobCob.last?.date ?? .distantPast) > phoneLoopDate
+
+        if !ownLoopIsNewer, let iob = message[WatchMessageKeys.iob] as? String {
             self.iob = iob
         }
 
-        if let cob = message[WatchMessageKeys.cob] as? String {
+        if !ownLoopIsNewer, let cob = message[WatchMessageKeys.cob] as? String {
             self.cob = cob
         }
 
         if let lastLoopTime = message[WatchMessageKeys.lastLoopTime] as? String {
             self.lastLoopTime = lastLoopTime
-        }
-
-        if let lastLoopDate = message[WatchMessageKeys.lastLoopDate] as? TimeInterval {
-            self.lastLoopDate = lastLoopDate > 0 ? Date(timeIntervalSince1970: lastLoopDate) : nil
         }
 
         if let glucoseValues = Self.glucoseValues(from: message) {
@@ -794,6 +889,16 @@ import WidgetKit
             }
         }
 
+        if let isReducedBolusAvailable = message[WatchMessageKeys.isReducedBolusAvailable] as? Bool {
+            self.isReducedBolusAvailable = isReducedBolusAvailable
+            if !isReducedBolusAvailable { useReducedBolus = false }
+        }
+
+        if let isSuperBolusAvailable = message[WatchMessageKeys.isSuperBolusAvailable] as? Bool {
+            self.isSuperBolusAvailable = isSuperBolusAvailable
+            if !isSuperBolusAvailable { useSuperBolus = false }
+        }
+
         if let raw = message[WatchMessageKeys.complicationCornerValue] as? String {
             complicationCornerValue = WatchComplicationValue(rawValue: raw) ?? WatchComplicationDefaults.cornerValue
         }
@@ -812,6 +917,10 @@ import WidgetKit
 
         if let stops = message[WatchMessageKeys.complicationRingStops] as? [[String: Any]] {
             complicationRingStops = stops.compactMap(ComplicationRingStop.init(payload:))
+        }
+
+        if !ownLoopIsNewer, let loopTimestamp = (message[WatchMessageKeys.lastLoopDate] as? NSNumber)?.doubleValue {
+            lastLoopDate = Date(timeIntervalSince1970: loopTimestamp)
         }
 
         if let low = (message[WatchMessageKeys.lowGlucoseLimit] as? NSNumber)?.doubleValue {
@@ -834,17 +943,58 @@ import WidgetKit
             snoozeUntilDate = Date(timeIntervalSince1970: snoozeTimestamp)
         }
 
-        if let forecastPayload = message[WatchMessageKeys.forecastData] as? [String: Any] {
-            if let startTimestamp = forecastPayload[WatchMessageKeys.forecastStartDate] as? TimeInterval {
-                forecastStartDate = Date(timeIntervalSince1970: startTimestamp)
-            }
+        // the newer forecast wins: during a loan the phone's last one is older than the watch's own loop's
+        if let forecastPayload = message[WatchMessageKeys.forecastData] as? [String: Any],
+           case let phoneStart = (forecastPayload[WatchMessageKeys.forecastStartDate] as? TimeInterval)
+           .map(Date.init(timeIntervalSince1970:)),
+           phoneStart ?? .distantPast >= forecastStartDate ?? .distantPast
+        {
+            forecastStartDate = phoneStart
             forecastConeMin = forecastPayload[WatchMessageKeys.forecastConeMin] as? [Double] ?? []
             forecastConeMax = forecastPayload[WatchMessageKeys.forecastConeMax] as? [Double] ?? []
             forecastLines = forecastPayload[WatchMessageKeys.forecastLines] as? [String: [Double]] ?? [:]
         }
 
+        // the phone's carbs and boluses, times only, for the chart's markers
+        if let carbs = message[WatchMessageKeys.chartCarbs] as? [TimeInterval],
+           let boluses = message[WatchMessageKeys.chartBoluses] as? [TimeInterval],
+           let smbs = message[WatchMessageKeys.chartSMBs] as? [TimeInterval]
+        {
+            func markers(_ times: [TimeInterval], _ kind: WatchTreatmentMarker.Kind) -> [WatchTreatmentMarker] {
+                times.map { WatchTreatmentMarker(id: "\(kind)-\($0)", date: Date(timeIntervalSince1970: $0), kind: kind) }
+            }
+            phoneTreatmentMarkers = markers(boluses, .bolus) + markers(smbs, .smb) + markers(carbs, .carbs)
+        }
+
+        // the phone's per-loop IOB and COB, for the chart's scrub line
+        if let dates = message[WatchMessageKeys.chartIobCobDates] as? [TimeInterval],
+           let iob = message[WatchMessageKeys.chartIob] as? [Double],
+           let cob = message[WatchMessageKeys.chartCob] as? [Double],
+           dates.count == iob.count, dates.count == cob.count
+        {
+            phoneIobCob = dates.indices.map { index in
+                WatchIobCobPoint(date: Date(timeIntervalSince1970: dates[index]), iob: iob[index], cob: cob[index])
+            }
+        }
+
         if let critical = message[WatchMessageKeys.useCriticalAlertsWatch] as? Bool, critical != useCriticalAlerts {
             useCriticalAlerts = critical
+        }
+        if let boost = message[WatchMessageKeys.boostSensing] as? Bool {
+            UserDefaults.standard.set(boost, forKey: WatchMessageKeys.boostSensing)
+            if boost { Task { await WatchBoostSensors.shared.requestAuthorization() } }
+        }
+        if let enabled = message[WatchMessageKeys.trioOnWatchEnabled] as? Bool, enabled != trioOnWatchEnabled {
+            trioOnWatchEnabled = enabled
+        }
+        if let withoutPhone = message[WatchMessageKeys.trioOnWatchWithoutPhone] as? Bool,
+           withoutPhone != trioOnWatchWithoutPhone
+        {
+            trioOnWatchWithoutPhone = withoutPhone
+            if !withoutPhone { Task { @MainActor in WatchLoanRuntime.host?.dropStandingCopy() } }
+        }
+        if let fallback = message[WatchMessageKeys.trioOnWatchFallback] as? Bool, fallback != trioOnWatchFallback {
+            trioOnWatchFallback = fallback
         }
 
         if let low = message[WatchMessageKeys.glucoseRangeLow] as? Double,
@@ -882,7 +1032,111 @@ import WidgetKit
         applyOwnOverlay()
     }
 
+    private func complicationMarkers(until end: Date) -> [ComplicationMarker] {
+        let shown = end.addingTimeInterval(-ComplicationState.chartWindow) ...
+            end.addingTimeInterval(ComplicationState.forecastWindow)
+        return (treatmentMarkers.isEmpty ? phoneTreatmentMarkers : treatmentMarkers)
+            .filter { shown.contains($0.date) }
+            .map { marker in
+                let kind: ComplicationMarker.Kind = switch marker.kind {
+                case .bolus: .bolus
+                case .smb: .smb
+                case .carbs: .carbs
+                }
+                return ComplicationMarker(timestamp: marker.date.timeIntervalSince1970, kind: kind)
+            }
+    }
+
+    /// The forecast's first `forecastWindow`, as the watch chart shows it: the cone, or the lines.
+    private var complicationForecast: [String: [Double]]? {
+        let steps = Int(ComplicationState.forecastWindow / (5 * 60)) + 1
+        let series = isForecastCone ? ["min": forecastConeMin, "max": forecastConeMax] : forecastLines
+        let capped = series.mapValues { Array($0.prefix(steps)) }.filter { !$0.value.isEmpty }
+        return capped.isEmpty ? nil : capped
+    }
+
+    /// The watch's own sensor's state text, for the complications.
+    func noteSensorState(_ text: String?) {
+        guard text != sensorStateText else { return }
+        sensorStateText = text
+        saveComplicationSnapshot()
+    }
+
     // MARK: - The watch's own sensor readings
+
+    /// True when the watch's own sensor link produced a reading within `ownReadingFreshFor`. This is the watch's
+    /// own link only, never the phone's copy, so a loan can go in control at once when the watch is already reading.
+    /// The watch's own readings after `date`, for a loan started from the phone's copy.
+    func ownReadings(after date: Date) -> [BloodGlucose] {
+        ownReadings.filter { $0.dateString > date }
+    }
+
+    func hasFreshOwnReading(now: Date = Date()) -> Bool {
+        guard let latest = ownReadings.last?.dateString else { return false }
+        return now.timeIntervalSince(latest) < Self.ownReadingFreshFor
+    }
+
+    /// The forecast from the watch's own loop, so the chart's prediction lines/cone update each loop while the watch
+    /// holds the pump. Mirrors the phone's forecast math (`AppleWatchManager`): cone is the per-step min/max over the
+    /// four series; lines are the four series as sent. `anchor` is the loop's deliver time. Clearing when empty.
+    func applyOwnForecast(iob: [Int]?, zt: [Int]?, cob: [Int]?, uam: [Int]?, anchor: Date, isMmol: Bool) {
+        func convert(_ values: [Int]?) -> [Double] {
+            guard let values else { return [] }
+            return values.map { isMmol ? Double(truncating: Decimal($0).asMmolL as NSNumber) : Double($0) }
+        }
+        // 2 hours of 5-minute forecasts, as the phone caps it
+        let capped: ([Int]?) -> [Int]? = { $0.map { Array($0.prefix(24)) } }
+        let series = [capped(iob), capped(zt), capped(cob), capped(uam)]
+        guard series.contains(where: { !($0?.isEmpty ?? true) }) else {
+            forecastStartDate = nil
+            forecastConeMin = []
+            forecastConeMax = []
+            forecastLines = [:]
+            return
+        }
+        forecastStartDate = anchor
+        if isForecastCone {
+            let present = series.compactMap { $0 }
+            let count = present.map(\.count).min() ?? 0
+            var coneMin: [Double] = []
+            var coneMax: [Double] = []
+            for i in 0 ..< count {
+                let valuesAtIndex = present.compactMap { $0.indices.contains(i) ? $0[i] : nil }
+                guard let minRaw = valuesAtIndex.min(), let maxRaw = valuesAtIndex.max() else { continue }
+                coneMin.append(convert([minRaw])[0])
+                coneMax.append(convert([maxRaw])[0])
+            }
+            forecastConeMin = coneMin
+            forecastConeMax = coneMax
+            forecastLines = [:]
+        } else {
+            var lines: [String: [Double]] = [:]
+            if let iob = capped(iob) { lines["iob"] = convert(iob) }
+            if let cob = capped(cob) { lines["cob"] = convert(cob) }
+            if let uam = capped(uam) { lines["uam"] = convert(uam) }
+            if let zt = capped(zt) { lines["zt"] = convert(zt) }
+            forecastLines = lines
+            forecastConeMin = []
+            forecastConeMax = []
+        }
+    }
+
+    /// This loop's IOB and COB from the watch's own loop, so the chart's scrub line has them during a loan. Kept in
+    /// memory, deduped by minute, trimmed to the last 24 h (as the phone's series).
+    func applyOwnIobCob(iob: Double, cob: Double, at date: Date) {
+        let minute = Int(date.timeIntervalSince1970 / 60)
+        ownIobCob.removeAll { Int($0.date.timeIntervalSince1970 / 60) == minute }
+        ownIobCob.append(WatchIobCobPoint(date: date, iob: iob, cob: cob))
+        ownIobCob.sort { $0.date < $1.date }
+        let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
+        ownIobCob.removeAll { $0.date < cutoff }
+        // the home screen's and the complications' values, as the phone formats them
+        guard date >= (lastLoopDate ?? .distantPast) else { return }
+        self.iob = iob.formatted(.number.precision(.fractionLength(2)))
+        self.cob = Int(cob.rounded()).formatted()
+        lastLoopDate = date
+        saveComplicationSnapshot()
+    }
 
     /// Readings from the watch's own sensor link: shown first, the phone's only while these are not fresh.
     func applyOwnReadings(_ readings: [BloodGlucose]) {
@@ -1056,15 +1310,25 @@ extension WatchState {
         return glucoseValues.last.map { ($0.date, $0.glucose) }
     }
 
+    /// After each of Trio on Watch's cycles: while the watch holds the pump, its own values replace the phone's.
+    func refreshComplication() {
+        saveComplicationSnapshot()
+    }
+
     private func saveComplicationSnapshot() {
-        guard let latestReading = shownReading else { return }
-        let snapshot = complicationSnapshot(readingDate: latestReading.date, glucoseValue: latestReading.glucose)
+        let snapshot: ComplicationState
+        if let loanSnapshot = loanComplicationSnapshot() {
+            snapshot = loanSnapshot
+        } else {
+            guard let latestReading = shownReading else { return }
+            snapshot = complicationSnapshot(readingDate: latestReading.date, glucoseValue: latestReading.glucose)
+        }
         guard snapshot != lastSavedComplicationState else { return }
         do {
             try ComplicationStore.save(snapshot)
             lastSavedComplicationState = snapshot
             reloadInstalledComplications()
-            let readingAge = Int(Date().timeIntervalSince(latestReading.date) / 60)
+            let readingAge = Int(Date().timeIntervalSince(snapshot.date) / 60)
             WatchLogger.shared.info(.data, "Complication snapshot saved, reading \(readingAge) min old")
         } catch {
             WatchLogger.shared.warning(.data, "Complication snapshot not saved", error: error)
@@ -1091,7 +1355,55 @@ extension WatchState {
             history: complicationHistory(until: readingDate),
             loopDate: lastLoopDate,
             limits: complicationLimits,
-            ringStops: complicationRingStops.isEmpty ? nil : complicationRingStops
+            ringStops: complicationRingStops.isEmpty ? nil : complicationRingStops,
+            sensorState: sensorStateText,
+            markers: complicationMarkers(until: readingDate),
+            forecastStart: forecastStartDate,
+            forecast: complicationForecast
+        )
+    }
+
+    /// While the watch holds the pump, the phone's state stops with the loan: the complication shows the watch's own
+    /// reading, insulin on board and loop instead.
+    private func loanComplicationSnapshot() -> ComplicationState? {
+        let loan = Thread.isMainThread ? MainActor.assumeIsolated { TrioOnWatchSource.status } : nil
+        guard let loan, loan.isLoanActive, let latest = loan.readings.first else { return nil }
+        let range = glucoseRange
+        let units: GlucoseUnits = range.isMmol ? .mmolL : .mgdL
+        let previous = loan.readings.dropFirst().first.flatMap { latest.date.timeIntervalSince($0.date) <= 15 * 60 ? $0 : nil }
+        let from = latest.date.addingTimeInterval(-ComplicationState.chartWindow)
+        let watchHistory = loan.chartReadings.filter { $0.date >= from && $0.date <= latest.date }
+        let firstWatchReading = watchHistory.first?.date ?? latest.date
+        let phoneHistory = complicationHistory(until: latest.date)
+            .filter { $0.timestamp < firstWatchReading.timeIntervalSince1970 }
+        return ComplicationState(
+            date: latest.date,
+            glucose: Decimal(latest.mgdl).formatted(for: units),
+            // as the phone-fed snapshot: the complication colors every reading
+            glucoseColorHex: range.color(latest.mgdl).toHexString(),
+            trend: latest.direction ?? "",
+            delta: previous.map { Decimal(latest.mgdl - $0.mgdl).formattedDelta(for: units) } ?? ComplicationState.missingValue,
+            iob: loan.iob.flatMap { Formatter.decimalFormatterWithTwoFractionDigits.string(from: $0 as NSNumber) } ??
+                ComplicationState.missingValue,
+            cob: loan.cob.map { "\(Int(truncating: $0 as NSNumber))" } ?? ComplicationState.missingValue,
+            lastLoopTime: loan.lastLoopAt.map { $0.formattedTimeAgo() } ?? ComplicationState.missingValue,
+            cornerValue: complicationCornerValue,
+            secondaryValue: complicationSecondaryValue,
+            staleMinutes: complicationStaleMinutes,
+            colorMode: complicationColorMode,
+            units: units.rawValue,
+            glucoseValue: range.display(latest.mgdl),
+            history: phoneHistory + watchHistory.map {
+                ComplicationPoint(timestamp: $0.date.timeIntervalSince1970, glucose: range.display($0.mgdl))
+            },
+            loopDate: loan.lastLoopAt,
+            limits: complicationLimits,
+            ringStops: complicationRingStops.isEmpty ? nil : complicationRingStops,
+            sensorState: sensorStateText,
+            markers: complicationMarkers(until: latest.date),
+            forecastStart: forecastStartDate,
+            forecast: complicationForecast,
+            loopsOnWatch: true
         )
     }
 

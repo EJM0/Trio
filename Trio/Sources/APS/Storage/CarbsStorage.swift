@@ -52,9 +52,11 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
     }
 
     private let makeContext: () -> NSManagedObjectContext
+    private let now: () -> Date
 
-    init(resolver: Resolver, contextProvider: (() -> NSManagedObjectContext)? = nil) {
+    init(resolver: Resolver, contextProvider: (() -> NSManagedObjectContext)? = nil, now: @escaping () -> Date = Date.init) {
         makeContext = contextProvider ?? { CoreDataStack.shared.newTaskContext() }
+        self.now = now
         injectServices(resolver)
     }
 
@@ -393,6 +395,7 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         let context = makeContext()
         context.name = "replaceCarbs"
         context.transactionAuthor = "replaceCarbs"
+        var replaced: [String] = []
 
         try await context.perform {
             // A fetch reads the store, so rows removed by a batch delete are not served from the row cache.
@@ -403,6 +406,7 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
             guard let storedEntry = try context.fetch(rootRequest).first else {
                 throw CoreDataError.fetchError(function: #function, file: #file)
             }
+            replaced = [storedEntry.id, storedEntry.fpuID].compactMap { $0?.uuidString }
 
             // Deleted through the context instead of an NSBatchDeleteRequest, which would commit on its own.
             if let fpuID = storedEntry.fpuID {
@@ -424,6 +428,10 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         }
 
         updateSubject.send(())
+        Foundation.NotificationCenter.default.post(
+            name: WatchLoanPhoneChanges.notification,
+            object: WatchLoanPhoneChanges(deletedCarbIDs: replaced, carbs: ([entry] + carbEquivalents).map(Self.asStored))
+        )
     }
 
     private func saveFPUToCoreDataAsBatchInsert(entries: [CarbsEntry], areFetchedFromRemote: Bool) async {
@@ -474,7 +482,10 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         let results = try await CoreDataStack.shared.fetchEntitiesAsync(
             ofType: CarbEntryStored.self,
             onContext: context,
-            predicate: NSPredicate.predicateForOneDayAgo,
+            predicate: NSPredicate(
+                format: "date >= %@",
+                OrefInputs.carbsStart(now: now(), timeZone: TimeZone.current) as NSDate
+            ),
             key: "date",
             ascending: false
         )
@@ -496,19 +507,13 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
 
     /// Converts CoreData stored carb entries into a struct that the oref algorithm can use
     static func mapToCarbsEntry(_ carbEntry: CarbEntryStored) -> CarbsEntry {
-        // The old encode used `date ?? Date()` for both created_at and actualDate.
-        let date = carbEntry.date ?? Date()
-        return CarbsEntry(
-            id: carbEntry.id?.uuidString,
-            createdAt: date,
-            actualDate: date,
-            carbs: Decimal(algorithmValue: carbEntry.carbs),
-            fat: Decimal(algorithmValue: carbEntry.fat),
-            protein: Decimal(algorithmValue: carbEntry.protein),
-            note: nil,
-            enteredBy: CarbsEntry.local,
-            isFPU: carbEntry.isFPU,
-            fpuID: nil
+        OrefInputs.carbsEntry(
+            id: carbEntry.id,
+            date: carbEntry.date,
+            carbs: carbEntry.carbs,
+            fat: carbEntry.fat,
+            protein: carbEntry.protein,
+            isFPU: carbEntry.isFPU
         )
     }
 
@@ -546,11 +551,22 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         )
     }
 
+    /// An entry dated as the store keeps it and oref reads it back: the meal's time in both dates. An edit's
+    /// `createdAt` is the time of the edit, which the watch's oref would take for the meal's time.
+    private static func asStored(_ entry: CarbsEntry) -> CarbsEntry {
+        let date = entry.actualDate ?? entry.createdAt
+        return CarbsEntry(
+            id: entry.id, createdAt: date, actualDate: date, carbs: entry.carbs, fat: entry.fat, protein: entry.protein,
+            note: entry.note, enteredBy: entry.enteredBy, isFPU: entry.isFPU, fpuID: entry.fpuID
+        )
+    }
+
     func deleteCarbsEntryStored(_ treatmentObjectID: NSManagedObjectID) async {
         let context = makeContext()
         context.name = "deleteCarbsEntryStored"
 
         var carbEntryFromCoreData: CarbEntryStored?
+        var deleted: [String] = []
 
         await context.perform {
             do {
@@ -559,6 +575,7 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
                     warning(.storage, "Carb entry to delete not found")
                     return
                 }
+                deleted = [carbEntry.id, carbEntry.fpuID].compactMap { $0?.uuidString }
 
                 // entry has fpuID
                 // case 1: carb equivalent entry
@@ -592,8 +609,15 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
                 }
 
             } catch {
+                deleted = []
                 warning(.storage, "Deleting carb entry failed", error: error)
             }
+        }
+        if !deleted.isEmpty {
+            Foundation.NotificationCenter.default.post(
+                name: WatchLoanPhoneChanges.notification,
+                object: WatchLoanPhoneChanges(deletedCarbIDs: deleted)
+            )
         }
     }
 

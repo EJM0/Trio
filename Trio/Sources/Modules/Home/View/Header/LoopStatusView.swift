@@ -13,6 +13,7 @@ struct LoopStatusView: View {
 
     @State private var statusTitle: String = ""
     @State private var lastDetermination: OrefDetermination?
+    @State private var isBoostRunPresented = false
 
     var body: some View {
         ScrollView {
@@ -95,6 +96,21 @@ struct LoopStatusView: View {
                     .lineLimit(nil)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+
+                    if let boost = DeterminationReason.boost(determination.reason ?? "") {
+                        HStack {
+                            Text("Boost").bold()
+                            Spacer()
+                            Button("Last Boost Run") { isBoostRunPresented = true }.font(.subheadline)
+                        }
+                        .padding(.top)
+                        Text(boost)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(nil)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     Text("No recent oref algorithm determination.")
                 }
@@ -127,6 +143,9 @@ struct LoopStatusView: View {
                 lastDetermination = state.determinationsFromPersistence.first
                 setStatusTitle()
             }
+            .sheet(isPresented: $isBoostRunPresented) {
+                NavigationStack { BoostLastRunView() }
+            }
             .sheet(isPresented: $isHelpSheetPresented) {
                 LoopStatusHelpView(state: state, helpSheetDetent: $helpSheetDetent, isHelpSheetPresented: $isHelpSheetPresented)
             }
@@ -142,7 +161,7 @@ struct LoopStatusView: View {
         .onPreferenceChange(ContentSizeKey.self) { newSize in
             sheetContentHeight = newSize.height
         }
-        .background(appState.trioBackgroundColor(for: colorScheme))
+        .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .scrollContentBackground(.hidden)
     }
 
@@ -317,7 +336,7 @@ struct LoopStatusView: View {
     }
 
     private func getComputedTags(_ determination: OrefDetermination) -> [String] {
-        var tags: [String] = determination.reasonParts
+        var tags: [String] = determination.reasonParts + DeterminationReason.boostTags(determination.reason ?? "")
 
         if state.isSmoothingEnabled {
             tags.append("Smoothing: On")
