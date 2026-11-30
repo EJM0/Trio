@@ -7,13 +7,6 @@ enum BoostSecondPass {
     /// released is insulin not given.
     static let confirmTranche = ConfirmTranche()
 
-    /// The base engine's temp for the primer's temp-basal decision (AAPS a33752c9aa, audit item 10):
-    /// the returned rate when there is one, otherwise the temp still running, since a determination
-    /// with no rate leaves it in place. Nil when neither exists.
-    static func effectiveBaseTempRate(_ returnedRate: Decimal?, currentTemp: TempBasal) -> Decimal? {
-        returnedRate ?? (currentTemp.duration > 0 ? currentTemp.rate : nil)
-    }
-
     /// The second pass on oref's determination: V5 in shadow, or V5/V6 driving the SMB in active mode. A real cycle
     /// (not a simulation) also stamps Boost's state, so a watch loan hands over the newer state.
     static func apply(
@@ -370,20 +363,26 @@ enum BoostSecondPass {
                             // returns no rate it leaves the running temp in place, which can be a
                             // protective zero or low temp. The decision reads that running temp, not
                             // only the returned rate, so the primer cannot replace it.
-                            let baseRate = Self.effectiveBaseTempRate(det.rate, currentTemp: currentTemp)
+                            let baseRate = PrimerTempBasal.effectiveBaseTempRate(
+                                det.rate, runningRate: currentTemp.rate, runningDurationMin: currentTemp.duration
+                            )
                             let running = det.rate == nil && baseRate != nil ? ",running" : ""
-                            if let baseRate, baseRate < currentBasal {
+                            let base = (baseRate ?? 0) as NSDecimalNumber
+                            switch PrimerTempBasal.action(
+                                effectiveBaseRate: baseRate, currentBasal: currentBasal, primerRate: primerRate
+                            ) {
+                            case .skipProtective:
                                 det.reason += " primer=tbr-skipped(base temp " +
-                                    "\(String(format: "%.3f", (baseRate as NSDecimalNumber).doubleValue)) < basal " +
+                                    "\(String(format: "%.3f", base.doubleValue)) < basal " +
                                     "\(String(format: "%.3f", (currentBasal as NSDecimalNumber).doubleValue))\(running));"
-                            } else if let baseRate, baseRate >= primerRate {
+                            case .subsumed:
                                 // The base engine already delivers at or above the primer rate, so
                                 // the primer adds nothing. Its rate and duration are left alone:
                                 // extending a high base temp would over-deliver.
                                 det.reason += " primer=tbr-subsumed(base " +
-                                    "\(String(format: "%.3f", (baseRate as NSDecimalNumber).doubleValue)) >= primer " +
+                                    "\(String(format: "%.3f", base.doubleValue)) >= primer " +
                                     "\(String(format: "%.3f", (primerRate as NSDecimalNumber).doubleValue))U/h\(running));"
-                            } else {
+                            case .apply:
                                 det.rate = primerRate
                                 det.duration = max(det.duration ?? 0, durationMin)
                                 det.reason += " primer=tbr,\(String(format: "%.3f", primerU))U→" +
