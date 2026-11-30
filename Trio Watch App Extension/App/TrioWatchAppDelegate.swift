@@ -29,6 +29,19 @@ final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
                 let name = String(describing: type(of: task))
                 Task { await host.noteWake(name) }
             }
+            // Heart rate and steps: a refresh scheduled for them completes once they are sent
+            if let refresh = task as? WKApplicationRefreshBackgroundTask,
+               (refresh.userInfo as? String) == WatchActivityMonitor.backgroundRefreshIdentifier
+            {
+                task.expirationHandler = { [weak self, weak task] in
+                    let expire = { if let task { self?.complete(task) } }
+                    if Thread.isMainThread { expire() } else { DispatchQueue.main.sync(execute: expire) }
+                }
+                WatchActivityMonitor.shared.handleBackgroundRefresh {
+                    DispatchQueue.main.async { self.complete(task) }
+                }
+                continue
+            }
             if task is WKApplicationRefreshBackgroundTask {
                 // the CGM's acquisition backstop (`WatchCGMHost`): a sensor connect still missing goes in now
                 task.expirationHandler = { [weak self, weak task] in
@@ -36,6 +49,8 @@ final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
                     if Thread.isMainThread { expire() } else { DispatchQueue.main.sync(execute: expire) }
                 }
                 WatchCGMHost.shared.recheckAcquisition()
+                // also a chance for heart rate and steps (at most once a minute); not waited for
+                WatchActivityMonitor.shared.sensorDidWake()
                 // and the complications' refresh: the phone's latest context, then a new snapshot
                 Task { @MainActor in
                     await WatchBackgroundRefresh.refresh()
@@ -63,6 +78,8 @@ final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
             heldBluetoothTask = task
             let since = Date()
             heldSince = since
+            // The sensor's wake, about every 5 min: send heart rate and steps while the wake is held
+            WatchActivityMonitor.shared.sensorDidWake()
             // the system may grant less than the hold: the task ends then, not later, and the grant is logged
             task.expirationHandler = { [weak self, weak task] in
                 let expire = {

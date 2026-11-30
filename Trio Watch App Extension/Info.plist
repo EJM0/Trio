@@ -18,12 +18,18 @@
 		</dict>
 	</array>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Boost reads heart rate, steps and sleep for its activity and sleep detection, and sends them to Trio on your iPhone.</string>
+	<string>Trio reads heart rate, steps and sleep on the watch for Boost's activity and sleep detection, and sends heart rate and steps to Trio on your iPhone, since the iPhone cannot read Health while it is locked.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Trio runs an optional precise-mode workout on the watch to collect minute-by-minute heart rate and steps. The workout is not saved to Health.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Boost reads steps and motion for its activity detection, and sends them to Trio on your iPhone.</string>
+	<string>Trio counts steps and reads motion on the watch for Boost's activity detection, and sends the steps to Trio on your iPhone.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
+	</array>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
 	</array>
 </dict>
 </plist>

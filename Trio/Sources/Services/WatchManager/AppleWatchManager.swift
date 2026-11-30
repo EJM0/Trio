@@ -48,6 +48,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     @Injected() private var notificationsManager: UserNotificationsManager!
     @Injected() var watchLoanCoordinator: WatchLoanCoordinator!
     @Injected() private var fetchGlucoseManager: FetchGlucoseManager!
+    @Injected() private var watchActivityStorage: WatchActivityStorage! // swiftlint:disable:this implicitly_unwrapped_optional - Swinject @Injected, as every injected property here
 
     private var units: GlucoseUnits = .mgdL
     private var glucoseColorScheme: GlucoseColorScheme = .staticColor
@@ -425,6 +426,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 // Reduced and super bolus are offered on the watch only when enabled in settings, as on the phone.
                 watchState.isReducedBolusAvailable = self.settingsManager.settings.fattyMeals
                 watchState.isSuperBolusAvailable = self.settingsManager.settings.sweetMeals
+                watchState.watchActivityEnabled = self.settingsManager.settings.watchActivityEnabled
+                watchState.watchActivityPreciseMode = self.settingsManager.settings.watchActivityPreciseMode
 
                 watchState.complicationCornerValue = self.settingsManager.settings.watchComplicationCornerValue
                 watchState.complicationSecondaryValue = self.settingsManager.settings.watchComplicationSecondaryValue
@@ -729,6 +732,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchMessageKeys.complicationStaleMinutes: state.complicationStaleMinutes,
             WatchMessageKeys.complicationColorMode: state.complicationColorMode.rawValue,
             WatchMessageKeys.complicationRingStops: state.complicationRingStops.map(\.payload),
+            WatchMessageKeys.watchActivityEnabled: state.watchActivityEnabled,
+            WatchMessageKeys.watchActivityPreciseMode: state.watchActivityPreciseMode,
             WatchMessageKeys.units: state.units.rawValue,
             WatchMessageKeys.showForecastWatch: state.showForecast,
             WatchMessageKeys.isForecastCone: state.isForecastCone,
@@ -834,10 +839,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         var state = state
         state.date = Date()
 
-        var dictionary = Self.watchStateToDictionary(from: state)
-        dictionary[WatchMessageKeys.boostSensing] =
-            (fileStorage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self)?.boostMode ?? .off) != .off
-        return dictionary
+        return Self.watchStateToDictionary(from: state)
     }
 
     /// - Returns: whether it was sent.
@@ -952,11 +954,15 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchLogIngest.legacyRecords(from: logs).forEach(TrioLogger.sink.accept)
             if message.count == 1 { return }
         }
-        // Boost's activity sensing counts the watch's heart rate, steps and motion
-        if BoostWatchFeed.receive(message), message.count == 1 { return }
 
         if WatchLoanWireKey.isLoanPayload(message) {
             forwardLoanPayload(message)
+            return
+        }
+
+        // Live heart rate and steps: no acknowledgment, never a treatment request
+        if let activity = message[WatchMessageKeys.watchActivity] as? [String: Any] {
+            handleWatchActivity(activity)
             return
         }
 
@@ -1104,11 +1110,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
-    /// The watch's Boost feed when the phone wasn't reachable: the newest one only.
-    func session(_: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        BoostWatchFeed.receive(applicationContext)
-    }
-
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let logs = userInfo["watchLogs"] as? String {
             WatchLogIngest.legacyRecords(from: logs).forEach(TrioLogger.sink.accept)
@@ -1126,6 +1127,28 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 await self.notificationsManager.applySnooze(for: TimeInterval(snoozeMinutes * 60))
             }
         }
+
+        if let activity = userInfo[WatchMessageKeys.watchActivity] as? [String: Any] {
+            handleWatchActivity(activity)
+        }
+    }
+
+    /// Heart rate and steps measured on the watch. Sent with `sendMessage` (live) or `transferUserInfo`
+    /// (queued while the phone is out of reach); both arrive while the iPhone is locked. Bypasses the
+    /// iPhone's HealthKit store.
+    private func handleWatchActivity(_ payload: [String: Any]) {
+        guard settingsManager.settings.watchActivityEnabled else {
+            debug(.watch, "Watch activity data received while the feature is off, dropped")
+            return
+        }
+        let parsed = WatchActivityPayload.parse(payload: payload)
+        if let status = WatchActivityPayload.status(from: payload) {
+            watchActivityStorage.updateStatus(status)
+        }
+        if let resting = WatchActivityPayload.restingHeartRate(from: payload) {
+            watchActivityStorage.storeRestingHeartRate(resting)
+        }
+        watchActivityStorage.store(heartRates: parsed.heartRates, steps: parsed.steps)
     }
 
     func session(_: WCSession, didReceive file: WCSessionFile) {

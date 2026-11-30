@@ -4,8 +4,9 @@ import HealthKit
 
 /// Boost's activity and sleep sensing (Diabettech's `BoostActivityMonitor`), shared by the phone and the watch. It reads
 /// steps and heart rate from Health and publishes a `BoostActivitySnapshot` for the Boost V5 engine's context (exercise /
-/// post-exercise / asleep). Trio adds: the watch's own readings on the phone (the more active of the two counts), motion
-/// from Core Motion, and the night window from Health's recorded sleep. On the watch it runs during a loan.
+/// post-exercise / asleep). Diabettech's step feeds come in from the phone's monitor
+/// (`BoostStepFeeds`). Trio adds motion from Core Motion and the night window from Health's recorded sleep. On the watch it
+/// runs during a loan.
 ///
 /// Each refresh runs the ported sensing modules: ActivityClassifier (step buckets + HR),
 /// SleepStateDetector, and PostExerciseRecovery — advancing the latter two machines from the
@@ -86,25 +87,25 @@ final class BoostActivitySensor: @unchecked Sendable {
         return (try? await healthKitStore.requestAuthorization(toShare: [], read: readTypes)) != nil
     }
 
-    /// `watch` is the watch's latest readings on the phone, nil on the watch itself: the more active of the two counts.
-    /// `stepHistoryDays` feeds the activity-load telemetry; the watch reads today only.
+    /// `feeds` are the phone's extra step and heart-rate sources, nil on the watch. `stepHistoryDays` feeds the
+    /// activity-load telemetry; the watch reads today only.
     func refresh(
         preferences: Preferences,
-        watch: BoostWatchFeed? = nil,
+        feeds: BoostStepFeeds? = nil,
         stepHistoryDays: Int = ActivityLoadTracker.Const.windowDays
     ) async {
         refreshLock.lock()
         let previous = refreshChain
         let task = Task { [weak self] in
             await previous?.value
-            await self?.performRefresh(prefs: preferences, watch: watch, stepHistoryDays: stepHistoryDays)
+            await self?.performRefresh(prefs: preferences, feeds: feeds ?? BoostStepFeeds(), stepHistoryDays: stepHistoryDays)
         }
         refreshChain = task
         refreshLock.unlock()
         await task.value
     }
 
-    private func performRefresh(prefs: Preferences, watch: BoostWatchFeed?, stepHistoryDays: Int) async {
+    private func performRefresh(prefs: Preferences, feeds: BoostStepFeeds, stepHistoryDays: Int) async {
         let now = Date()
         let nowMs = now.timeIntervalSince1970 * 1000.0
 
@@ -121,35 +122,59 @@ final class BoostActivitySensor: @unchecked Sendable {
         // this window is carried by the persisted lastFreshHrSampleMs.
         async let hrReadingsTask = fetchHrReadings(since: now.addingTimeInterval(-16 * 60), now: now)
 
-        // the watch's readings while fresh; per window the more active of phone and watch
-        let watch = watch.flatMap { now.timeIntervalSince($0.at) <= BoostWatchFeed.freshFor ? $0 : nil }
-        var stepSums = await [steps5Task, steps15Task, steps30Task, steps60Task]
-        if let watch {
-            for (index, watchSteps) in [watch.steps5, watch.steps15, watch.steps30, watch.steps60].enumerated() {
-                guard let watchSteps else { continue }
-                stepSums[index] = max(stepSums[index] ?? 0, Double(watchSteps))
-            }
-        }
+        let stepSums = await [steps5Task, steps15Task, steps30Task, steps60Task]
         // A failed read is what HealthKit returns while the iPhone is locked. The windows then read 0,
         // which is not evidence of rest, so the inactivity raise is withheld (AAPS StepFeed).
-        let stepsAvailable = !stepSums.contains(nil)
-        let steps5 = Int(stepSums[0] ?? 0)
-        let steps15 = Int(stepSums[1] ?? 0)
-        let steps30 = stepSums[2] ?? 0
-        let steps60 = Int(stepSums[3] ?? 0)
+        let healthRead = !stepSums.contains(nil)
+        // Four step sources, blended as AAPS blends its phone and wear feeds: each window is the largest of them, so
+        // a source can only add movement, and the steps count as available when any of them was read (StepFeed).
+        // shortcut: the pedometer, the watch and the Garmin face are shadow-only (logged, not used) until the device
+        // test shows what they read on a locked phone; set extraStepFeedsDose true to let them dose.
+        let extraFeedsDose = Self.extraStepFeedsDose
+        let blend = Self.blendSteps(
+            health: stepSums,
+            pedometer: feeds.pedometerWindows.map { $0.map(Double.init) },
+            watch: feeds.watchWindows.map { $0.map(Double.init) },
+            garmin: feeds.garminWindows,
+            extraFeedsDose: extraFeedsDose,
+            pedometerLive: feeds.pedometerLive,
+            watchReliable: feeds.watchReliable,
+            garminUsable: feeds.garminUsable
+        )
+        let stepsAvailable = blend.available
+        let steps5 = Int(blend.windows[0])
+        let steps15 = Int(blend.windows[1])
+        let steps30 = blend.windows[2]
+        let steps60 = Int(blend.windows[3])
         var avgHr = await hrAvgTask ?? 0
         var latestHr = await latestHrTask ?? 0
-        let restingHr = await restingTask ?? 0
+        var restingHr = await restingTask ?? 0
         var hrReadings = await hrReadingsTask
-        if let watch, !watch.heartRates.isEmpty {
-            hrReadings = (hrReadings + watch.heartRates).sorted { $0.timestampMs < $1.timestampMs }
-            let window = hrReadings.filter { $0.timestampMs > nowMs - 15 * 60000 }
-            if !window.isEmpty {
-                avgHr = window.map(\.beatsPerMinute).reduce(0, +) / Double(window.count)
-                latestHr = window.last?.beatsPerMinute ?? latestHr
+        // Heart rate from the watch or the Garmin face while Health has none (locked): each sample carries the time it
+        // was measured, so stale values leave the windows by themselves.
+        let watchHr = feeds.watchHeartRates.filter { $0.date <= now }
+        if extraFeedsDose, hrReadings.isEmpty, !watchHr.isEmpty {
+            let last15 = watchHr.filter { $0.date >= now.addingTimeInterval(-15 * 60) }
+            avgHr = last15.isEmpty ? 0 : last15.reduce(0) { $0 + $1.bpm } / Double(last15.count)
+            latestHr = last15.last?.bpm ?? 0
+            hrReadings = watchHr.map {
+                SleepHrReading(timestampMs: $0.date.timeIntervalSince1970 * 1000.0, beatsPerMinute: $0.bpm, durationMs: 1000.0)
             }
         }
-        let motion = max(await currentMotion(now: now), watch?.motion ?? .unknown)
+        if extraFeedsDose, hrReadings.isEmpty, !feeds.garminHeartRates.isEmpty {
+            let last15 = feeds.garminHeartRates.filter { $0.endMs >= nowMs - 900_000 }
+            avgHr = last15.isEmpty ? 0 : last15.reduce(0) { $0 + $1.bpm } / Double(last15.count)
+            latestHr = last15.last?.bpm ?? 0
+            hrReadings = feeds.garminHeartRates.map {
+                SleepHrReading(timestampMs: $0.endMs, beatsPerMinute: $0.bpm, durationMs: 1000.0)
+            }
+        }
+        if extraFeedsDose, restingHr == 0, let watchResting = feeds.watchResting,
+           now.timeIntervalSince(watchResting.date) <= 7 * 86400
+        {
+            restingHr = watchResting.bpm
+        }
+        let motion = await currentMotion(now: now)
         let night = await healthSleepNight(now: now)
         let restingForCalc = restingHr > 0 ? restingHr : 60
 
@@ -221,7 +246,15 @@ final class BoostActivitySensor: @unchecked Sendable {
         let (multi, todayBySource, todayIndex) = await fetchStepsBySource(days: stepHistoryDays, now: now)
         // stepsToday = highest cumulative today count across all sources (AAPS: max(wear, phone)) —
         // -1 when no source reported, so the detector falls back to the legacy 15-min bucket.
-        let stepsTodayCumulative = max(todayBySource.values.max() ?? -1, watch?.stepsToday ?? -1)
+        let stepsTodayCumulative = todayBySource.values.max() ?? -1
+        // The detector's watch series has one source at a time: the Apple Watch's day total while it is recent, else
+        // the Garmin face's daily counter, else Health's. When the source changes its trailing samples start empty,
+        // so a jump between two running totals never reads as movement.
+        let watchSeries = !extraFeedsDose ? "health" : feeds.watchToday != nil ? "watch"
+            : feeds.garminToday != nil ? "garmin" : "health"
+        var prevSleep = prev?.sleepState ?? SleepDetectorState(state: .awake, enteredAtMs: nowMs)
+        // A snapshot from before the field held Health's samples.
+        if (prev?.detectorWatchSeries ?? "health") != watchSeries { prevSleep.stepSamples = [] }
         let sleep = SleepStateDetector.step(
             SleepDetectorInputs(
                 hrReadings: hrReadings,
@@ -237,13 +270,20 @@ final class BoostActivitySensor: @unchecked Sendable {
                 mlMealLikely: nil,
                 nowMs: nowMs,
                 autoBySleep: prefs.boostNightModeAutoBySleep,
-                stepsToday: stepsTodayCumulative,
+                // The watch's own day total (AAPS passes the wear total here), else Health's.
+                stepsToday: watchSeries == "watch" ? feeds.watchToday ?? -1
+                    : watchSeries == "garmin" ? feeds.garminToday ?? -1 : stepsTodayCumulative,
+                stepsTodayPhone: extraFeedsDose ? feeds.pedometerToday ?? -1 : -1,
                 // The lie-in hold, as AAPS passes it since Boost 6.3.2.
                 sleepInStepsThreshold: Int(d(prefs.boostSleepInSteps)),
                 sleepInWindowMin: Int(d(prefs.boostSleepInHours) * 60),
-                hrFeedPresent: hrFeed
+                hrFeedPresent: hrFeed,
+                // As AAPS StepFeed.availableForLieIn (bb8c3305ea): a feed counts for 30 minutes after its last read,
+                // since sleep cannot restart after night end, so one dark cycle would end the lie-in for good.
+                stepsAvailable: healthRead ||
+                    (extraFeedsDose && (feeds.pedometerRecentlyRead || feeds.watchToday != nil || feeds.garminToday != nil))
             ),
-            prev?.sleepState ?? SleepDetectorState(state: .awake, enteredAtMs: nowMs)
+            prevSleep
         )
         let asleep = sleep.state == .sleeping
         if sleep.resumeBurstIgnored {
@@ -282,7 +322,8 @@ final class BoostActivitySensor: @unchecked Sendable {
         // from the detector's effective night end since Boost 6.3.0 (AAPS 290348d59a).
         let sleepInMinutes = Int(d(prefs.boostSleepInHours) * 60)
         let lieIn: Bool = {
-            guard sleepInMinutes > 0 else { return false }
+            // Unread steps are not a person in bed (AAPS StepFeed.sleepInActive).
+            guard sleepInMinutes > 0, stepsAvailable else { return false }
             let windowEnd = (effectiveNightEnd + sleepInMinutes) % 1440
             guard NightMode.minuteInWindow(now: nowMinute, start: effectiveNightEnd, end: windowEnd)
             else { return false }
@@ -419,18 +460,44 @@ final class BoostActivitySensor: @unchecked Sendable {
             hrSourceStates: hrRes.note,
             lastSleepBoundaryExitMs: lastBoundaryExitMs,
             effectiveNightEndMin: effectiveNightEnd,
+            stepsAvailable: stepsAvailable,
+            detectorWatchSeries: watchSeries,
             updatedAt: now
         )
         BoostActivityStore.shared.snapshot = snap
 
         debug(
             .healthKit,
-            "BoostActivitySensor: steps5/15/30/60=\(steps5)/\(steps15)/\(Int(steps30))/\(steps60) motion=\(motion) watch=\(watch != nil) night=\(night.map { "health \($0.startMinute)-\($0.wakeMinute)" } ?? "detector") hr=\(Int(latestHr)) rhr=\(Int(restingHr)) state=\(activity.state.rawValue) asleep=\(asleep) postEx=\(recovery.inRecoveryWindow) gate=\(raiseGateOpen)\(sleepSignals.boundaryHold ? " boundaryHold" : "")\(stepsAvailable ? "" : " steps:UNAVAILABLE")"
+            "BoostActivitySensor: steps5/15/30/60=\(steps5)/\(steps15)/\(Int(steps30))/\(steps60) motion=\(motion) night=\(night.map { "health \($0.startMinute)-\($0.wakeMinute)" } ?? "detector") hr=\(Int(latestHr)) rhr=\(Int(restingHr)) state=\(activity.state.rawValue) asleep=\(asleep) postEx=\(recovery.inRecoveryWindow) gate=\(raiseGateOpen)\(sleepSignals.boundaryHold ? " boundaryHold" : "")\(stepsAvailable ? "" : " steps:UNAVAILABLE") health=\(healthRead ? "read" : "locked") feeds=\(extraFeedsDose ? "dose" : "shadow") hk60=\(stepSums[3].map { String(Int($0)) } ?? "-") \(feeds.note)"
         )
         debug(
             .healthKit,
             "BoostActivitySource: step=\(stepRes.active ?? "none") [\(stepRes.note)] base=\(load.baselineSteps.map { String(Int($0)) } ?? "nil") ratio=\(load.ratio.map { String(format: "%.2f", $0) } ?? "nil") wouldΔISF=\(load.wouldDeltaIsfPct.map { String(format: "%.1f", $0) } ?? "nil")% bridge=\(bridgeNote) hr=\(hrRes.active ?? "none") [\(hrRes.note)]"
         )
+    }
+
+    /// Whether the phone pedometer, the watch and the Garmin face reach dosing (see the shortcut where it is read).
+    static let extraStepFeedsDose = false
+
+    /// The step windows Boost reads (5, 15, 30, 60 min) blended from its sources as AAPS blends phone and wear: each
+    /// the largest of them, so a source can only add movement; a window a source could not read adds nothing. The
+    /// steps are available, which allows the inactivity raise, when Health was read whole or, with the extra feeds
+    /// dosing, the pedometer was read, the watch is current and worn on its motion chip, or the Garmin face is usable.
+    /// Pure, so the rule is tested without HealthKit.
+    static func blendSteps(
+        health: [Double?], pedometer: [Double?], watch: [Double?], garmin: [Double?], extraFeedsDose: Bool,
+        pedometerLive: Bool, watchReliable: Bool, garminUsable: Bool
+    ) -> (windows: [Double], available: Bool) {
+        let windows = (0 ..< 4).map { i in
+            max(
+                health[i] ?? 0,
+                extraFeedsDose ? (pedometer[i] ?? 0) : 0,
+                extraFeedsDose ? (watch[i] ?? 0) : 0,
+                extraFeedsDose ? (garmin[i] ?? 0) : 0
+            )
+        }
+        let healthRead = !health.contains(nil)
+        return (windows, healthRead || (extraFeedsDose && (pedometerLive || watchReliable || garminUsable)))
     }
 
     /// Any error but `errorNoData`, which is how HealthKit reports a window with no samples (0 steps).

@@ -5,7 +5,6 @@ struct BoostLastRunView: View {
     @State private var entry = BoostCycleLog.last
     @State private var activity = BoostActivityStore.shared.snapshot
     @State private var night = BoostNightWindow.last
-    @State private var feed = BoostWatchFeed.latest
     @State private var need = UserDefaults.standard.data(forKey: BoostInsulinNeed.resultKey)
         .flatMap { try? JSONDecoder().decode(BoostInsulinNeed.Result.self, from: $0) }
 
@@ -77,16 +76,17 @@ struct BoostLastRunView: View {
                 }
             }
 
-            Section {
-                if let f = feed {
-                    row("Received", f.at.formatted(date: .omitted, time: .shortened))
-                    row("Heart rates", "\(f.heartRates.count)")
-                    row("Steps, 15 min", f.steps15.map(String.init))
-                    row("Motion", f.motion.map { "\($0)" })
-                } else {
-                    Text("Nothing received since Trio started. The watch sends at each CGM reading while Boost is on.")
+            if let a = activity {
+                Section {
+                    row("Steps readable", a.stepsAvailable == false ? "no" : "yes")
+                    row("Sleep detector's steps", a.detectorWatchSeries)
+                    row("Extra sources", BoostActivitySensor.extraStepFeedsDose ? "dose" : "logged only")
+                } header: { Text("Step Sources") } footer: {
+                    Text(
+                        "The iPhone pedometer, the Apple Watch (Settings › Watch › Apple Watch) and a Boost Garmin face are logged next to Health until they are switched on to dose."
+                    )
                 }
-            } header: { Text("Apple Watch Feed") }
+            }
 
             if let need {
                 Section {
@@ -106,7 +106,6 @@ struct BoostLastRunView: View {
         entry = BoostCycleLog.last
         activity = BoostActivityStore.shared.snapshot
         night = BoostNightWindow.last
-        feed = BoostWatchFeed.latest
     }
 
     private func row(_ title: LocalizedStringKey, _ value: String?) -> some View {

@@ -13,6 +13,7 @@ import WatchKit
         _ = WatchCGMHost.shared
         WatchNotificationHandler.shared.configure()
         OpenMealBolusIntent.onPerform = { WatchShortcut.openMealBolus() }
+        WatchActivityMonitor.shared.start()
         WatchLogger.shared.info(.lifecycle, "App launched")
         WatchLoanRuntime.start()
     }
@@ -37,6 +38,7 @@ import WatchKit
                 // the watch's own reading may have aged out while the app was suspended
                 WatchState.shared.refreshShownReading()
                 WatchState.shared.refreshIfNeeded()
+                WatchActivityMonitor.shared.appDidBecomeActive()
             }
         }
     }

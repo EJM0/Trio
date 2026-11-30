@@ -273,8 +273,6 @@ extension WatchCGMHost: CGMManagerDelegate {
                 WatchState.shared.applyOwnReadings(readings)
                 WatchAlarms.shared.check(own: readings)
                 scheduleAcquisitionBackstop()
-                // the phone's Boost counts the watch's heart rate, steps and motion: sent on the wake each reading gives
-                Task { await WatchBoostSensors.shared.send(now: Date()) }
             case .unreliableData:
                 noteSensorProblem(true)
             case let .error(error):

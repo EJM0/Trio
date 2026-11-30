@@ -3,7 +3,7 @@ import Testing
 
 @testable import Trio
 
-/// Trio's additions on Diabettech's Boost: motion, the night from Health's sleep, the watch's feed, the shared
+/// Trio's additions on Diabettech's Boost: motion, the night from Health's sleep, the shared
 /// Adaptive Smoothing pass and the insulin-need watch.
 @Suite("Boost: Trio's additions") struct BoostTrioAdditionsTests {
     private var calendar: Calendar = {
@@ -43,13 +43,7 @@ import Testing
         #expect(night.map { abs($0.wakeMinute - (6 * 60 + 50)) <= 1 } == true)
     }
 
-    @Test("The phone keeps the newest watch feed") func feed() throws {
-        let older = BoostWatchFeed(at: Date(timeIntervalSince1970: 1000), heartRates: [], steps15: 10, motion: .walking)
-        let newer = BoostWatchFeed(at: Date(timeIntervalSince1970: 2000), heartRates: [], steps15: 20, motion: .stationary)
-        #expect(BoostWatchFeed.receive(try #require(newer.payload())))
-        #expect(BoostWatchFeed.receive(try #require(older.payload())))
-        #expect(BoostWatchFeed.latest?.steps15 == 20)
-        #expect(!BoostWatchFeed.receive(["other": 1]))
+    @Test("Motion is ordered from still to most active") func motionOrder() {
         #expect(BoostMotion.running > .cycling && BoostMotion.walking > .automotive)
     }
 

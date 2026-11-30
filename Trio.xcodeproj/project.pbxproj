@@ -551,7 +551,7 @@
 				Sources/Services/BolusCalculator/BolusCalculator.swift,
 				Sources/Services/BolusSafety/BolusSafetyEvaluator.swift,
 				Sources/Services/HealthKit/BoostActivitySensor.swift,
-				Sources/Services/HealthKit/BoostWatchFeed.swift,
+				Sources/Services/HealthKit/BoostActivityTypes.swift,
 			);
 			target = BDFF797B2D25AA870016C40C /* Trio Watch App */;
 		};

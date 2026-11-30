@@ -931,6 +931,17 @@ import WidgetKit
             highGlucoseLimit = high
         }
 
+        // Precise mode first, so turning both on together starts the workout session
+        if let preciseMode = message[WatchMessageKeys.watchActivityPreciseMode] as? Bool {
+            WatchActivityMonitor.shared.setPreciseMode(preciseMode)
+        }
+
+        if let watchActivityEnabled = message[WatchMessageKeys.watchActivityEnabled] as? Bool {
+            WatchActivityMonitor.shared.setEnabled(watchActivityEnabled)
+            // Boost's own sensing in a loan reads sleep and resting heart rate from the watch too
+            if watchActivityEnabled { Task { await WatchBoostSensors.shared.requestAuthorization() } }
+        }
+
         if let showForecast = message[WatchMessageKeys.showForecastWatch] as? Bool {
             self.showForecast = showForecast
         }
@@ -979,10 +990,6 @@ import WidgetKit
 
         if let critical = message[WatchMessageKeys.useCriticalAlertsWatch] as? Bool, critical != useCriticalAlerts {
             useCriticalAlerts = critical
-        }
-        if let boost = message[WatchMessageKeys.boostSensing] as? Bool {
-            UserDefaults.standard.set(boost, forKey: WatchMessageKeys.boostSensing)
-            if boost { Task { await WatchBoostSensors.shared.requestAuthorization() } }
         }
         if let enabled = message[WatchMessageKeys.trioOnWatchEnabled] as? Bool, enabled != trioOnWatchEnabled {
             trioOnWatchEnabled = enabled
