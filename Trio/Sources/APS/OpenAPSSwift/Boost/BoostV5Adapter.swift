@@ -457,6 +457,14 @@ enum BoostV5Adapter {
     /// SLEEPING with V6 the doser. Trio has no V1 tier engine, so a closed gate leaves the base oref
     /// SMB, which is what AAPS reaches with Tier 8 alone.
     static func boostGateOpen(preferences: Preferences, clock: Date) -> Bool {
+        boostGateClosedBy(preferences: preferences, clock: clock) == nil
+    }
+
+    /// What closed the Boost gate, nil when it is open; the same inputs as `boostGateOpen`, named in the order
+    /// AAPS names them for the Nightscout record: the clock window, then sleep (the night-mode period, which
+    /// outside the window comes from the sleep detector, or the detector SLEEPING with V6 the doser). Not
+    /// night_mode, which the record keeps for night mode turning the SMB off.
+    static func boostGateClosedBy(preferences: Preferences, clock: Date) -> BoostLimit? {
         let sleep = BoostActivityStore.shared.sleep(now: clock)
         let minute = minuteOfDay(clock)
         let (start, end) = nightWindowMinutes(preferences)
@@ -469,12 +477,23 @@ enum BoostV5Adapter {
             lastBoundaryExitMs: sleep.lastBoundaryExitMs,
             holdMin: sleepBoundaryHoldMin
         )
-        return BoostGate.isOpen(
+        return gateClosedReason(
             nightSleepPeriod: signals.nightSleepPeriod,
             inNightWindow: BoostGate.inNightWindow(nowMinuteOfDay: minute, startMinute: start, endMinute: end),
             v6Active: preferences.boostMode == .active,
             detectorSleeping: signals.detectorSleeping
         )
+    }
+
+    /// `BoostGate.isOpen` with the reason it closed: nil exactly when that is open.
+    static func gateClosedReason(
+        nightSleepPeriod: Bool,
+        inNightWindow: Bool,
+        v6Active: Bool,
+        detectorSleeping: Bool
+    ) -> BoostLimit? {
+        if inNightWindow { return .nightWindow }
+        return nightSleepPeriod || (v6Active && detectorSleeping) ? .sleep : nil
     }
 
     /// Steps-based sleep-in (lie-in) — the FALSE-AWAKE backstop. In the first `boostSleepInHours` after

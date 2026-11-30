@@ -1,0 +1,253 @@
+import Foundation
+import Testing
+@testable import Trio
+
+/// The Nightscout record of a Boost cycle: which limit is named as deciding V6's dose, and the readable
+/// summary built from the record (BoostPort/docs/NIGHTSCOUT_RECORD_PROPOSAL.md).
+@Suite("BoostRecordTests") struct BoostRecordTests {
+    private func limit(_ state: MealHypothesis, _ insulin: Double, _ r: GateReductions = GateReductions())
+        -> (BoostLimit, String?, Double?)
+    {
+        let l = BoostRecord.engineLimit(
+            state: state, insulinToDeliver: insulin, reductions: r, confirmedCapU: 2.5, committedCapU: 1.0
+        )
+        return (l.limit, l.brake, l.limitU)
+    }
+
+    @Test("A COMMITTED dose at the committed cap names the cap and its value") func committedCap() {
+        #expect(limit(.committed, 1.0) == (.committedCap, nil, 1.0))
+        #expect(limit(.committed, 0.6) == (.v6Sizing, nil, nil))
+        #expect(limit(.confirmed, 2.5) == (.confirmedCap, nil, 2.5))
+    }
+
+    @Test("A later limit wins over an earlier one, in the order the engine applies them") func order() {
+        var r = GateReductions(maxIobClampApplied: true, iobHeadroomBrake: 0.6)
+        #expect(limit(.committed, 1.0, r) == (.v6Brake, "iob_headroom", nil))
+        r = GateReductions(maxIobClampApplied: true)
+        #expect(limit(.committed, 1.0, r) == (.maxIobHeadroom, nil, nil))
+        r = GateReductions(iobHeadroomBrake: 0.6, dynamicSpikeCapped: true)
+        #expect(limit(.idle, 0.5, r) == (.v6Brake, "spike_cap", nil))
+        #expect(limit(.idle, 0.5, GateReductions(hardGateFired: "min_guard_bg")) == (.predictedLow, nil, nil))
+        r = GateReductions(postActionRiskCheck: 0.5, decelerationBrake: 0.8, sensorQualityCheck: 0.5)
+        #expect(limit(.idle, 0.5, r) == (.v6Brake, "post_action_risk,deceleration,sensor_quality", nil))
+        #expect(limit(.idle, 0.5, GateReductions(hardGateFired: "max_delta")) == (.v6Brake, "hard_gate:max_delta", nil))
+    }
+
+    private func record(
+        smb: Double, v1: Double?, state: String, doser: String, limit: BoostLimit, limitU: Double? = nil,
+        raises: [String] = [], activityPct: Double = 100
+    ) -> BoostRecord {
+        BoostRecord(
+            version: "6.3.3", mode: "active",
+            dose: .init(
+                proposedSmbU: smb, v1SmbU: v1, v6SmbU: smb, tempRateUh: 3.5, tempMin: 30, doser: doser,
+                limitedBy: limit.rawValue, limitU: limitU, raisedBy: raises
+            ),
+            meal: .init(state: state, score: 0.86, ageCycles: 5, announced: true),
+            gate: .init(open: true, lieIn: false, postRescue: false),
+            glucose: .init(bg: 195, delta: 15, eventual: 331, iobU: 5.126, cobG: 80.7),
+            isf: .init(
+                profile: 60, current: 42.4, dosing: 40.23, useTdd: true, tdd: 43.25, velocityPct: 100,
+                autosens: 1, activityPct: activityPct
+            ),
+            limits: .init(maxIobU: 8, committedCapU: 1, confirmedCapU: 2.5, smb60mU: 2.25, cumulativeCapU: 10),
+            debug: "boostV5[active]: state=COMMITTED"
+        )
+    }
+
+    @Test("The summary leads with what was given, the phase and V1's figure, as in user R's 13:53 cycle") func summaryR() {
+        let s = record(smb: 1.0, v1: 2.0, state: "COMMITTED", doser: "v6", limit: .committedCap, limitU: 1.0)
+            .summary(delivered: true, mmol: false)
+        #expect(s.hasPrefix(
+            "Gave 1.00 U now + 3.50 U/h for 30 min. Meal under way. The meal-dose limit of 1.00 U (standard dose would be 2.00 U)."
+        ))
+        #expect(s.contains("| Glucose: 195 ↑ +15/5min, heading to 331 |"))
+        #expect(s.contains("| Insulin: IOB 5.1 U, COB 81 g |"))
+        #expect(s.hasSuffix("| Sensitivity: ISF 42.4 (profile 60.0), dosing ISF 40.2")) // gate open: no Boost part
+        #expect(!s.contains(";")) // injectTDD splits the uploaded reason at its first semicolon
+    }
+
+    @Test("Proposed, mmol/L, a safety limit and a raise read as such") func summaryVariants() {
+        let s = record(
+            smb: 0.05, v1: 0.4, state: "OBSERVING", doser: "v6", limit: .postRescue,
+            raises: ["inactivity"], activityPct: 130
+        ).summary(delivered: false, mmol: true)
+        #expect(s.hasPrefix("Proposes 0.05 U now"))
+        #expect(
+            s
+                .contains(
+                    "Watching a rise. Held back after a recent low (standard dose would be 0.40 U). Raised to 130% for low activity."
+                )
+        )
+        #expect(s.contains("Glucose: 10.8 ↑ +0.8/5min, heading to 18.4"))
+        #expect(!s.contains("Safety"))
+    }
+
+    @Test("The arrow uses the thresholds shared with AAPS") func arrows() {
+        func arrow(_ delta: Double) -> String {
+            var r = record(smb: 0, v1: nil, state: "IDLE", doser: "v6", limit: .v6Sizing)
+            r.glucose.delta = delta
+            let s = r.summary(delivered: true, mmol: false)
+            guard let range = s.range(of: "Glucose: 195 ") else { return "" }
+            return String(s[range.upperBound...].prefix(1))
+        }
+        #expect([6, 5, 3, 2, -2, -3, -5, -6].map(arrow) == ["↑", "↗", "↗", "→", "→", "↘", "↘", "↓"])
+    }
+
+    @Test("A closed gate is named; the tranche hold and release are stated in the headline") func gateAndTranche() {
+        var r = record(smb: 0.3, v1: 0.3, state: "IDLE", doser: "v1", limit: .sleep)
+        r.gate = .init(open: false, closedBy: "sleep", lieIn: false, postRescue: false)
+        #expect(r.summary(delivered: true, mmol: false).hasSuffix(" | Boost off: asleep"))
+        r.gate.closedBy = "night_window"
+        #expect(r.summary(delivered: true, mmol: false).hasSuffix(" | Boost off: night window"))
+
+        var hold = record(smb: 0.9, v1: 0.6, state: "CONFIRMED", doser: "v6", limit: .trancheHold)
+        hold.dose.heldU = 1.35
+        #expect(
+            hold.summary(delivered: true, mmol: false)
+                .contains("Meal confirmed. 1.35 U held to see if the rise continues (standard dose would be 0.60 U).")
+        )
+        var release = record(smb: 1.6, v1: 0.6, state: "COMMITTED", doser: "v6", limit: .committedCap, limitU: 1.0)
+        release.dose.releasedU = 0.6
+        #expect(release.summary(delivered: true, mmol: false).contains(" Includes 0.60 U released from the earlier hold."))
+        var otherLimit = record(smb: 0.9, v1: 0.6, state: "COMMITTED", doser: "v6", limit: .v6Sizing)
+        otherLimit.dose.heldU = 1.35 // an outstanding hold on a later cycle is not a new hold
+        #expect(!otherLimit.summary(delivered: true, mmol: false).contains("U held to see"))
+        #expect(BoostRecord.deliveredRelease(0.6, smbU: 0) == nil) // withheld later in the cycle
+        #expect(BoostRecord.deliveredRelease(0.6, smbU: 0.4) == 0.4)
+        #expect(BoostRecord.deliveredRelease(0.6, smbU: 1.6) == 0.6)
+    }
+
+    @Test("The uploaded reason drops Boost's tokens and keeps the algorithm's text") func uploadedReason() throws {
+        let reason = "COB: 80, Dev: 126; Eventual BG 331 >= 110, insulinReq 2.87. Standard dose 2U. "
+            + "boostV5[active]: state=COMMITTED score=0.86 wouldSMB=1.00U; tranche=1.000,1.000,held=0.000;"
+        var det = try #require(Determination(from: #"{"reason":"x","deliverAt":"2026-11-30T14:53:20.000Z"}"#))
+        det.reason = reason
+        BoostRecordStore.shared.put(
+            record(smb: 1, v1: 2, state: "COMMITTED", doser: "v6", limit: .v6Sizing), deliverAt: try #require(det.deliverAt)
+        )
+        let up = try #require(BoostRecord.withSummary(det, delivered: true, mmol: false)).reason
+        #expect(up.hasPrefix("Gave 1.00 U now"))
+        #expect(up.hasSuffix(" || COB: 80, Dev: 126; Eventual BG 331 >= 110, insulinReq 2.87. Standard dose 2U."))
+        #expect(!up.contains("boostV5["))
+        det.reason = "Eventual BG 120 >= 110. boostV5[active]: state=IDLE score=0.1 wouldSMB=0.00U;, TDD: 43.25 U"
+        BoostRecordStore.shared.put(
+            record(smb: 0, v1: 0, state: "IDLE", doser: "v6", limit: .v6Sizing), deliverAt: try #require(det.deliverAt)
+        )
+        #expect(
+            try #require(BoostRecord.withSummary(det, delivered: true, mmol: false)).reason
+                .hasSuffix(" || Eventual BG 120 >= 110., TDD: 43.25 U")
+        ) // the uploader's TDD survives the cut
+        let once = try #require(BoostRecord.withSummary(det, delivered: true, mmol: false))
+        #expect(BoostRecord.withSummary(once, delivered: true, mmol: false)?.reason == once.reason) // once only
+    }
+
+    @Test("No SMB says why, and V1 dosing at night is not called a meal phase") func summaryNoSmb() {
+        let s = record(smb: 0, v1: 0.3, state: "IDLE", doser: "v1", limit: .nightMode)
+            .summary(delivered: true, mmol: false)
+        #expect(s.hasPrefix("No extra insulin + 3.50 U/h for 30 min: night mode. Night or sleep rules (standard dosing)."))
+        #expect(!s.contains("standard dose would be"))
+    }
+
+    @Test("The store finds a record by deliverAt to the millisecond and keeps the newest 24") func store() {
+        let store = BoostRecordStore()
+        let t0 = Date(timeIntervalSince1970: 1_796_046_800.123)
+        let r = record(smb: 1, v1: 2, state: "COMMITTED", doser: "v6", limit: .v6Sizing)
+        for i in 0 ..< 30 { store.put(r, deliverAt: t0.addingTimeInterval(Double(i) * 300)) }
+        #expect(store.record(deliverAt: t0) == nil)
+        #expect(store.record(deliverAt: t0.addingTimeInterval(29 * 300 + 0.0001)) == r)
+    }
+
+    @Test("The gate's closed-by reason follows the gate's own order") func gateClosedBy() {
+        #expect(BoostV1Determination.gateClosedBy(gateReason: .sleep, highTt: true, sleepIn: true) == .sleep)
+        #expect(BoostV1Determination.gateClosedBy(gateReason: .nightWindow, highTt: true, sleepIn: true) == .nightWindow)
+        #expect(BoostV1Determination.gateClosedBy(gateReason: nil, highTt: true, sleepIn: true) == .highTt)
+        #expect(BoostV1Determination.gateClosedBy(gateReason: nil, highTt: false, sleepIn: true) == .lieIn)
+        #expect(BoostV1Determination.gateClosedBy(gateReason: nil, highTt: false, sleepIn: false) == nil)
+    }
+
+    @Test("The gate's reason is nil exactly when BoostGate.isOpen, named in AAPS's order") func gateReason() {
+        for bits in 0 ..< 16 {
+            let (period, window, v6, sleeping) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0, bits & 8 != 0)
+            let reason = BoostV5Adapter.gateClosedReason(
+                nightSleepPeriod: period, inNightWindow: window, v6Active: v6, detectorSleeping: sleeping
+            )
+            let open = BoostGate.isOpen(nightSleepPeriod: period, inNightWindow: window, v6Active: v6, detectorSleeping: sleeping)
+            #expect((reason == nil) == open)
+            if window {
+                #expect(reason == .nightWindow)
+            } else if period || (v6 && sleeping) {
+                #expect(reason == .sleep)
+            }
+            #expect(reason != .nightMode) // night_mode means only that night mode turned the SMB off
+        }
+    }
+
+    @Test("A tranche hold replaces only a limit from sizing V6's dose") func trancheHold() {
+        func hold(_ limit: BoostLimit, fromDose: Bool = true) -> BoostLimit {
+            BoostRecord.withTrancheHold(limit, fromDose: fromDose, trancheRan: true, confirmed: true, heldU: 0.5)
+        }
+        #expect(hold(.confirmedCap) == .trancheHold)
+        #expect(hold(.smbOff, fromDose: false) == .smbOff) // SMB off by a temp target: the hold did not decide it
+        #expect(hold(.nightMode) == .nightMode)
+        #expect(hold(.smbInterval) == .smbInterval)
+        #expect(BoostRecord.withTrancheHold(.v6Sizing, fromDose: true, trancheRan: true, confirmed: true, heldU: 0) == .v6Sizing)
+        #expect(
+            BoostRecord
+                .withTrancheHold(.v6Sizing, fromDose: true, trancheRan: false, confirmed: true, heldU: 0.5) == .v6Sizing
+        )
+        #expect(
+            BoostRecord
+                .withTrancheHold(.v6Sizing, fromDose: true, trancheRan: true, confirmed: false, heldU: 0.5) == .v6Sizing
+        )
+    }
+
+    @Test("A determination carries boost only when the record is set, so stored JSON is unchanged") func determinationJson()
+        throws
+    {
+        var det = try #require(Determination(from: #"{"reason":"x","deliverAt":"2026-11-30T13:53:20.423Z"}"#))
+        #expect(!det.rawJSON.contains("\"boost\""))
+        det.boost = record(smb: 1, v1: 2, state: "COMMITTED", doser: "v6", limit: .v6Sizing)
+        let json = det.rawJSON
+        #expect(json.contains("\"boost\""))
+        #expect(json.contains("\"limitedBy\""))
+        #expect(Determination(from: json)?.boost?.dose.limitedBy == "v6_sizing")
+    }
+
+    @Test("The full settings travel once, then only on change or after a day") func settingsOnce() throws {
+        func clear() {
+            UserDefaults.standard.removeObject(forKey: "boost.ns.settingsHash")
+            UserDefaults.standard.removeObject(forKey: "boost.ns.settingsSentAt")
+        }
+        clear()
+        defer { clear() }
+        let at = Date(timeIntervalSince1970: 1_796_046_800)
+        var r = record(smb: 1, v1: 2, state: "COMMITTED", doser: "v6", limit: .v6Sizing)
+        r.settingsHash = BoostRecord.settingsSnapshot(Preferences()).hash
+        let det = try #require(Determination(from: #"{"reason":"x","deliverAt":"2026-11-30T13:53:20.000Z"}"#))
+        BoostRecordStore.shared.put(r, deliverAt: try #require(det.deliverAt))
+        let first = BoostRecord.forUpload(det, enacted: false, preferences: Preferences(), now: at)
+        #expect(first?.settings != nil)
+        BoostRecord.settingsSent([nil, first], now: at)
+        #expect(BoostRecord.forUpload(det, enacted: false, preferences: Preferences(), now: at)?.settings == nil)
+        let dayLater = BoostRecord.forUpload(det, enacted: false, preferences: Preferences(), now: at.addingTimeInterval(86401))
+        #expect(dayLater?.settings != nil)
+        var changed = Preferences()
+        changed.boostDynIsfVelocity = 50
+        #expect(BoostRecord.forUpload(det, enacted: false, preferences: changed, now: at)?.settings != nil)
+    }
+
+    @Test("A malformed boost record does not stop a determination decoding") func malformedBoost() {
+        let det = Determination(from: #"{"reason":"x","deliverAt":"2026-11-30T13:53:20.000Z","boost":42}"#)
+        #expect(det != nil && det?.boost == nil)
+    }
+
+    @Test("The settings snapshot holds the Boost settings and its hash changes with them") func settings() {
+        var p = Preferences()
+        let a = BoostRecord.settingsSnapshot(p)
+        #expect(a.values["boostMode"] != nil && a.values["max_iob"] != nil && a.values["useNewFormula"] == nil)
+        #expect(a.hash.count == 16)
+        p.boostDynIsfVelocity = 50
+        #expect(BoostRecord.settingsSnapshot(p).hash != a.hash)
+    }
+}

@@ -435,6 +435,7 @@
 				Sources/APS/OpenAPSSwift/Boost/BoostLoanState.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostMealTimeStore.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostMLModels.swift,
+				Sources/APS/OpenAPSSwift/Boost/BoostRecord.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostRedriveStore.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostSecondPass.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostTrialSeed.swift,

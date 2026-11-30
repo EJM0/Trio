@@ -687,8 +687,24 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
         // Gather all relevant data for OpenAPS Status
         let iob = await fetchedIOBEntry
 
-        let suggestedToUpload = modifiedSuggestedDetermination ?? lastSuggestedDetermination
-        let enactedToUpload = fetchedEnactedDetermination ?? lastEnactedDetermination
+        let mmol = settingsManager.settings.units == .mmolL
+        var suggestedToUpload = BoostRecord.withSummary(
+            modifiedSuggestedDetermination ?? lastSuggestedDetermination, delivered: false, mmol: mmol
+        )
+        let enactedSource = fetchedEnactedDetermination ?? lastEnactedDetermination
+        var enactedToUpload = BoostRecord.withSummary(
+            enactedSource, delivered: enactedSource?.received == true, mmol: mmol
+        )
+        let suggestedRecord = BoostRecord.forUpload(
+            suggestedToUpload, enacted: false, preferences: settingsManager.preferences, now: Date()
+        )
+        let enactedRecord = BoostRecord.forUpload(
+            enactedToUpload, enacted: true, preferences: settingsManager.preferences, now: Date()
+        )
+        suggestedToUpload?.boost = suggestedRecord
+        enactedToUpload?.boost = enactedRecord
+        // The settings travel once per devicestatus.
+        if suggestedToUpload?.boost?.settings != nil { enactedToUpload?.boost?.settings = nil }
 
         let openapsStatus = OpenAPSStatus(
             iob: iob?.first,
@@ -734,6 +750,7 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
         do {
             try await nightscout.uploadDeviceStatus(status)
             info(.nightscout, "Device status uploaded")
+            BoostRecord.settingsSent([openapsStatus.suggested?.boost, openapsStatus.enacted?.boost], now: Date())
 
             if let enacted = fetchedEnactedDetermination {
                 await updateOrefDeterminationAsUploaded([enacted])
