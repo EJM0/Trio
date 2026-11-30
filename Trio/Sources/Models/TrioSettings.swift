@@ -22,6 +22,15 @@ enum GlucoseNotificationsOption: String, Codable, Equatable, CaseIterable {
 }
 
 struct TrioSettings: JSON, Equatable, Encodable {
+    /// Maximum number of meal-time reminder preset buttons offered in the bolus calculator.
+    static let mealTimeReminderPresetLimit = 3
+
+    /// Drops non-positive and duplicate entries, sorts, and caps to `mealTimeReminderPresetLimit`.
+    static func normalizedMealTimeReminderPresets(_ presets: [Decimal]) -> [Decimal] {
+        let normalized = Array(Set(presets.filter { $0 > 0 })).sorted()
+        return Array(normalized.prefix(mealTimeReminderPresetLimit))
+    }
+
     var units: GlucoseUnits = .mgdL
     var dosingMode: DosingMode = .open
     var isUploadEnabled: Bool = false
@@ -85,6 +94,8 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var fattyMealFactor: Decimal = 0.7
     var sweetMeals: Bool = false
     var sweetMealFactor: Decimal = 1
+    var mealTimeReminderEnabled: Bool = false
+    var mealTimeReminderPresets: [Decimal] = [15, 30]
     var displayPresets: Bool = true
     var confirmBolus: Bool = false
     var enableQuickPickTreatments: Bool = false
@@ -274,6 +285,14 @@ extension TrioSettings: Decodable {
 
         if let sweetMealFactor = try? container.decode(Decimal.self, forKey: .sweetMealFactor) {
             settings.sweetMealFactor = sweetMealFactor
+        }
+
+        if let mealTimeReminderEnabled = try? container.decode(Bool.self, forKey: .mealTimeReminderEnabled) {
+            settings.mealTimeReminderEnabled = mealTimeReminderEnabled
+        }
+
+        if let mealTimeReminderPresets = try? container.decode([Decimal].self, forKey: .mealTimeReminderPresets) {
+            settings.mealTimeReminderPresets = TrioSettings.normalizedMealTimeReminderPresets(mealTimeReminderPresets)
         }
 
         if let overrideFactor = try? container.decode(Decimal.self, forKey: .overrideFactor) {

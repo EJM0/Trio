@@ -2,12 +2,16 @@ import SwiftUI
 
 extension BolusCalculatorConfig {
     final class StateModel: BaseStateModel<Provider> {
+        @Injected() var mealTimeReminderService: MealTimeReminderService!
+
         @Published var units: GlucoseUnits = .mgdL
         @Published var overrideFactor: Decimal = 0
         @Published var fattyMeals: Bool = false
         @Published var fattyMealFactor: Decimal = 0
         @Published var sweetMeals: Bool = false
         @Published var sweetMealFactor: Decimal = 0
+        @Published var mealTimeReminderEnabled: Bool = false
+        @Published var mealTimeReminderPresets: [Decimal] = [15, 30]
         @Published var displayPresets: Bool = true
         @Published var confirmBolusWhenVeryLowGlucose: Bool = false
         @Published var mealManagerScannerEnabled: Bool = false
@@ -132,6 +136,12 @@ extension BolusCalculatorConfig {
                 )
                 self.isOpenFoodFactsLoginSuccessful = await self.provider.openFoodFacts.hasValidSessionCookie()
             }
+            subscribeSetting(\.mealTimeReminderEnabled, on: $mealTimeReminderEnabled) { mealTimeReminderEnabled = $0
+            } didSet: { [weak self] enabled in
+                guard enabled, let self else { return }
+                Task { await self.mealTimeReminderService.requestAuthorization() }
+            }
+            subscribeSetting(\.mealTimeReminderPresets, on: $mealTimeReminderPresets) { mealTimeReminderPresets = $0 }
         }
     }
 }
