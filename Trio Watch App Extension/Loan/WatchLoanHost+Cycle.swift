@@ -268,6 +268,7 @@ extension WatchLoanHost {
         if plan.tempBasal == nil, plan.bolus == nil {
             await readPodAheadOfNextWake(pump)
         }
+        releasePodLinkInBackground(pump)
 
         updateLoopStatus(outputs, pump: pump)
         finish(start: start, confirmed: confirmed, result: TrioOnWatchStatus.CycleResult.enacted(
@@ -320,6 +321,12 @@ extension WatchLoanHost {
         if synced != before {
             WatchLogger.shared.info(.loop, "Quiet wake: pod status read ahead of the next wake")
         }
+    }
+
+    /// Nothing more goes to the pod this wake, so in the background drop its link instead of idling through the kit's hold.
+    private func releasePodLinkInBackground(_ pump: LoanPump) {
+        guard !env.isForeground() else { return }
+        pump.releaseLink()
     }
 
     private func finish(start: Date, confirmed: Bool, result: String) {
