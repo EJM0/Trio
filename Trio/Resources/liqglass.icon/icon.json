@@ -1,52 +1,95 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.94698,0.88831,1.00000,1.00000",
-      "display-p3:0.69613,0.73672,0.83865,1.00000"
-    ]
-  },
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.96774,1.00000,1.00000,1.00000",
+          "display-p3:0.76198,0.77872,0.77872,1.00000"
+        ],
+        "orientation" : {
+          "start" : {
+            "x" : 0.5,
+            "y" : 1
+          },
+          "stop" : {
+            "x" : 0.5,
+            "y" : 0
+          }
+        }
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.17342,0.17342,0.17342,1.00000",
+          "display-p3:0.08372,0.08556,0.08556,1.00000"
+        ],
+        "orientation" : {
+          "start" : {
+            "x" : 0.5,
+            "y" : 1
+          },
+          "stop" : {
+            "x" : 0.5,
+            "y" : 0
+          }
+        }
+      }
+    }
+  ],
   "groups" : [
     {
-      "layers" : [
+      "blend-mode-specializations" : [
         {
-          "hidden" : false,
-          "image-name" : "c1.svg",
-          "name" : "c1",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              108.59061046773274,
-              -190.29113222753125
-            ]
-          }
-        },
+          "appearance" : "dark",
+          "value" : "normal"
+        }
+      ],
+      "blur-material" : null,
+      "hidden" : false,
+      "layers" : [
         {
           "image-name" : "c2.svg",
           "name" : "c2",
           "position" : {
-            "scale" : 1,
+            "scale" : 0.6483,
             "translation-in-points" : [
-              -187.14799999999997,
-              20.355945097242625
+              -169.562,
+              42.651
             ]
           }
         },
         {
+          "glass" : true,
+          "image-name" : "c1.svg",
+          "name" : "c1",
+          "position" : {
+            "scale" : 0.6483,
+            "translation-in-points" : [
+              98.76,
+              -154.379
+            ]
+          }
+        },
+        {
+          "glass" : true,
           "image-name" : "c3.svg",
           "name" : "c3",
           "position" : {
-            "scale" : 1,
+            "scale" : 0.6483,
             "translation-in-points" : [
-              151.02946063725983,
-              198.88025198237688
+              143.536,
+              191.269
             ]
           }
         }
       ],
       "shadow" : {
         "kind" : "neutral",
-        "opacity" : 0.6
+        "opacity" : 0.5
       },
+      "specular" : true,
       "translucency" : {
         "enabled" : true,
         "value" : 0.2
