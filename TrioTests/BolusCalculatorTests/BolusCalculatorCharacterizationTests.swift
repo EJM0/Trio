@@ -232,7 +232,7 @@ enum GoldenFile {
 final class RoundingAPSManagerStub: APSManager {
     func heartbeat(date _: Date) {}
     func markNextLoopUserInitiated() {}
-    func enactBolus(amount _: Double, isSMB _: Bool, callback _: ((Bool, String) -> Void)?) async {}
+    func enactBolus(amount _: Double, isSMB _: Bool, completion _: ((BolusEnactmentResult) -> Void)?) async {}
     var pumpManager: PumpManagerUI?
     var bluetoothManager: BluetoothStateManager? { nil }
     let pumpDisplayState = CurrentValueSubject<PumpDisplayState?, Never>(nil)

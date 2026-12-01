@@ -118,13 +118,19 @@ import Testing
         #expect(!lent.offersUsePod)
     }
 
-    @Test("Banner ranks below Notifications Disabled and above everything else (DD-4)") func panelRank() {
-        func resolve(notifications: Bool, trioOnWatch: Bool) -> MultiUsePanelState {
+    @Test("Banner ranks below Notifications Disabled and a meal-time reminder, above everything else (DD-4)") func panelRank() {
+        let reminder = PendingMealTimeReminder(fireDate: now.addingTimeInterval(10 * 60), carbs: 45, bolusAmount: 2.5)
+        func resolve(
+            notifications: Bool,
+            trioOnWatch: Bool,
+            reminder: PendingMealTimeReminder? = nil
+        ) -> MultiUsePanelState {
             MultiUsePanelState.resolve(
                 notificationsDisabled: notifications,
                 pumpTimeMismatch: true,
                 lastGlucoseDate: nil,
                 maxIOB: 0,
+                pendingMealTimeReminder: reminder,
                 tidepoolLoginRequired: true,
                 hasUnacknowledgedReleaseNotes: true,
                 dosingMode: .closed,
@@ -133,6 +139,7 @@ import Testing
             )
         }
         #expect(resolve(notifications: true, trioOnWatch: true) == .notificationsDisabled)
+        #expect(resolve(notifications: false, trioOnWatch: true, reminder: reminder) == .mealTimeReminderCountdown(reminder))
         #expect(resolve(notifications: false, trioOnWatch: true) == .trioOnWatch)
         #expect(resolve(notifications: false, trioOnWatch: false) == .pumpTimeMismatch)
     }
