@@ -46,12 +46,24 @@ struct LiveActivityAttributes: ActivityAttributes {
         let isInitialState: Bool
         /// Set while Trio on Watch controls the pump: the phone doesn't loop, so its IOB, COB and forecast are old.
         var watchMode: WatchMode? = nil
+
+        /// The Boost phase and dose when Boost is active; nil otherwise.
+        var boost: BoostLine?
     }
 
     struct WatchMode: Codable, Hashable {
         let since: Date
         /// The watch's last loop, as its last record batch reported it.
         let lastLoop: Date?
+    }
+
+    /// Boost's meal phase and dose, as the AAPS Boost meal widget words them.
+    struct BoostLine: Codable, Hashable {
+        let phase: String
+        /// The meal state (IDLE to RECOVERING) that colours the phase; nil while Boost is off.
+        let mealState: String?
+        let dose: String
+        let doseTone: BoostDoseTone
     }
 
     struct ContentAdditionalState: Codable, Hashable {
@@ -88,4 +100,11 @@ struct LiveActivityAttributes: ActivityAttributes {
     }
 
     let startDate: Date
+}
+
+/// The dose line's colour: amber when a limit held the dose back, blue when Boost raised it.
+enum BoostDoseTone: String, Codable {
+    case plain
+    case limited
+    case raised
 }
