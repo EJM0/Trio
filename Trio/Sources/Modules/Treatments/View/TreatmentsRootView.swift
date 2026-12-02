@@ -639,8 +639,12 @@ extension Treatments {
                     // the phone's forecast and recommendation are stale while the watch doses (G-M9)
                     if watchHasPump {
                         // the screen's only content, so it sits in the middle like an empty state
-                        TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.treatments)
-                            .containerRelativeFrame(.vertical)
+                        ContentUnavailableView(
+                            String(localized: "Apple Watch Is in Control", comment: "Treatments while Trio on Watch runs"),
+                            systemImage: "applewatch",
+                            description: Text(TrioOnWatchBlockedNote.treatments)
+                        )
+                        .containerRelativeFrame(.vertical)
                     } else {
                         // no card of its own: the field is already a box
                         if showsFoodSearch { foodSearch }

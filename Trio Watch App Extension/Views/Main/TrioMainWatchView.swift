@@ -166,7 +166,9 @@ struct TrioMainWatchView: View {
                         .chartValues(phone: state.glucoseValues, color: state.glucoseRange.color) ?? [] : state.glucoseValues,
                     isScrubbing: $isScrubbingChart,
                     scrubSteps: $chartScrubSteps,
-                    forecast: loanActive ? loan?.chartForecast(cone: state.isForecastCone) : nil
+                    forecast: loanActive ? loan?.chartForecast(cone: state.isForecastCone) : nil,
+                    markers: loanActive ? loan?.chartMarkers(phone: state.phoneTreatmentMarkers) : nil,
+                    iobCob: loanActive ? state.phoneIobCob + (loan?.iobCobHistory ?? []) : nil
                 )
                 .containerBackground(trioBackgroundColor, for: .tabView)
                 .tag(1)
@@ -188,6 +190,13 @@ struct TrioMainWatchView: View {
             .onAppear {
                 #if DEBUG
                     if case .status = TrioOnWatchFixture.current?.screen { currentPage = 3 }
+                    if TrioOnWatchFixture.current?.opensChart == true { currentPage = 1 }
+                    if let steps = TrioOnWatchFixture.current?.scrubSteps {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                            isScrubbingChart = true
+                            chartScrubSteps = steps
+                        }
+                    }
                     if TrioOnWatchFixture.current?.tetheredFresh == true {
                         state.lastWatchStateUpdate = Date().timeIntervalSince1970
                         state.currentGlucose = "112"

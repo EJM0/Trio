@@ -251,8 +251,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             let tempTargetPresetObjects: [TempTargetStored] = try await CoreDataStack.shared
                 .getNSManagedObject(with: tempTargetPresetIds, context: context)
 
-            // Treatment-marker times (boluses, SMBs, real carbs) of the last 24 h, for the watch chart.
-            let markerTimes = await fetchTreatmentMarkerTimes()
+            let markers = await fetchChartMarkers()
             let iobCobSeries = await fetchIobCobSeries()
 
             let watchState: WatchState = await context.perform {
@@ -260,12 +259,12 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.snoozeUntilDate = UserDefaults.standard
                     .object(forKey: "UserNotificationsManager.snoozeUntilDate") as? Date ?? .distantPast
 
-                // Boluses, SMBs and carbs of the last 24 h, times only, for the chart's markers.
-                watchState.chartBoluses = markerTimes.boluses
-                watchState.chartSMBs = markerTimes.smbs
-                watchState.chartCarbs = markerTimes.carbs
-
-                // Each loop's IOB and COB of the last 24 h, for the chart's scrub line.
+                watchState.chartBoluses = markers.boluses.map(\.time)
+                watchState.chartSMBs = markers.smbs.map(\.time)
+                watchState.chartCarbs = markers.carbs.map(\.time)
+                watchState.chartBolusAmounts = markers.boluses.map(\.amount)
+                watchState.chartSMBAmounts = markers.smbs.map(\.amount)
+                watchState.chartCarbAmounts = markers.carbs.map(\.amount)
                 watchState.chartIobCobDates = iobCobSeries.dates
                 watchState.chartIob = iobCobSeries.iob
                 watchState.chartCob = iobCobSeries.cob
@@ -566,12 +565,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
-    /// The phone's bolus, SMB and real-carb timestamps of the last 24 hours, for the watch chart's treatment markers.
-    /// Times only (epoch seconds): the amounts aren't needed to place a marker. Boluses and SMBs come from the same
-    /// pump events, told apart by the related bolus's `isSMB` flag (external insulin is left out); carbs are the real
-    /// entries, FPUs excluded.
-    private func fetchTreatmentMarkerTimes() async -> (boluses: [TimeInterval], smbs: [TimeInterval], carbs: [TimeInterval]) {
-        let since = Date.oneDayAgo
+    typealias ChartMarker = (time: TimeInterval, amount: Double)
+
+    /// Boluses, SMBs and carb entries of the last 24 h, times and amounts, for the watch chart's markers.
+    private func fetchChartMarkers() async -> (boluses: [ChartMarker], smbs: [ChartMarker], carbs: [ChartMarker]) {
+        let since = Date().addingTimeInterval(-24 * 60 * 60)
         do {
             let bolusContext = CoreDataStack.shared.newTaskContext()
             bolusContext.name = "fetchTreatmentMarkerBoluses"
@@ -583,21 +581,22 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 ascending: true,
                 relationshipKeyPathsForPrefetching: ["bolus"]
             )
-            let (bolusTimes, smbTimes): ([TimeInterval], [TimeInterval]) = try await bolusContext.perform {
+            let (boluses, smbs): ([ChartMarker], [ChartMarker]) = try await bolusContext.perform {
                 guard let events = bolusResults as? [PumpEventStored] else {
                     throw CoreDataError.fetchError(function: #function, file: #file)
                 }
-                var normal: [TimeInterval] = []
-                var smb: [TimeInterval] = []
+                var boluses: [ChartMarker] = []
+                var smbs: [ChartMarker] = []
                 for event in events {
                     guard let timestamp = event.timestamp, let bolus = event.bolus else { continue }
+                    let marker = (timestamp.timeIntervalSince1970, bolus.amount?.doubleValue ?? 0)
                     if bolus.isSMB {
-                        smb.append(timestamp.timeIntervalSince1970)
+                        smbs.append(marker)
                     } else if !bolus.isExternal {
-                        normal.append(timestamp.timeIntervalSince1970)
+                        boluses.append(marker)
                     }
                 }
-                return (normal, smb)
+                return (boluses, smbs)
             }
 
             let carbContext = CoreDataStack.shared.newTaskContext()
@@ -605,43 +604,43 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             let carbResults = try await CoreDataStack.shared.fetchEntitiesAsync(
                 ofType: CarbEntryStored.self,
                 onContext: carbContext,
-                predicate: NSPredicate.carbsForChart, // isFPU == false AND date >= oneDayAgo AND carbs > 0
+                predicate: NSPredicate.carbsForChart(since: since),
                 key: "date",
                 ascending: true
             )
-            let carbTimes: [TimeInterval] = try await carbContext.perform {
+            let carbs: [ChartMarker] = try await carbContext.perform {
                 guard let entries = carbResults as? [CarbEntryStored] else {
                     throw CoreDataError.fetchError(function: #function, file: #file)
                 }
-                return entries.compactMap { $0.date?.timeIntervalSince1970 }
+                return entries.compactMap { entry in entry.date.map { ($0.timeIntervalSince1970, entry.carbs) } }
             }
-
-            return (bolusTimes, smbTimes, carbTimes)
+            return (boluses, smbs, carbs)
         } catch {
-            warning(.watch, "Fetching treatment marker times failed", error: error)
+            warning(.watch, "Fetching the watch chart's treatment markers failed", error: error)
             return ([], [], [])
         }
     }
 
-    /// Each loop's IOB, COB and deliver time over the last 24 h, for the chart's scrub line, as the phone's own
-    /// COB/IOB chart reads them. Parallel arrays of equal length; empty on failure.
+    /// Each loop's IOB and COB of the last 24 h, as the phone's IOB/COB chart reads them, for the watch chart's scrub line.
     private func fetchIobCobSeries() async -> (dates: [TimeInterval], iob: [Double], cob: [Double]) {
         let context = CoreDataStack.shared.newTaskContext()
-        context.name = "watchChartIobCob"
-        let since = Date.oneDayAgo
+        context.name = "fetchWatchChartIobCob"
         let request = NSFetchRequest<OrefDetermination>(entityName: "OrefDetermination")
-        request.predicate = NSPredicate.determinationsForCobIobCharts(since: since)
+        request.predicate = NSPredicate.determinationsForCobIobCharts(since: Date().addingTimeInterval(-24 * 60 * 60))
         request.sortDescriptors = [NSSortDescriptor(keyPath: \OrefDetermination.deliverAt, ascending: true)]
         return await context.perform {
-            let determinations = (try? context.fetch(request)) ?? []
             var dates: [TimeInterval] = []
             var iob: [Double] = []
             var cob: [Double] = []
-            for determination in determinations {
-                guard let date = determination.deliverAt else { continue }
-                dates.append(date.timeIntervalSince1970)
-                iob.append(determination.iob?.doubleValue ?? 0)
-                cob.append(Double(determination.cob))
+            do {
+                for determination in try context.fetch(request) {
+                    guard let date = determination.deliverAt else { continue }
+                    dates.append(date.timeIntervalSince1970)
+                    iob.append(determination.iob?.doubleValue ?? 0)
+                    cob.append(Double(determination.cob))
+                }
+            } catch {
+                warning(.watch, "Fetching the watch chart's IOB and COB failed", error: error)
             }
             return (dates, iob, cob)
         }
@@ -758,6 +757,15 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
 
         dictionary[WatchMessageKeys.forecastData] = forecastData
+        dictionary[WatchMessageKeys.chartBoluses] = state.chartBoluses
+        dictionary[WatchMessageKeys.chartSMBs] = state.chartSMBs
+        dictionary[WatchMessageKeys.chartCarbs] = state.chartCarbs
+        dictionary[WatchMessageKeys.chartBolusAmounts] = state.chartBolusAmounts
+        dictionary[WatchMessageKeys.chartSMBAmounts] = state.chartSMBAmounts
+        dictionary[WatchMessageKeys.chartCarbAmounts] = state.chartCarbAmounts
+        dictionary[WatchMessageKeys.chartIobCobDates] = state.chartIobCobDates
+        dictionary[WatchMessageKeys.chartIob] = state.chartIob
+        dictionary[WatchMessageKeys.chartCob] = state.chartCob
 
         // the phone's boluses, SMBs and carbs of the last 24 h, times only, for the chart's markers (empty when none)
         dictionary[WatchMessageKeys.chartBoluses] = state.chartBoluses

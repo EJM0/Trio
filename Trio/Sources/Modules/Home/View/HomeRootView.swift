@@ -101,7 +101,8 @@ extension Home {
         @ViewBuilder func mainChart(geo: GeometryProxy) -> some View {
             // the chart is the only flexible zone: it takes what the fixed slots leave over
             let chartHeight = max(
-                geo.size.height - HomeLayout.headerHeight - HomeLayout.mealSlotHeight - HomeLayout.bottomZoneHeight,
+                HomeLayout.naturalChartHeight(dashboardHeight: geo.size.height)
+                    - (showsTrioOnWatchBanner(geo) ? HomeLayout.trioOnWatchBannerSlot : 0),
                 HomeLayout.chartMinHeight
             )
             ZStack {
@@ -242,8 +243,21 @@ extension Home {
             )
         }
 
+        /// The wide banner when the chart keeps its floor with it (not on the smallest phones); the pill otherwise.
+        func showsTrioOnWatchBanner(_ geo: GeometryProxy) -> Bool {
+            trioOnWatch.status.showsPill && HomeLayout.fitsTrioOnWatchBanner(dashboardHeight: geo.size.height)
+        }
+
         @ViewBuilder private func dashboardContent(_ geo: GeometryProxy) -> some View {
+            let showsBanner = showsTrioOnWatchBanner(geo)
             VStack(spacing: 0) {
+                if showsBanner {
+                    TrioOnWatchHomeBanner(banner: trioOnWatch.status.banner(now: state.timerDate)) {
+                        showTrioOnWatch = true
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, HomeLayout.trioOnWatchBannerSlot - HomeLayout.trioOnWatchBannerHeight)
+                }
                 ZStack {
                     if let apsManager = state.apsManager, let bluetoothManager = apsManager.bluetoothManager,
                        bluetoothManager.bluetoothAuthorization != .authorized
@@ -257,7 +271,7 @@ extension Home {
                             glucoseView
                                 .frame(width: 130)
 
-                            rightHeaderPanel()
+                            rightHeaderPanel(showsBanner: showsBanner)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         .padding(.horizontal, 20)
@@ -550,17 +564,17 @@ extension Home {
         private var treatmentButton: some View {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 40))
-                .foregroundStyle(Color.tabBar)
+                // bolus and carbs are entered on the watch while it has the pump
+                .foregroundStyle(trioOnWatch.status.replacesLoopRing ? Color.secondary : Color.tabBar)
                 .padding(.vertical, 2)
                 .padding(.horizontal, 24)
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    guard !trioOnWatch.status.replacesLoopRing else { return }
                     state.showModal(for: .treatmentView)
                 }
                 .onLongPressGesture(minimumDuration: 0.5) {
-                    // carbs stored here wouldn't reach the watch; Treatments says why
-                    guard !trioOnWatch.status.replacesLoopRing else { return state.showModal(for: .treatmentView) }
-                    guard state.enableQuickPickTreatments else { return }
+                    guard !trioOnWatch.status.replacesLoopRing, state.enableQuickPickTreatments else { return }
                     let impactHeavy = UIImpactFeedbackGenerator(style: .heavy)
                     impactHeavy.impactOccurred()
                     Task {
@@ -572,7 +586,26 @@ extension Home {
                         }
                     }
                 }
+                .disabled(trioOnWatch.status.replacesLoopRing)
                 .accessibilityLabel(Text("Add Treatment"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text(trioOnWatch.status.replacesLoopRing ? TrioOnWatchBlockedNote.treatments : ""))
+                // the tap/long-press gestures are invisible to VoiceOver; expose both
+                .accessibilityAction {
+                    guard !trioOnWatch.status.replacesLoopRing else { return }
+                    state.showModal(for: .treatmentView)
+                }
+                .accessibilityAction(named: Text("Quick Pick Treatments")) {
+                    guard !trioOnWatch.status.replacesLoopRing, state.enableQuickPickTreatments else { return }
+                    Task {
+                        await state.loadQuickPickTreatmentSuggestions()
+                        if state.quickPickBolusSuggestions.isEmpty, state.quickPickCarbSuggestions.isEmpty {
+                            showQuickPickTreatmentsNoHistory = true
+                        } else {
+                            showQuickPickTreatmentsPicker = true
+                        }
+                    }
+                }
         }
 
         private var carbsRequiredBadgeValue: String? {

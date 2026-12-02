@@ -40,6 +40,42 @@ import Testing
         #expect(make(.unreadable).phase == .unreadable)
     }
 
+    @Test("Home shows the watch's values while it has the pump, and none once they're stale") func mirrored() {
+        var status = TrioOnWatchPhoneStatus()
+        status.watchLoopStatus = WatchLoanLoopStatus(at: now.addingTimeInterval(-14 * 60), iob: 1.2, cob: 10)
+        // the phone's own values at home
+        #expect(status.mirrored(now: now) == nil)
+        status.phase = .inControl
+        #expect(status.mirrored(now: now)?.iob == 1.2)
+        status.phase = .noUpdates
+        #expect(status.mirrored(now: now)?.iob == 1.2)
+        #expect(status.mirrored(now: now.addingTimeInterval(2 * 60)) == nil)
+        status.phase = .podRefused
+        #expect(status.mirrored(now: now) == nil)
+    }
+
+    @Test("The loop status shows the watch's loop only while the watch doses") func loopStatusDate() {
+        var status = TrioOnWatchPhoneStatus(lastLoop: now.addingTimeInterval(-180))
+        for phase in Self.shown {
+            status.phase = phase
+            #expect((status.loopStatusDate != nil) == (phase == .inControl || phase == .noUpdates))
+        }
+    }
+
+    @Test("The wide banner only where the chart keeps its floor with it") func bannerFits() {
+        let fixed = HomeLayout.headerHeight + HomeLayout.mealSlotHeight + HomeLayout.bottomZoneHeight
+        #expect(
+            HomeLayout
+                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot)
+        )
+        #expect(
+            !HomeLayout
+                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot - 1)
+        )
+        // the smallest phones (~140 for the chart) keep the pill
+        #expect(!HomeLayout.fitsTrioOnWatchBanner(dashboardHeight: fixed + 140))
+    }
+
     static let shown: [TrioOnWatchPhoneStatus.Phase] = [
         .starting, .startUnconfirmed, .inControl, .noUpdates, .takingBack, .takingBackStuck, .unreadable
     ]
@@ -62,8 +98,11 @@ import Testing
         var refused = TrioOnWatchPhoneStatus()
         refused.phase = .podRefused
         #expect(!refused.replacesLoopRing)
-        #expect(refused.showsBanner)
-        #expect(!TrioOnWatchPhoneStatus().showsBanner)
+        #expect(refused.showsPill)
+        #expect(refused.pill(now: now).tint == .orange)
+        #expect(!refused.pill(now: now).text.isEmpty)
+        #expect(refused.pill(now: now).accessibilityLabel == refused.banner(now: now).title)
+        #expect(!TrioOnWatchPhoneStatus().showsPill)
     }
 
     @Test("Pill shows the watch's loop age: orange after 10 min, red with no updates") func pillTint() {
@@ -116,25 +155,6 @@ import Testing
         var lent = TrioOnWatchPhoneStatus(podRefusesSessions: false)
         lent.phase = .inControl
         #expect(!lent.offersUsePod)
-    }
-
-    @Test("Banner ranks below Notifications Disabled and above everything else (DD-4)") func panelRank() {
-        func resolve(notifications: Bool, trioOnWatch: Bool) -> MultiUsePanelState {
-            MultiUsePanelState.resolve(
-                notificationsDisabled: notifications,
-                pumpTimeMismatch: true,
-                lastGlucoseDate: nil,
-                maxIOB: 0,
-                tidepoolLoginRequired: true,
-                hasUnacknowledgedReleaseNotes: true,
-                dosingMode: .closed,
-                trioOnWatch: trioOnWatch,
-                now: now
-            )
-        }
-        #expect(resolve(notifications: true, trioOnWatch: true) == .notificationsDisabled)
-        #expect(resolve(notifications: false, trioOnWatch: true) == .trioOnWatch)
-        #expect(resolve(notifications: false, trioOnWatch: false) == .pumpTimeMismatch)
     }
 
     @Test("Blocked notes and the sheet's list have plain text") func notes() {

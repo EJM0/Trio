@@ -245,15 +245,18 @@ struct TrioOnWatchStatusView: View {
                     .trioRow()
                 }
 
+                let rows = status.rows(now: now)
                 if status.showsTiles {
                     Section {
-                        TrioOnWatchTiles(status: status, now: now)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
+                        TrioOnWatchTiles(
+                            status: status,
+                            now: now,
+                            notes: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                        )
                     }
                 }
 
-                ForEach(status.rows(now: now)) { row in
+                ForEach(rows.filter { !TrioOnWatchTiles.mergedRowIDs.contains($0.id) }) { row in
                     VStack(alignment: .leading, spacing: 2) {
                         Label(row.title, systemImage: row.symbol)
                             .font(.footnote.weight(.semibold))
@@ -418,11 +421,16 @@ struct TrioOnWatchStatusView: View {
             Button(String(localized: "Start Trio on Watch", comment: "Watch Start button")) {
                 showingStart = true
             }
+            .buttonStyle(.borderedProminent)
             .tint(.insulin)
+            .listRowBackground(Color.clear)
         case .end:
             Button(String(localized: "End Trio on Watch", comment: "Watch End button")) {
                 showingEndConfirmation = true
             }
+            .buttonStyle(.borderedProminent)
+            .tint(.insulin)
+            .listRowBackground(Color.clear)
         case .acknowledgeStop:
             Button(String(localized: "Done", comment: "Watch: dismiss the stopped state")) {
                 Task { await actions.acknowledgeStop() }
@@ -675,85 +683,86 @@ extension Color {
 }
 // MARK: - Tiles
 
-/// Watch mode only, on top of the status page: what the watch's loop works with. Tapping the loop tile shows its
-/// reasoning.
+/// Watch mode only, on top of the status page: one full-width row each for the loop, sensor, pump and temp basal, with
+/// that row's warnings under it. Tapping the loop row shows its reasoning.
 struct TrioOnWatchTiles: View {
     let status: TrioOnWatchStatus
     let now: Date
+    /// The status rows' warnings and end times, by row id.
+    var notes: [String: TrioOnWatchStatus.Row] = [:]
     @State private var showingResult = false
 
     private var latest: TrioOnWatchStatus.Reading? { status.readings.first }
 
-    var body: some View {
-        VStack(spacing: 6) {
-            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-                GridRow {
-                    Button { showingResult = true } label: { loopTile }
-                        .buttonStyle(.plain)
-                        .disabled(status.lastCycleResult == nil && status.reason == nil)
-                    sensorTile
-                }
-                GridRow {
-                    Tile(
-                        symbol: "drop.fill",
-                        title: String(localized: "Pump", comment: "Watch loop page tile: reservoir and last contact"),
-                        value: status.reservoirText,
-                        detail: pumpContactDetail,
-                        tint: reservoirTint
-                    )
-                    Tile(
-                        symbol: "waveform.path.ecg",
-                        title: String(localized: "Temp basal", comment: "Watch loop page tile"),
-                        value: tempBasalValue,
-                        detail: tempBasalDetail,
-                        tint: status.insulinSuspended ? .orange : .secondary
-                    )
-                }
-            }
+    static let mergedRowIDs: Set<String> = ["loop", "sensor", "pump"]
 
-            if let override = status.override {
-                AdjustmentLine(
-                    symbol: "clock.arrow.2.circlepath",
-                    text: adjustmentText(
-                        override,
-                        fallback: String(localized: "Override", comment: "Fallback override name")
-                    ),
-                    tint: .purple
-                )
-            }
-            if let tempTarget = status.tempTarget {
-                AdjustmentLine(
-                    symbol: "target",
-                    text: adjustmentText(
-                        tempTarget,
-                        fallback: String(localized: "Temp target", comment: "Fallback temp target name")
-                    ),
-                    tint: .green
-                )
-            }
+    var body: some View {
+        if status.lastCycleResult != nil || status.reason != nil {
+            Button { showingResult = true } label: { loopTile(showsChevron: true) }
+                .sheet(isPresented: $showingResult) { resultSheet }
+                .id("loop")
+        } else {
+            loopTile(showsChevron: false).id("loop")
         }
-        .padding(.horizontal, 2)
-        .sheet(isPresented: $showingResult) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let result = status.lastCycleResult {
-                        Text(String(localized: "Last cycle", comment: "Watch loop page: heading for the last cycle's result"))
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Text(result).font(.footnote)
-                    }
-                    if let reason = status.reason {
-                        Text(String(localized: "Reasoning", comment: "Watch loop page: determination reason"))
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Text(reason).font(.footnote)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .navigationTitle(String(localized: "Loop", comment: "Watch loop page: last cycle sheet title"))
+        sensorTile.id("sensor")
+        Tile(
+            symbol: "drop.fill",
+            title: String(localized: "Pump", comment: "Watch loop page tile: reservoir and last contact"),
+            value: status.reservoirText,
+            detail: pumpContactDetail,
+            tint: reservoirTint,
+            notes: notes["pump"]
+        )
+        .id("pump")
+        Tile(
+            symbol: "waveform.path.ecg",
+            title: String(localized: "Temp basal", comment: "Watch loop page tile"),
+            value: tempBasalValue,
+            detail: tempBasalDetail,
+            tint: status.insulinSuspended ? .orange : .secondary
+        )
+        if let override = status.override {
+            AdjustmentLine(
+                symbol: "clock.arrow.2.circlepath",
+                text: adjustmentText(
+                    override,
+                    fallback: String(localized: "Override", comment: "Fallback override name")
+                ),
+                tint: .purple
+            )
+        }
+        if let tempTarget = status.tempTarget {
+            AdjustmentLine(
+                symbol: "target",
+                text: adjustmentText(
+                    tempTarget,
+                    fallback: String(localized: "Temp target", comment: "Fallback temp target name")
+                ),
+                tint: .green
+            )
         }
     }
 
-    private var loopTile: some View {
+    private var resultSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if let result = status.lastCycleResult {
+                    Text(String(localized: "Last cycle", comment: "Watch loop page: heading for the last cycle's result"))
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(result).font(.footnote)
+                }
+                if let reason = status.reason {
+                    Text(String(localized: "Reasoning", comment: "Watch loop page: determination reason"))
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(reason).font(.footnote)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .navigationTitle(String(localized: "Loop", comment: "Watch loop page: last cycle sheet title"))
+    }
+
+    private func loopTile(showsChevron: Bool) -> some View {
         Tile(
             symbol: "arrow.triangle.2.circlepath",
             title: String(localized: "Loop", comment: "Watch loop page tile"),
@@ -763,7 +772,9 @@ struct TrioOnWatchTiles: View {
             detail: countText(status.count(status.confirmedLoops, now: now), accessibility: { done, possible in
                 String(localized: "\(done) of \(possible) loops", comment: "Watch loop page: loops done of possible")
             }),
-            tint: TrioOnWatchRules.loopTier(lastLoopAt: status.lastLoopAt, now: now).color
+            tint: TrioOnWatchRules.loopTier(lastLoopAt: status.lastLoopAt, now: now).color,
+            notes: notes["loop"],
+            showsChevron: showsChevron
         )
     }
 
@@ -776,7 +787,8 @@ struct TrioOnWatchTiles: View {
                     String(localized: "\($0.date.formattedTimeAgo()) ago", comment: "Watch loop page: age")
             } ?? String(localized: "No reading yet", comment: "Watch loop page: no reading yet"),
             detail: readingCountText,
-            tint: TrioOnWatchRules.readingTier(lastReadingAt: latest?.date, now: now).color
+            tint: TrioOnWatchRules.readingTier(lastReadingAt: latest?.date, now: now).color,
+            notes: notes["sensor"]
         )
     }
 
@@ -868,30 +880,45 @@ struct TrioOnWatchTiles: View {
         let value: String
         let detail: Detail?
         let tint: Color
+        var notes: TrioOnWatchStatus.Row?
+        var showsChevron = false
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Image(systemName: symbol).foregroundStyle(tint).imageScale(.small)
-                    Text(title).foregroundStyle(.secondary)
-                }
-                .font(.caption2)
-                .lineLimit(1)
-                Text(value)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(tint == .secondary ? .primary : tint)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                Text(detail?.text ?? " ")
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label {
+                        Text(title).foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: symbol).foregroundStyle(tint)
+                    }
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityLabel(detail?.spoken ?? "")
+                    Text(value)
+                        .font(.headline)
+                        .foregroundStyle(tint == .secondary ? .primary : tint)
+                    if let detail {
+                        Text(detail.text)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(detail.spoken)
+                    }
+                    if let notes {
+                        ForEach(Array(notes.lines.enumerated()), id: \.offset) { index, line in
+                            let lineTint = index < notes.lineTints.count ? notes.lineTints[index] : notes.tint
+                            Text(line)
+                                .font(.caption2)
+                                .foregroundStyle(lineTint == .secondary ? .secondary : lineTint)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 70, alignment: .topLeading)
-            .padding(6)
-            .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
             .accessibilityElement(children: .combine)
         }
     }
@@ -904,10 +931,9 @@ struct TrioOnWatchTiles: View {
         var body: some View {
             HStack(spacing: 6) {
                 Image(systemName: symbol).foregroundStyle(tint)
-                Text(text).font(.caption2).lineLimit(2)
+                Text(text).font(.footnote)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
             .accessibilityElement(children: .combine)
         }
     }

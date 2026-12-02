@@ -6,6 +6,17 @@ import SwiftUI
 extension Home.RootView {
     /// Rate pill: what the pump delivers, and whether the temp is the user's own.
     var currentBasalReadout: (label: String, accessibilityLabel: String, isManual: Bool)? {
+        if trioOnWatch.status.replacesLoopRing {
+            // the watch's pump state; its scheduled rate isn't sent, so only a temp or a suspension shows
+            guard let watch = trioOnWatch.status.mirrored(now: state.timerDate) else { return nil }
+            if watch.insulinSuspended {
+                let label = String(localized: "Suspended", comment: "Basal delivery suspended on the pump")
+                return (label, label, false)
+            }
+            guard let rate = watch.tempBasalRate, watch.tempBasalEndsAt.map({ $0 > state.timerDate }) ?? true
+            else { return nil }
+            return (basalRateLabel(rate), basalRateAccessibilityLabel(rate), false)
+        }
         switch state.activeBasalDelivery {
         case .none:
             return nil
@@ -133,32 +144,28 @@ extension Home.RootView {
         withAnimation(ChartSelectionLookup.readoutFade) { isChartReadoutVisible = false }
     }
 
-    /// While Apple Watch doses, this phone's own IOB is from before the loan (G-M9): the watch's synced determination
-    /// stands in while it is fresh.
-    private var watchDetermination: OrefDetermination? {
-        guard let latest = state.enactedAndNonEnactedDeterminations.first,
-              let at = latest.timestamp ?? latest.deliverAt, Date().timeIntervalSince(at) < 15 * 60
-        else { return nil }
-        return latest
+    /// While Apple Watch doses, this phone's own IOB and COB are from before the loan (G-M9): the watch's are shown,
+    /// or "--" once they're stale.
+    private var shownCOB: Double? {
+        guard trioOnWatch.status.replacesLoopRing else {
+            return Double(state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
+        }
+        return trioOnWatch.status.mirrored(now: state.timerDate)?.cob.map { Double(truncating: $0 as NSNumber).rounded() }
+    }
+
+    private var shownIOB: Decimal? {
+        guard trioOnWatch.status.replacesLoopRing else { return state.currentIOB }
+        return trioOnWatch.status.mirrored(now: state.timerDate)?.iob
     }
 
     private var cobText: String {
-        guard !trioOnWatch.status.replacesLoopRing || watchDetermination != nil else { return "--" }
-        return (
-            Formatter.decimalFormatterWithTwoFractionDigits.string(
-                from: NSNumber(value: state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
-            ) ?? "0"
-        ) + String(localized: " g", comment: "gram of carbs")
+        guard let cob = shownCOB else { return "--" }
+        return (Formatter.decimalFormatterWithTwoFractionDigits.string(from: NSNumber(value: cob)) ?? "0")
+            + String(localized: " g", comment: "gram of carbs")
     }
 
     private var iobText: String {
-        let iob: Decimal
-        if trioOnWatch.status.replacesLoopRing {
-            guard let watchIOB = watchDetermination?.iob else { return "--" }
-            iob = watchIOB.decimalValue
-        } else {
-            iob = state.currentIOB
-        }
+        guard let iob = shownIOB else { return "--" }
         return iob.formattedIOB() + String(localized: " U", comment: "Insulin unit")
     }
 
@@ -192,7 +199,9 @@ extension Home.RootView {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("Insulin on board"))
-                .accessibilityValue(Text(iobText))
+                .accessibilityValue(Text(
+                    shownIOB.map { $0.formattedIOB() + " " + UnitSpelling.spoken("U") } ?? "--"
+                ))
 
                 Spacer()
 
@@ -218,7 +227,7 @@ extension Home.RootView {
                     HStack(spacing: 5) {
                         Image(systemName: "bell.slash.fill")
                             .font(.callout)
-                        Text(remaining.formattedTimeSpan(.minutes))
+                        Text(remaining.formattedTimeSpan(.largestTwoUnits))
                             .font(.callout).fontWeight(.bold).fontDesign(.rounded)
                     }
                     .padding(.vertical, 5)
@@ -246,7 +255,7 @@ extension Home.RootView {
         .accessibilityValue(Text(
             isSnoozed
                 ? String(
-                    localized: "snoozed, \(remaining.formattedSpokenTimeSpan(.minutes)) remaining",
+                    localized: "snoozed, \(remaining.formattedSpokenTimeSpan(.largestTwoUnits)) remaining",
                     comment: "Accessibility: alarm snooze; %@ is a duration like \"15 minutes\". Word it so %@ stays unchanged."
                 )
                 : String(localized: "active", comment: "Accessibility: alarms active")

@@ -92,22 +92,42 @@ enum BolusSafetyEvaluator {
 
     /// - Parameter overriding: checks to skip; those that cannot be overridden are run regardless.
     ///   With `.iobAvailable` overridden and no IOB, the max IOB check cannot run and is skipped too.
+    static func evaluateLimits(
+        bolusAmount: Decimal,
+        maxBolus: Decimal,
+        maxIOB: Decimal,
+        currentIOB: Decimal?,
+        overriding: Set<BolusSafetyCheck> = []
+    ) -> BolusSafetyResult {
+        let skipped = overriding.filter(\.canBeOverridden)
+        if bolusAmount > maxBolus {
+            return .rejected(.exceedsMaxBolus(maxBolus: maxBolus))
+        }
+        if let currentIOB {
+            if !skipped.contains(.maxIOB), (currentIOB + bolusAmount) > maxIOB {
+                return .rejected(.exceedsMaxIOB(currentIOB: currentIOB, maxIOB: maxIOB))
+            }
+        } else if !skipped.contains(.iobAvailable) {
+            return .rejected(.iobUnavailable)
+        }
+        return .allowed
+    }
+
+    /// - Parameter overriding: as in `evaluateLimits`; `.recentBolus` skips the recent-bolus check.
     static func evaluate(
         bolusAmount: Decimal,
         inputs: BolusSafetyInputs,
         overriding: Set<BolusSafetyCheck> = []
     ) -> BolusSafetyResult {
+        let limits = evaluateLimits(
+            bolusAmount: bolusAmount,
+            maxBolus: inputs.maxBolus,
+            maxIOB: inputs.maxIOB,
+            currentIOB: inputs.currentIOB,
+            overriding: overriding
+        )
+        guard limits == .allowed else { return limits }
         let skipped = overriding.filter(\.canBeOverridden)
-        if bolusAmount > inputs.maxBolus {
-            return .rejected(.exceedsMaxBolus(maxBolus: inputs.maxBolus))
-        }
-        if let currentIOB = inputs.currentIOB {
-            if !skipped.contains(.maxIOB), (currentIOB + bolusAmount) > inputs.maxIOB {
-                return .rejected(.exceedsMaxIOB(currentIOB: currentIOB, maxIOB: inputs.maxIOB))
-            }
-        } else if !skipped.contains(.iobAvailable) {
-            return .rejected(.iobUnavailable)
-        }
         if !skipped.contains(.recentBolus), inputs.totalRecentBolus >= bolusAmount * recentBolusThreshold {
             return .rejected(.recentBolusWithinWindow(totalRecent: inputs.totalRecentBolus))
         }

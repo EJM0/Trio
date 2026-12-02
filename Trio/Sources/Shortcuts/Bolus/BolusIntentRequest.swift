@@ -34,7 +34,7 @@ final class BolusIntentRequest: BaseIntentsRequest {
         if Decimal(bolusAmount) > maxExternal {
             return String(
                 localized:
-                "The external bolus cannot be larger than 3 x the pump setting max bolus (\(settingsManager.pumpSettings.maxBolus.formatted(.insulin)))."
+                "The external bolus cannot be larger than 3 x the pump setting max bolus (\(settingsManager.pumpSettings.maxBolus.description))."
             )
         } else {
             bolusQuantity = apsManager.roundBolus(amount: Decimal(bolusAmount))

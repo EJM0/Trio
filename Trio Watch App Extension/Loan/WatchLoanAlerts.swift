@@ -227,7 +227,7 @@ final class WatchLoanAlerts {
         return false
     }
 
-    /// 1 below 20 %, 2 below 10 %. Returns the level now in effect.
+    /// 1 below 15 %, 2 below 10 %. Returns the level now in effect.
     func postBattery(level: Float, previousNotice: Int) -> Int {
         let notice = level < WatchLoopPolicy.batteryCriticalLevel ? 2 : level < WatchLoopPolicy.batteryWarningLevel ? 1 : 0
         guard notice > previousNotice else { return notice }
@@ -245,7 +245,7 @@ final class WatchLoanAlerts {
             timeSensitive: critical,
             category: nil
         )
-        WatchLogger.shared.warning(.lifecycle, "Battery below \(critical ? 10 : 20) %")
+        WatchLogger.shared.warning(.lifecycle, "Battery below \(critical ? 10 : 15) %")
         return notice
     }
 

@@ -27,6 +27,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
     static let loopAging: TimeInterval = 10 * 60
     /// A take-back still running after this has most likely not reached the pod (P21).
     static let takeBackStuckAfter: TimeInterval = 60
+    /// The watch's values are shown until three loops are missed, as `--` after that.
+    static let mirrorMaxAge: TimeInterval = 15 * 60
 
     var phase: Phase = .home
     var lastUpdate: Date?
@@ -40,6 +42,18 @@ struct TrioOnWatchPhoneStatus: Equatable {
     var podReleasedAtHome = false
     /// A paired watch with Trio installed: the glucose can be dragged onto it to start.
     var watchAppInstalled = false
+    /// The watch's latest loop and pump readings.
+    var watchLoopStatus: WatchLoanLoopStatus?
+
+    /// The loop status's date: the watch's last loop while it doses; none while it starts, hands back or is unknown.
+    var loopStatusDate: Date? { phase == .inControl || phase == .noUpdates ? lastLoop : nil }
+
+    /// The watch's values for Home while it has the pump; nil when they're older than `mirrorMaxAge`.
+    func mirrored(now: Date) -> WatchLoanLoopStatus? {
+        guard replacesLoopRing, let status = watchLoopStatus, now.timeIntervalSince(status.at) <= Self.mirrorMaxAge
+        else { return nil }
+        return status
+    }
 
     /// Hold and drag the glucose onto the watch: only at home, in a build with Trio on Watch.
     var offersDragToStart: Bool {
@@ -84,7 +98,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
 
     /// The pill replaces the loop ring in every state but home: the phone's own loop age means nothing then.
     var replacesLoopRing: Bool { phase != .home && phase != .podRefused }
-    var showsBanner: Bool { phase != .home }
+    /// The pill is Home's one Trio on Watch signal; with the pump refused, the phone's loop ring can't run either.
+    var showsPill: Bool { phase != .home }
     var offersTakeBack: Bool {
         switch phase {
         case .inControl,
@@ -120,9 +135,25 @@ struct TrioOnWatchPhoneStatus: Equatable {
             )
         } ?? String(localized: "no loop yet", comment: "Accessibility: no loop on Apple Watch yet")
         switch phase {
-        case .home,
-             .podRefused:
+        case .home:
             return Pill(symbol: "iphone", text: "", tint: .secondary, accessibilityLabel: "")
+        case .podRefused:
+            return Pill(
+                symbol: "exclamationmark.triangle.fill",
+                text: podReleasedAtHome
+                    ? (
+                        pumpIsPatch
+                            ? String(localized: "Patch released", comment: "Home pill when the patch is released at home")
+                            : String(localized: "Pod released", comment: "Home pill when the pod is released at home")
+                    )
+                    : (
+                        pumpIsPatch
+                            ? String(localized: "Patch in use", comment: "Home pill when another device used the patch")
+                            : String(localized: "Pod in use", comment: "Home pill when another device used the pod")
+                    ),
+                tint: .orange,
+                accessibilityLabel: banner(now: now).title
+            )
         case .starting:
             return Pill(
                 symbol: "applewatch",
@@ -238,7 +269,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         case .startUnconfirmed:
             return Banner(
                 symbol: "exclamationmark.triangle.fill",
-                title: String(localized: "Apple Watch Didn't Confirm", comment: "Home banner title"),
+                title: String(localized: "Apple Watch Did Not Confirm", comment: "Home banner title"),
                 subtitle: String(localized: "Tap to check, or take back your pump.", comment: "Home banner subtitle"),
                 tint: .orange,
                 isCritical: false
@@ -261,7 +292,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
                 symbol: "exclamationmark.triangle.fill",
                 title: String(localized: "No Updates from Apple Watch", comment: "Home banner title (G-6a)"),
                 subtitle: String(
-                    localized: "Trio on Watch hasn't reported for \(age ?? "30m"). Tap to check.",
+                    localized: "No update from Trio on Watch for \(age ?? "30m"). Tap to check.",
                     comment: "Home banner subtitle; the value is an age like 34m"
                 ),
                 tint: .loopRed,
@@ -281,7 +312,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         case .takingBackStuck:
             return Banner(
                 symbol: "exclamationmark.triangle.fill",
-                title: String(localized: "Can't Reach Your Pump", comment: "Home banner title"),
+                title: String(localized: "Cannot Reach Your Pump", comment: "Home banner title"),
                 subtitle: pumpIsPatch ? String(
                     localized: "Keep your iPhone close to your patch. Nothing is giving insulin automatically.",
                     comment: "Home banner subtitle"
@@ -297,7 +328,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
                 symbol: "exclamationmark.triangle.fill",
                 title: String(localized: "Pump Commands Paused", comment: "Home banner title"),
                 subtitle: String(
-                    localized: "Trio can't tell which device controls your pump. Tap to take it back.",
+                    localized: "Trio cannot tell which device controls your pump. Tap to take it back.",
                     comment: "Home banner subtitle"
                 ),
                 tint: .loopRed,
@@ -403,6 +434,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         let lastLoopAt = await coordinator.watchLoopAt
         let spans = await coordinator.watchLoopSpans
         if spans != self.spans { self.spans = spans }
+        let watchLoopStatus = await coordinator.watchLoopStatus
         if !Self.sameCase(next, state) { since = now }
         state = next
         let pump = resolver?.resolve(DeviceDataManager.self).flatMap { WatchLoanPumpAdapter($0.pumpManager) }
@@ -424,6 +456,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         withPump.pumpIsPatch = pump?.pluginIdentifier == "Medtrum"
         withPump.podReleasedAtHome = releasedAtHome && pump?.refusesSessions != true
         withPump.watchAppInstalled = session?.isPaired == true && session?.isWatchAppInstalled == true
+        withPump.watchLoopStatus = watchLoopStatus
         if withPump != status { status = withPump }
     }
 
@@ -592,7 +625,7 @@ enum TrioOnWatchPhoneStart {
                 comment: "Drag-to-watch Start refusal"
             )
         case .watchBatteryLow:
-            return String(localized: "Charge your watch to at least 30 % to start.", comment: "Drag-to-watch Start refusal")
+            return String(localized: "Charge your watch to at least 25 % to start.", comment: "Drag-to-watch Start refusal")
         case .notificationsOff:
             return String(
                 localized: "Allow notifications and time-sensitive notifications for Trio on your watch to start.",

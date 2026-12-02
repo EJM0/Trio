@@ -17,6 +17,23 @@ struct WatchLoanAdjustmentChange: Codable, Equatable {
 }
 
 /// Records the watch sends while it holds the pump, and after. Merged by sync identifier.
+/// What the watch's latest cycle computed and read from the pump. Shown on the phone, never stored.
+struct WatchLoanLoopStatus: Codable, Equatable {
+    /// The cycle the values are from.
+    var at: Date
+    var iob: Decimal?
+    var cob: Decimal?
+    /// mg/dL.
+    var eventualGlucose: Int?
+    var tempBasalRate: Decimal?
+    var tempBasalEndsAt: Date?
+    var insulinSuspended = false
+    var reservoir: Double?
+    /// An Omnipod reports its reservoir only below 50 U.
+    var reservoirAboveReadingLimit = false
+    var podEndsAt: Date?
+}
+
 struct WatchLoanRecordBatch: Codable {
     static let currentVersion = 1
 
@@ -64,6 +81,8 @@ struct WatchLoanRecordBatch: Codable {
     var determinations: [DeterminationRecord]? = nil
     /// The watch deactivated the faulted pod: the phone forgets it, as the controller that ended it booked its end.
     var podDeactivatedAt: Date? = nil
+    /// The watch's latest loop and pump readings, for the phone's Home. Nil from a watch build that doesn't send them.
+    var loopStatus: WatchLoanLoopStatus? = nil
 
     /// Mutable doses would be purged by the phone driver's next pending report, and a dose without
     /// a sync identifier can't be merged twice safely.

@@ -89,6 +89,11 @@ struct WatchLoanLedger: Codable, Equatable {
         var end: Date?
     }
 
+    struct WatchLoopStatus: Codable, Equatable {
+        var epoch: Int64
+        var status: WatchLoanLoopStatus
+    }
+
     static let keptAudits = 20
     static let keptSpans = 50
     static let keptReplacedBookings = 512
@@ -98,6 +103,8 @@ struct WatchLoanLedger: Codable, Equatable {
     var lastBatchAt: Date?
     /// The watch's last confirmed loop, from its newest record batch.
     var watchLoop: WatchLoop?
+    /// The watch's latest loop and pump readings, from its newest record batch.
+    var watchLoopStatus: WatchLoopStatus?
     /// Watch bookings a kit record replaced, so a late batch carrying one doesn't store it again.
     var replacedBookings: [String]?
     /// The kit's latest foreign-session time this phone has handled, saved after the audit it caused.
@@ -324,6 +331,11 @@ actor WatchLoanCoordinator {
             // the phone doesn't loop while the watch holds the pump, so its loop timer follows the watch's loop
             host.noteWatchLoop(at: at)
             announceWatchMode()
+        }
+        if let status = batch.loopStatus,
+           ledger.watchLoopStatus.map({ ($0.epoch, $0.status.at) < (batch.epoch, status.at) }) ?? true
+        {
+            ledger.watchLoopStatus = WatchLoanLedger.WatchLoopStatus(epoch: batch.epoch, status: status)
         }
         saveLedger()
         acknowledge(batch)
