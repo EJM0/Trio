@@ -170,23 +170,19 @@ extension Home.RootView {
     var pumpView: some View {
         Group {
             if trioOnWatch.status.replacesLoopRing {
-                // this phone's pod readings stop at the hand-off (G-M9): the watch's last ones are shown, approximate
-                // like any pod reading; without a reservoir the pump view would offer "Add pump"
-                if let watch = trioOnWatch.status.watchLoopStatus,
-                   let reservoir: Decimal = watch.reservoirAboveReadingLimit ? 0xDEAD_BEEF : watch.reservoir.map({ Decimal($0) })
-                {
-                    PumpView(
-                        reservoir: reservoir,
-                        name: state.pumpName,
-                        expiresAtDate: watch.podEndsAt,
-                        activatedAtDate: nil,
-                        timerDate: state.timerDate,
-                        pumpStatusHighlightMessage: nil,
-                        battery: []
-                    )
-                } else {
-                    TrioOnWatchPumpPlaceholder()
-                }
+                // this phone's pod readings stop at the hand-off (G-M9): the watch's last ones are shown, else this
+                // phone's from the hand-off, approximate like any pod reading
+                let watch = trioOnWatch.status.watchLoopStatus
+                PumpView(
+                    reservoir: watch.flatMap { $0.reservoirAboveReadingLimit ? 0xDEAD_BEEF : $0.reservoir.map { Decimal($0) } }
+                        ?? state.reservoir,
+                    name: state.pumpName,
+                    expiresAtDate: watch?.podEndsAt ?? state.pumpExpiresAtDate,
+                    activatedAtDate: state.pumpActivatedAtDate,
+                    timerDate: state.timerDate,
+                    pumpStatusHighlightMessage: nil,
+                    battery: []
+                )
             } else {
                 PumpView(
                     reservoir: state.reservoir,
@@ -230,16 +226,30 @@ extension Home.RootView {
         }
     }
 
-    @ViewBuilder func rightHeaderPanel(showsBanner: Bool) -> some View {
+    @ViewBuilder func rightHeaderPanel() -> some View {
         VStack(alignment: .center, spacing: 20) {
-            if trioOnWatch.status.showsPill, !showsBanner {
+            if trioOnWatch.status.showsPill, multiUsePanelState != .trioOnWatch {
+                // the panel shows who controls the pump; when a higher warning displaces it, the pill does (DD-4)
                 TrioOnWatchPill(pill: trioOnWatch.status.pill(now: state.timerDate))
                     .onTapGesture { showTrioOnWatch = true }
                     .accessibilityAction { showTrioOnWatch = true }
             } else if trioOnWatch.status.replacesLoopRing {
-                TrioOnWatchLoopStatus(lastLoop: trioOnWatch.status.loopStatusDate, timerDate: state.timerDate)
-                    .onTapGesture { showTrioOnWatch = true }
-                    .accessibilityAction { showTrioOnWatch = true }
+                // the watch's last loop; before its first, this phone's last loop before the hand-off
+                LoopView(
+                    dosingMode: state.dosingMode,
+                    timerDate: state.timerDate,
+                    isLooping: false,
+                    lastLoopDate: max(trioOnWatch.status.loopStatusDate ?? .distantPast, state.lastLoopDate),
+                    manualTempBasal: false,
+                    lastGlucoseDate: state.lastGlucoseDate,
+                    lastPumpCommsDate: trioOnWatch.status.watchLoopStatus?.at,
+                    hasDeviceIssue: false,
+                    determination: state.determinationsFromPersistence
+                )
+                .onTapGesture { showTrioOnWatch = true }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text(String(localized: "Opens Trio on Watch details", comment: "Accessibility hint")))
+                .accessibilityAction { showTrioOnWatch = true }
             } else {
                 /// Loop view at bottomLeading
                 LoopView(
@@ -262,9 +272,10 @@ extension Home.RootView {
             }
             /// eventualBG string at bottomTrailing
 
-            // the phone's last own forecast says nothing while the watch doses: the watch's is shown
+            // while the watch doses: its forecast, else this phone's from the hand-off while as fresh
             if let eventualGlucose = trioOnWatch.status.replacesLoopRing
                 ? trioOnWatch.status.mirrored(now: state.timerDate)?.eventualGlucose.map({ Decimal($0) })
+                ?? phoneValueFromHandOff(state.enactedAndNonEnactedDeterminations.first?.eventualBG.map({ $0 as Decimal }))
                 : state.enactedAndNonEnactedDeterminations.first?.eventualBG.map({ $0 as Decimal })
             {
                 HStack {

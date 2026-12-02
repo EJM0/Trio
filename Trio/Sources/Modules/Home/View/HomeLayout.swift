@@ -21,17 +21,4 @@ enum HomeLayout {
     /// last-resort chart floor; must stay below the tightest natural allocation
     /// (SE under the iOS 26 tab bar + accessory leaves ~140) or the bottom zone overflows
     static let chartMinHeight: CGFloat = 130
-    /// Trio on Watch banner over the header, with the gap below it; only while the chart keeps `chartMinHeight`
-    static let trioOnWatchBannerHeight: CGFloat = 60
-    static let trioOnWatchBannerSlot: CGFloat = trioOnWatchBannerHeight + 8
-
-    /// The chart's share of a dashboard this tall, before any banner.
-    static func naturalChartHeight(dashboardHeight: CGFloat) -> CGFloat {
-        dashboardHeight - headerHeight - mealSlotHeight - bottomZoneHeight
-    }
-
-    /// The banner fits while the chart keeps its floor with it.
-    static func fitsTrioOnWatchBanner(dashboardHeight: CGFloat) -> Bool {
-        naturalChartHeight(dashboardHeight: dashboardHeight) - trioOnWatchBannerSlot >= chartMinHeight
-    }
 }

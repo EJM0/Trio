@@ -91,17 +91,22 @@ extension Home.RootView {
     }
 
     /// While Apple Watch doses, this phone's own IOB and COB are from before the loan (G-M9): the watch's are shown,
-    /// or "--" once they're stale.
+    /// else this phone's from the hand-off while as fresh, or "--".
     private var shownCOB: Double? {
-        guard trioOnWatch.status.replacesLoopRing else {
-            return Double(state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
-        }
+        let phoneCOB = Double(state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
+        guard trioOnWatch.status.replacesLoopRing else { return phoneCOB }
         return trioOnWatch.status.mirrored(now: state.timerDate)?.cob.map { Double(truncating: $0 as NSNumber).rounded() }
+            ?? phoneValueFromHandOff(phoneCOB)
     }
 
     private var shownIOB: Decimal? {
         guard trioOnWatch.status.replacesLoopRing else { return state.currentIOB }
-        return trioOnWatch.status.mirrored(now: state.timerDate)?.iob
+        return trioOnWatch.status.mirrored(now: state.timerDate)?.iob ?? phoneValueFromHandOff(state.currentIOB)
+    }
+
+    /// This phone's value from its last loop, which is before the hand-off, only while no older than the watch's may be.
+    func phoneValueFromHandOff<Value>(_ value: Value?) -> Value? {
+        state.timerDate.timeIntervalSince(state.lastLoopDate) <= TrioOnWatchPhoneStatus.mirrorMaxAge ? value : nil
     }
 
     private var cobText: String {

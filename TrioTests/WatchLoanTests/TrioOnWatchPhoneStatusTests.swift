@@ -62,18 +62,30 @@ import Testing
         }
     }
 
-    @Test("The wide banner only where the chart keeps its floor with it") func bannerFits() {
-        let fixed = HomeLayout.headerHeight + HomeLayout.mealSlotHeight + HomeLayout.bottomZoneHeight
-        #expect(
-            HomeLayout
-                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot)
-        )
-        #expect(
-            !HomeLayout
-                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot - 1)
-        )
-        // the smallest phones (~140 for the chart) keep the pill
-        #expect(!HomeLayout.fitsTrioOnWatchBanner(dashboardHeight: fixed + 140))
+    @Test("Banner ranks below Notifications Disabled and a meal-time reminder, above everything else (DD-4)") func panelRank() {
+        let reminder = PendingMealTimeReminder(fireDate: now.addingTimeInterval(10 * 60), carbs: 45, bolusAmount: 2.5)
+        func resolve(
+            notifications: Bool,
+            trioOnWatch: Bool,
+            reminder: PendingMealTimeReminder? = nil
+        ) -> MultiUsePanelState {
+            MultiUsePanelState.resolve(
+                notificationsDisabled: notifications,
+                pumpTimeMismatch: true,
+                lastGlucoseDate: nil,
+                maxIOB: 0,
+                pendingMealTimeReminder: reminder,
+                tidepoolLoginRequired: true,
+                hasUnacknowledgedReleaseNotes: true,
+                dosingMode: .closed,
+                trioOnWatch: trioOnWatch,
+                now: now
+            )
+        }
+        #expect(resolve(notifications: true, trioOnWatch: true) == .notificationsDisabled)
+        #expect(resolve(notifications: false, trioOnWatch: true, reminder: reminder) == .mealTimeReminderCountdown(reminder))
+        #expect(resolve(notifications: false, trioOnWatch: true) == .trioOnWatch)
+        #expect(resolve(notifications: false, trioOnWatch: false) == .pumpTimeMismatch)
     }
 
     static let shown: [TrioOnWatchPhoneStatus.Phase] = [
