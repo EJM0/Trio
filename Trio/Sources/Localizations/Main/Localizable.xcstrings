@@ -241014,6 +241014,9 @@
         }
       }
     },
+    "Open Treatments" : {
+
+    },
     "Open Trio on your iPhone to check which device controls your pump." : {
       "comment" : "Watch alert body when the phone didn't answer a start request"
     },
@@ -242942,6 +242945,9 @@
       }
     },
     "Opens Trio's Barcode scanner for scanning processed food" : {
+
+    },
+    "Opens the Treatments screen in Trio." : {
 
     },
     "Opt out" : {

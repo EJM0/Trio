@@ -1180,7 +1180,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     ///   - overriding: Safety checks the user has confirmed on the Watch to bolus through
     private func handleBolusRequest(_ amount: Decimal, overriding: Set<BolusSafetyCheck>) {
         Task {
-            guard await passesBolusSafetyChecks(amount, overriding: overriding) else { return }
+            guard passesBolusSafetyChecks(amount, overriding: overriding) else { return }
 
             await apsManager.enactBolus(amount: Double(amount), isSMB: false) { success, message in
                 // Acknowledge success or error of bolus
@@ -1194,38 +1194,22 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
-    /// Runs the shared bolus safety checks (max bolus, max IOB, recent boluses) on a bolus requested from the Watch,
-    /// and tells the Watch when one fails.
+    /// Runs the shared bolus limits (max bolus, max IOB) on a bolus requested from the Watch, and tells the Watch
+    /// when one fails. There is no recent-bolus check: unlike a remote or Shortcuts bolus, a Watch bolus is entered
+    /// by hand, like one on the main bolus screen.
     ///
     /// A failed check the user may bolus through, like on the main bolus screen, is sent as `.bolusNeedsOverride`
-    /// with the checks to send back if they confirm. Max bolus, and checks that cannot run, block the bolus.
+    /// with the checks to send back if they confirm. Max bolus blocks the bolus.
     /// - Parameters:
     ///   - amount: The requested bolus amount in units
     ///   - overriding: Safety checks the user has already confirmed on the Watch to bolus through
     /// - Returns: `true` if the bolus may be enacted
-    private func passesBolusSafetyChecks(_ amount: Decimal, overriding: Set<BolusSafetyCheck>) async -> Bool {
-        let result: BolusSafetyResult
-        do {
-            result = try await bolusSafetyValidator.validate(bolusAmount: amount, overriding: overriding)
-        } catch {
-            warning(.bolus, "Watch bolus blocked, the safety checks could not run", error: error)
-            sendAcknowledgment(
-                toWatch: false,
-                message: String(
-                    localized: "Bolus blocked: the safety checks could not be completed.",
-                    comment: "Error message sent to watch when the bolus safety checks fail to run"
-                ),
-                ackCode: .genericFailure
-            )
-            return false
-        }
+    private func passesBolusSafetyChecks(_ amount: Decimal, overriding: Set<BolusSafetyCheck>) -> Bool {
+        let result = bolusSafetyValidator.validateLimits(bolusAmount: amount, overriding: overriding)
 
         guard case let .rejected(reason) = result else {
             if !overriding.isEmpty {
-                info(
-                    .bolus,
-                    "Watch bolus of \(amount) U confirmed past the \(overriding.map(\.rawValue).sorted().joined(separator: ", ")) check"
-                )
+                info(.bolus, "Watch bolus of \(amount) U confirmed past safety checks \(overriding.map(\.rawValue).sorted())")
             }
             return true
         }
@@ -1380,7 +1364,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 }
 
                 // The carbs stay logged if the bolus is blocked or needs the user to confirm it
-                guard await passesBolusSafetyChecks(bolusAmount, overriding: overriding) else { return }
+                guard passesBolusSafetyChecks(bolusAmount, overriding: overriding) else { return }
 
                 // Notify Watch: "Enacting bolus..."
                 sendAcknowledgment(
