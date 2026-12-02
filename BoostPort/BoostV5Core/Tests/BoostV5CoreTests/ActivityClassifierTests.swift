@@ -370,3 +370,97 @@ final class ActivityClassifierTests: XCTestCase {
         XCTAssertTrue(ActivityClassifier.classify(stepOnlyInputs(s5: 0, s15: 900, s30: 0, s60: 0)).exerciseActive) // active
     }
 }
+
+final class ActivityStateMapTests: XCTestCase {
+    private func inputs(steps: [Int], hr: Double) -> ActivityInputs {
+        ActivityInputs(
+            steps5: steps[0], steps15: steps[1], steps30: steps[2], steps60: steps[3], avgHeartRate: hr,
+            inNightWindow: false, asleep: false, sleepInActive: false, raiseGateOpen: true, stepsAvailable: true,
+            thresholds: ActivityThresholds(hrIntegrationEnabled: true)
+        )
+    }
+
+    func testCurrentPointIsTheClassifiersOwnAnswer() {
+        for (steps, hr) in [([10, 40, 120, 200], 62.0), ([500, 900, 1300, 1900], 140), ([0, 0, 0, 0], 0)] {
+            let i = inputs(steps: steps, hr: hr)
+            XCTAssertEqual(ActivityStateMap.windows(i, steps15: Double(steps[1])), steps)
+            XCTAssertEqual(ActivityStateMap.classify(i, steps15: Double(steps[1]), avgHr: hr), ActivityClassifier.classify(i))
+        }
+    }
+
+    func testStrengthEndsAtAHundredStepsInFifteenMinutes() {
+        // walked earlier, still now: 496 in the hour, 20 in the last 15 minutes, zone 3 (rest 60, max 180: 108+)
+        let i = inputs(steps: [5, 20, 157, 496], hr: 115)
+        XCTAssertEqual(ActivityStateMap.classify(i, steps15: 99, avgHr: 115).state, .resistance)
+        XCTAssertNotEqual(ActivityStateMap.classify(i, steps15: 100, avgHr: 115).state, .resistance)
+        // the hour already holds 476 earlier steps: inactivity (below 500) ends at 24 in the last 15 minutes
+        XCTAssertEqual(ActivityStateMap.inactivityEnds15(i), 24)
+        // exercise: the 15-minute threshold (800) comes before the hour reaches 1800 (at 1324)
+        XCTAssertEqual(ActivityStateMap.exerciseSteps15(i), 801)
+    }
+
+    func testInactivityOutOfReachWhenTheHourIsFull() {
+        XCTAssertNil(ActivityStateMap.inactivityEnds15(inputs(steps: [0, 0, 300, 900], hr: 62)))
+    }
+}
+
+final class ActivityDebouncerTests: XCTestCase {
+    private let minute = 60000.0
+    private let t = ActivityThresholds(steps15: 850, hrIntegrationEnabled: true)
+    private func r(_ state: ExerciseState, _ pct: Double = 100, target: Double? = nil, ex: Bool = false) -> ActivityResult {
+        ActivityResult(state: state, profilePercent: pct, targetBgMgdl: target, exerciseActive: ex)
+    }
+
+    private func run(_ steps: [(min: Double, raw: ActivityResult, steps15: Int)]) -> [ExerciseState] {
+        var s: ActivityDebouncer.State?
+        return steps.map { step in
+            s = ActivityDebouncer.step(raw: step.raw, steps15: step.steps15, thresholds: t, previous: s, nowMs: step.min * minute)
+            return s!.shown.state
+        }
+    }
+
+    func testInactiveStartsAfterThirtyStillMinutesAndEndsAtOnce() {
+        let inactive = r(.inactive, 130)
+        XCTAssertEqual(
+            run([(0, inactive, 0), (25, inactive, 0), (30, inactive, 0), (35, r(.normal), 40)]),
+            [.normal, .normal, .inactive, .normal]
+        )
+        // 100 steps in 15 minutes restart the wait, though the hour is still under the threshold
+        XCTAssertEqual(
+            run([(0, inactive, 0), (20, inactive, 120), (45, inactive, 0), (50, inactive, 0)]),
+            [.normal, .normal, .normal, .inactive]
+        )
+    }
+
+    func testExerciseStartsAtOnceAndEndsAfterTenLowMinutes() {
+        let active = r(.active, 85, target: 150, ex: true)
+        XCTAssertEqual(
+            run([(0, active, 900), (5, r(.normal), 500), (10, r(.normal), 300), (15, r(.normal), 200), (20, r(.normal), 100)]),
+            [.active, .active, .active, .active, .normal]
+        )
+    }
+
+    func testHighHeartRateAfterExerciseIsRecoveryThenNeedsFiveMinutes() {
+        let run_ = r(.vigorousAerobic, 75, target: 150, ex: true)
+        let strength = r(.resistance, 100, target: 160, ex: true)
+        XCTAssertEqual(
+            run([
+                (0, run_, 1200),
+                (5, strength, 300),
+                (15, strength, 100),
+                (20, strength, 100),
+                (24, strength, 50),
+                (26, strength, 50)
+            ]),
+            [.vigorousAerobic, .vigorousAerobic, .vigorousAerobic, .normal, .normal, .resistance]
+        )
+    }
+
+    func testMissingDataPassesThroughAndKeepsTheWait() {
+        let inactive = r(.inactive, 130)
+        XCTAssertEqual(
+            run([(0, inactive, 0), (10, r(.hrUnavailable), 0), (30, inactive, 0)]),
+            [.normal, .hrUnavailable, .inactive]
+        )
+    }
+}

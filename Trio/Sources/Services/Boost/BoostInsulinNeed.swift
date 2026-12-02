@@ -94,7 +94,7 @@ enum BoostInsulinNeed {
         }
         guard defaults.double(forKey: checkedKey) < today.timeIntervalSince1970 else { return }
         defaults.set(today.timeIntervalSince1970, forKey: checkedKey)
-        guard var days = try? await storedDays(before: today) else { return }
+        guard var days = try? await storedDays(from: today.addingTimeInterval(-36 * 86400), before: today) else { return }
         for i in days.indices {
             days[i].profileBasal = recorded[String(Int(days[i].start.timeIntervalSince1970))]
         }
@@ -122,8 +122,16 @@ enum BoostInsulinNeed {
         )
     }
 
-    private static func storedDays(before today: Date) async throws -> [Day] {
-        let start = today.addingTimeInterval(-36 * 86400)
+    /// The median of the stored daily totals of the complete days since `start`; nil with fewer than 3 days.
+    static func medianDailyTDD(since start: Date, now: Date = Date()) async -> Double? {
+        let today = Calendar.current.startOfDay(for: now)
+        guard let days = try? await storedDays(from: Calendar.current.startOfDay(for: start), before: today),
+              days.count >= 3
+        else { return nil }
+        return percentile(days.map(\.tdd), 50)
+    }
+
+    private static func storedDays(from start: Date, before today: Date) async throws -> [Day] {
         let context = CoreDataStack.shared.newTaskContext()
         return try await context.perform {
             let request = NSFetchRequest<TDDStored>(entityName: "TDDStored")

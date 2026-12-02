@@ -22,6 +22,7 @@ protocol BoostActivityMonitor {
 final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     @Injected() private var healthKitStore: HKHealthStore!
     @Injected() private var storage: FileStorage!
+    @Injected() private var settingsManager: SettingsManager!
     @Injected() private var watchActivityStorage: WatchActivityStorage! // swiftlint:disable:this implicitly_unwrapped_optional - Swinject @Injected, as every injected property here
 
     /// Watch steps whose newest minute is older than this are unavailable, as a locked iPhone is for
@@ -33,6 +34,8 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     static let watchResolveGrace: TimeInterval = 30 * 60
 
     private lazy var sensor = BoostActivitySensor(healthStore: healthKitStore)
+    private let calibrationLock = NSLock()
+    private var calibrating = false
 
     init(resolver: Resolver) {
         injectServices(resolver)
@@ -51,8 +54,105 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     }
 
     func refresh() async {
-        let preferences = storage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self) ?? Preferences()
+        var preferences = storage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self) ?? Preferences()
+        let now = Date()
+        let stepsDue = preferences.boostHealthStepThresholds && BoostStepCalibration.isDue(now: now)
+        let heartRateDue = preferences.boostHealthHeartRate && BoostStepCalibration.isHeartRateDue(now: now)
+        if stepsDue || heartRateDue, await calibrate(steps: stepsDue, heartRate: heartRateDue) {
+            preferences = settingsManager.preferences
+        }
         await sensor.refresh(preferences: preferences, feeds: await stepFeeds(now: Date()))
+    }
+
+    /// Boost's step thresholds and heart-rate values from the last 28 days of Health (`BoostStepCalibration`), written
+    /// to the preferences like auto-config's values. Waits for an unlocked iPhone; true when it changed a value.
+    private func calibrate(steps: Bool, heartRate: Bool) async -> Bool {
+        calibrationLock.lock()
+        guard !calibrating else { calibrationLock.unlock()
+            return false }
+        calibrating = true
+        calibrationLock.unlock()
+        defer { calibrationLock.lock()
+            calibrating = false
+            calibrationLock.unlock() }
+
+        let now = Date()
+        var prefs = settingsManager.preferences
+        let hypoGuardTripped = await hypoGuardTripped(now: now) ?? true
+        var changed = false
+        if steps, let bins = await sensor.stepBins(days: BoostStepCalibration.windowDays, now: now) {
+            changed = calibrateSteps(bins: bins, prefs: &prefs, hypoGuardTripped: hypoGuardTripped, now: now)
+        }
+        if heartRate, let history = await sensor.heartRateHistory(days: BoostStepCalibration.windowDays, now: now) {
+            changed = calibrateHeartRate(history, prefs: &prefs, hypoGuardTripped: hypoGuardTripped, now: now) || changed
+        }
+        if changed { settingsManager.preferences = prefs }
+        return changed
+    }
+
+    private func calibrateSteps(bins: [Double], prefs: inout Preferences, hypoGuardTripped: Bool, now: Date) -> Bool {
+        let night = BoostNightWindow.last.map { ($0.startMinute, $0.endMinute) }
+            ?? (
+                (prefs.boostNightModeStartHour * 60 as NSDecimalNumber).intValue,
+                (prefs.boostNightModeEndHour * 60 as NSDecimalNumber).intValue
+            )
+        let awake = bins.indices
+            .map { !NightMode.minuteInWindow(now: ($0 % BoostStepCalibration.binsPerDay) * 5, start: night.0, end: night.1) }
+        let current = BoostStepCalibration.Values(prefs)
+        guard let derived = BoostStepCalibration.derive(bins: bins, awake: awake, wakeBin: night.1 / 5) else {
+            BoostStepCalibration.last = .init(values: current, days: 0, at: now)
+            debug(
+                .healthKit,
+                "Boost step calibration: fewer than \(BoostStepCalibration.minDays) days of steps, kept the settings"
+            )
+            return false
+        }
+        let next = BoostStepCalibration.next(
+            current: current, target: derived.values, firstRun: BoostStepCalibration.last == nil,
+            hypoGuardTripped: hypoGuardTripped
+        )
+        BoostStepCalibration.last = .init(values: next, days: derived.days, at: now)
+        debug(.healthKit, "Boost step calibration over \(derived.days) days: target \(derived.values), set \(next)")
+        guard next != current else { return false }
+        next.apply(to: &prefs)
+        return true
+    }
+
+    private func calibrateHeartRate(
+        _ history: (resting: [Double], dailyMax: [Double]),
+        prefs: inout Preferences,
+        hypoGuardTripped: Bool,
+        now: Date
+    ) -> Bool {
+        let current = BoostStepCalibration.HeartRate(prefs)
+        guard let derived = BoostStepCalibration.deriveHeartRate(resting: history.resting, dailyMax: history.dailyMax) else {
+            BoostStepCalibration.lastHeartRate = .init(values: current, days: 0, at: now)
+            debug(.healthKit, "Boost heart-rate calibration: too few days in Health, kept the settings")
+            return false
+        }
+        let next = BoostStepCalibration.nextHeartRate(
+            current: current, target: derived.values, firstRun: BoostStepCalibration.lastHeartRate == nil,
+            hypoGuardTripped: hypoGuardTripped
+        )
+        BoostStepCalibration.lastHeartRate = .init(values: next, days: derived.days, at: now)
+        debug(.healthKit, "Boost heart-rate calibration over \(derived.days) days: target \(derived.values), set \(next)")
+        guard next != current else { return false }
+        next.apply(to: &prefs)
+        return true
+    }
+
+    /// Auto-config's hypo guard over its window (more than 4 % below 70, or 1 % below 54); nil without glucose.
+    private func hypoGuardTripped(now: Date) async -> Bool? {
+        let context = CoreDataStack.shared.newTaskContext()
+        let since = now.addingTimeInterval(-Double(BoostRedriveStore.windowDays) * 86400)
+        let values: [Int] = await context.perform {
+            let request = GlucoseStored.fetchRequest()
+            request.predicate = NSPredicate(format: "date >= %@", since as NSDate)
+            return ((try? context.fetch(request)) ?? []).map { Int($0.glucose) }.filter { (20 ... 600).contains($0) }
+        }
+        guard !values.isEmpty else { return nil }
+        let pct = { (limit: Int) in 100.0 * Double(values.filter { $0 < limit }.count) / Double(values.count) }
+        return BoostV5AutoConfigApply.raiseGuardTripped(tbrBelow70Pct: pct(70), timeBelow54Pct: pct(54))
     }
 
     /// The three extra sources as Diabettech reads them.
@@ -70,7 +170,9 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
         // Worn as well: a watch on its charger still wakes for the sensor and counts 0 steps.
         let watchWorn = watchActivityStorage.heartRates(since: now.addingTimeInterval(-12 * 60)).contains { $0.date <= now }
         let watchReliable = !watch.contains(nil) && watchWorn && watchActivityStorage.latestStatus()?.stepSource == "motion"
-        let watchHr = watchActivityStorage.heartRates(since: now.addingTimeInterval(-16 * 60))
+        // a minute past the watch-awake window (BoostGate.watchAwakeWindowMin), the longest any reader of these needs
+        let watchHr = watchActivityStorage
+            .heartRates(since: now.addingTimeInterval(-Double(BoostGate.watchAwakeWindowMin + 1) * 60))
         // The Boost Garmin face, which wakes every 5 minutes whatever the iPhone does. Its steps count once
         // it is live, worn and has covered the whole hour (GarminActivityStore).
         let garmin = GarminActivityStore.shared
@@ -87,6 +189,9 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
             watchHeartRates: watchHr.map { ($0.date, $0.bpm) },
             watchResting: resting.map { ($0.date, $0.bpm) },
             watchToday: watchActivityStorage.stepsToday(now: now, maxAge: Self.watchResolveGrace),
+            watchLastReading: [watchActivityStorage.lastStepUpdate(), watchActivityStorage.latestHeartRate()?.date]
+                .compactMap { $0 }.max(),
+            pedometerLastRead: PhonePedometerFeed.shared.lastLiveAt,
             garminWindows: garminWindows,
             garminUsable: !garminWindows.contains(nil),
             garminHeartRates: garminHr.map { ($0.endMs, $0.value) },

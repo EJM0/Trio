@@ -548,6 +548,7 @@ enum BoostSecondPass {
                     v5State: result.decision.mealHypothesis.rawValue,
                     v5Score: result.decision.score,
                     hardGate: result.decision.phase3.reductions.hardGateFired,
+                    gate: boostMode == .active ? (recGateOpen ? "open" : recClosedBy?.rawValue ?? "closed") : nil,
                     hypoRisk: ml?.mlHypoRisk,
                     mealLikely: ml?.mlMealLikely,
                     asleep: activity?.asleep,

@@ -1551,6 +1551,18 @@
           }
         }
       }
+    },
+    "NSMotionUsageDescription" : {
+      "comment" : "Privacy - Motion Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trio reads the iPhone's step count for activity-aware dosing while the phone is locked, when Health cannot be read"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

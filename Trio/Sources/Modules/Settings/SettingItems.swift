@@ -130,6 +130,12 @@ enum SettingItems {
 
     static let algorithmItems = [
         SettingItem(
+            title: "Boost",
+            view: .boostSettings,
+            searchContents: ["Boost Mode", "Biomarkers", "Last Boost Run", "Advanced Boost"],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
             title: "Autosens",
             view: .autosensSettings,
             searchContents: ["Autosens Max", "Autosens Min", "Rewind Resets Autosens"],

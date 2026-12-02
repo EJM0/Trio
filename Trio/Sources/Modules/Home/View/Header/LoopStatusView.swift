@@ -13,7 +13,7 @@ struct LoopStatusView: View {
 
     @State private var statusTitle: String = ""
     @State private var lastDetermination: OrefDetermination?
-    @State private var isBoostRunPresented = false
+    @State private var activity: BoostActivitySnapshot?
 
     var body: some View {
         ScrollView {
@@ -78,10 +78,16 @@ struct LoopStatusView: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
+                    let boostTags = Set(DeterminationReason.boostTags(determination.reason ?? ""))
                     TagCloudView(
                         tags: getComputedTags(determination),
-                        shouldParseToMmolL: state.units == .mmolL
+                        shouldParseToMmolL: state.units == .mmolL,
+                        tint: { boostTags.contains($0) ? .purple : nil }
                     )
+
+                    if let activity {
+                        BoostActivityStatusView(snapshot: activity, units: state.units)
+                    }
 
                     Text("Current Algorithm Reasoning").bold().padding(.top)
 
@@ -96,21 +102,6 @@ struct LoopStatusView: View {
                     .lineLimit(nil)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-
-                    if let boost = DeterminationReason.boost(determination.reason ?? "") {
-                        HStack {
-                            Text("Boost").bold()
-                            Spacer()
-                            Button("Last Boost Run") { isBoostRunPresented = true }.font(.subheadline)
-                        }
-                        .padding(.top)
-                        Text(boost)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(nil)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 } else {
                     Text("No recent oref algorithm determination.")
                 }
@@ -136,15 +127,14 @@ struct LoopStatusView: View {
             }
             .onAppear {
                 setStatusTitle()
+                loadActivity()
             }
             // the title is time-relative and the loop can finish while the sheet is open
             .onChange(of: state.timerDate) { _, _ in setStatusTitle() }
             .onChange(of: state.determinationsFromPersistence.first?.deliverAt) { _, _ in
                 lastDetermination = state.determinationsFromPersistence.first
                 setStatusTitle()
-            }
-            .sheet(isPresented: $isBoostRunPresented) {
-                NavigationStack { BoostLastRunView() }
+                loadActivity()
             }
             .sheet(isPresented: $isHelpSheetPresented) {
                 LoopStatusHelpView(state: state, helpSheetDetent: $helpSheetDetent, isHelpSheetPresented: $isHelpSheetPresented)
@@ -163,6 +153,11 @@ struct LoopStatusView: View {
         }
         .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .scrollContentBackground(.hidden)
+    }
+
+    /// Boost's activity reading, while it is fresh enough for the loop to use (30 min, as `BoostActivityStore.flags`).
+    private func loadActivity() {
+        activity = BoostActivityStore.shared.snapshot.flatMap { Date().timeIntervalSince($0.updatedAt) <= 1800 ? $0 : nil }
     }
 
     /// What the active mode did with this determination. Closed loop needs no caveat.

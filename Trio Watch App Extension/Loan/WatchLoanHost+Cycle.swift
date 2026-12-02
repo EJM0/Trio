@@ -565,7 +565,11 @@ extension WatchLoanHost {
         let insulin = recent.insulin.compactMap { event -> WatchTreatmentMarker? in
             guard event.type == .bolus || event.type == .smb else { return nil }
             let kind: WatchTreatmentMarker.Kind = event.type == .smb || event.isSMB == true ? .smb : .bolus
-            return WatchTreatmentMarker(date: event.timestamp, kind: kind, amount: event.amount.map { Double(truncating: $0 as NSNumber) })
+            return WatchTreatmentMarker(
+                date: event.timestamp,
+                kind: kind,
+                amount: event.amount.map { Double(truncating: $0 as NSNumber) }
+            )
         }
         let carbs = recent.carbs.map { entry -> WatchTreatmentMarker in
             let date = entry.actualDate ?? entry.createdAt

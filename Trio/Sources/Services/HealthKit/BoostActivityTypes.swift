@@ -15,6 +15,9 @@ struct BoostStepFeeds {
     var watchHeartRates: [(date: Date, bpm: Double)] = []
     var watchResting: (date: Date, bpm: Double)?
     var watchToday: Int?
+    /// The watch's newest step minute and heart rate, and the pedometer's last read, for the status sheet.
+    var watchLastReading: Date?
+    var pedometerLastRead: Date?
     var garminWindows: [Double?] = [nil, nil, nil, nil]
     var garminUsable = false
     var garminHeartRates: [(endMs: Double, bpm: Double)] = []

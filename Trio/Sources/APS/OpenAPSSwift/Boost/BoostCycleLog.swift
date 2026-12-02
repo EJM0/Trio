@@ -26,6 +26,9 @@ enum BoostCycleLog {
         var v5State: String
         var v5Score: Double
         var hardGate: String?
+        /// Active mode only: "open", or what closed the Boost gate (`BoostLimit` raw value). nil in shadow and in
+        /// lines from before 2026-12-02.
+        var gate: String?
         var hypoRisk: Double?
         var mealLikely: Double?
         var asleep: Bool?

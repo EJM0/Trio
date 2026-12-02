@@ -168,6 +168,11 @@ struct Preferences: JSON, Equatable {
     // Defaults match AAPS (ApsBoostSleepInHours 2.0, ApsBoostSleepInSteps 250).
     var boostSleepInHours: Decimal = 2.0 // 0…18
     var boostSleepInSteps: Decimal = 250 // 0…1000
+    // From Apple Health, each on its own: the night window moved by Health's recorded sleep, and the step thresholds
+    // from Health's steps (BoostStepCalibration). Off, the values set here apply as they are.
+    var boostHealthNightWindow: Bool = true
+    var boostHealthStepThresholds: Bool = true
+    var boostHealthHeartRate: Bool = true
     // V6 anticipatory pre-meal target.
     var boostV6PreMealEnabled: Bool = false
     var boostV6PreMealTargetMgdl: Decimal = 72
@@ -292,6 +297,9 @@ extension Preferences {
         case boostNightModeAutoBySleep
         case boostSleepInHours
         case boostSleepInSteps
+        case boostHealthNightWindow
+        case boostHealthStepThresholds
+        case boostHealthHeartRate
         case boostV6PreMealEnabled
         case boostV6PreMealTargetMgdl
         case boostV6PreMealLeadMin
@@ -705,6 +713,15 @@ extension Preferences: Decodable {
         }
         if let v = try? container.decode(Decimal.self, forKey: .boostSleepInSteps) {
             preferences.boostSleepInSteps = max(0, min(1000, v))
+        }
+        if let v = try? container.decode(Bool.self, forKey: .boostHealthNightWindow) {
+            preferences.boostHealthNightWindow = v
+        }
+        if let v = try? container.decode(Bool.self, forKey: .boostHealthStepThresholds) {
+            preferences.boostHealthStepThresholds = v
+        }
+        if let v = try? container.decode(Bool.self, forKey: .boostHealthHeartRate) {
+            preferences.boostHealthHeartRate = v
         }
         if let v = try? container.decode(Bool.self, forKey: .boostV6PreMealEnabled) {
             preferences.boostV6PreMealEnabled = v

@@ -245,6 +245,45 @@ public enum BoostGate {
         )
     }
 
+    /// Whether a live Apple Watch reads the person awake, which keeps the night window from closing the gate (Trio,
+    /// not in AAPS). Awake is a heart rate above the detector's wake bar (resting × 1.25) over at least
+    /// `watchAwakeMinReadings` readings from the last `watchAwakeWindowMin` minutes, or at least 100 watch steps in
+    /// 15 minutes. It reads the measured values, never when they arrived, so a batched upload after a drought only
+    /// counts if it was high. No watch data reads not awake, and the window wins. This is one refresh's reading;
+    /// `watchAwakeHeld` decides whether it has lasted long enough to open the gate.
+    public static func watchAwake(heartRates: [Double], restingBpm: Double, steps15: Int?) -> Bool {
+        let hrHigh = heartRates.count >= watchAwakeMinReadings && restingBpm > 0
+            && heartRates.reduce(0, +) / Double(heartRates.count) > restingBpm * SleepStateConstants.wakeHrMultiplier
+        return hrHigh || (steps15 ?? 0) >= SleepStateConstants.wakeStepFloor
+    }
+
+    /// The window the watch's heart rates are read over. A resting Apple Watch measures every 4 to 10 minutes, so 20
+    /// minutes holds at least two readings while it is worn; 15 minutes and three readings did not, and the count
+    /// crossing the limit flipped the reading with the heart rate unchanged.
+    public static let watchAwakeWindowMin = 20
+    public static let watchAwakeMinReadings = 2
+    /// How long the watch must read awake, refresh after refresh, before the gate opens on it. Closing is at once.
+    public static let watchAwakeHoldMin = 5
+
+    /// The hold on `watchAwake`: when the readings began saying awake, and whether that has lasted
+    /// `watchAwakeHoldMin`. Several refreshes run between two loops, on slightly different data (Health readable or
+    /// locked, a reading just inside or outside the window), so one refresh saying awake must not open the gate; one
+    /// saying not awake closes it, the cautious direction. A gap between refreshes longer than twice the hold starts
+    /// the count over, so an old "awake" is never carried into a new reading.
+    /// - Returns: the start of the awake run to store (nil when not awake), and whether the gate may open on it.
+    public static func watchAwakeHeld(
+        reading: Bool,
+        since: Double?,
+        previousRefreshMs: Double?,
+        nowMs: Double
+    ) -> (since: Double?, awake: Bool) {
+        guard reading else { return (nil, false) }
+        let holdMs = Double(watchAwakeHoldMin) * 60000
+        let continues = since != nil && previousRefreshMs.map { nowMs - $0 <= 2 * holdMs } == true
+        let start = continues ? since! : nowMs
+        return (start, nowMs - start >= holdMs)
+    }
+
     /// The configured night window as a clock fact, read whatever the night-mode toggle says.
     /// Same `[start, end)` wrap semantics as `NightMode`, equal times being an empty window.
     public static func inNightWindow(nowMinuteOfDay: Int, startMinute: Int, endMinute: Int) -> Bool {

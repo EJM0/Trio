@@ -431,11 +431,19 @@ enum BoostV5Adapter {
 
     /// `isInNightSleepPeriod` on explicit inputs, so the activity monitor can evaluate it against
     /// this refresh's sleep state rather than the stored snapshot.
-    static func nightSleepPeriod(preferences: Preferences, minuteOfDay: Int, sleepState: SleepState) -> Bool {
+    /// With the Apple Watch reading the person awake the clock window does not count, nor does PRE_SLEEP, which is
+    /// the clock too; SLEEPING still does.
+    static func nightSleepPeriod(
+        preferences: Preferences,
+        minuteOfDay: Int,
+        sleepState: SleepState,
+        watchAwake: Bool = false
+    ) -> Bool {
         guard preferences.boostNightModeEnabled else { return false }
         let (start, end) = nightWindowMinutes(preferences)
-        let inWindow = minuteInWrapped(minuteOfDay, start, end)
-        let sleepActive = preferences.boostNightModeAutoBySleep && sleepState != .awake
+        let inWindow = !watchAwake && minuteInWrapped(minuteOfDay, start, end)
+        let sleepActive = preferences.boostNightModeAutoBySleep
+            && (watchAwake ? sleepState == .sleeping : sleepState != .awake)
         return inWindow || sleepActive
     }
 
@@ -466,11 +474,15 @@ enum BoostV5Adapter {
     /// night_mode, which the record keeps for night mode turning the SMB off.
     static func boostGateClosedBy(preferences: Preferences, clock: Date) -> BoostLimit? {
         let sleep = BoostActivityStore.shared.sleep(now: clock)
+        // A live Apple Watch reading the person awake keeps the window open; without watch data the window wins.
+        let watchAwake = BoostActivityStore.shared.watchAwake(now: clock)
         let minute = minuteOfDay(clock)
         let (start, end) = nightWindowMinutes(preferences)
         let signals = BoostGate.sleepSignals(
             state: sleep.state,
-            nightSleepPeriodRaw: nightSleepPeriod(preferences: preferences, minuteOfDay: minute, sleepState: sleep.state),
+            nightSleepPeriodRaw: nightSleepPeriod(
+                preferences: preferences, minuteOfDay: minute, sleepState: sleep.state, watchAwake: watchAwake
+            ),
             nightModeEnabled: preferences.boostNightModeEnabled,
             autoBySleep: preferences.boostNightModeAutoBySleep,
             nowMs: clock.timeIntervalSince1970 * 1000.0,
@@ -479,7 +491,7 @@ enum BoostV5Adapter {
         )
         return gateClosedReason(
             nightSleepPeriod: signals.nightSleepPeriod,
-            inNightWindow: BoostGate.inNightWindow(nowMinuteOfDay: minute, startMinute: start, endMinute: end),
+            inNightWindow: !watchAwake && BoostGate.inNightWindow(nowMinuteOfDay: minute, startMinute: start, endMinute: end),
             v6Active: preferences.boostMode == .active,
             detectorSleeping: signals.detectorSleeping
         )

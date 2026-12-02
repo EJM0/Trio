@@ -40,6 +40,7 @@ enum Screen: Identifiable, Hashable {
     case devices
     case therapySettings
     case algorithmSettings
+    case boostSettings
     case featureSettings
     case notificationSettings
     case liveActivitySettings
@@ -165,6 +166,8 @@ extension Screen {
             TherapySettingsView(resolver: resolver, state: Settings.StateModel())
         case .algorithmSettings:
             AlgorithmSettings(resolver: resolver, state: Settings.StateModel())
+        case .boostSettings:
+            BoostSettingsView(resolver: resolver, state: Settings.StateModel())
         case .featureSettings:
             FeatureSettingsView(resolver: resolver, state: Settings.StateModel())
         case .notificationSettings:

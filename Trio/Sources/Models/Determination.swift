@@ -154,29 +154,30 @@ enum DeterminationReason {
         }
         var tags: [String] = []
         if let v5 = groups(#"boostV5\[(\w+)\]: state=(\w+) score=([0-9.]+) wouldSMB=([0-9.]+)U"#) {
+            // Only the first says Boost: the colour marks the rest as Boost's.
             tags.append("Boost: \(v5[0])")
-            tags.append("Boost V5: \(v5[1]) \(v5[2])")
-            tags.append(v5[0] == "active" ? "Boost V5 SMB: \(v5[3]) U" : "Boost V5 would: \(v5[3]) U")
+            tags.append("V5: \(v5[1]) \(v5[2])")
+            tags.append(v5[0] == "active" ? "V5 SMB: \(v5[3]) U" : "V5 would: \(v5[3]) U")
         }
         if let ml = groups(#"ml\(hypo=([0-9.]+|n/a) meal=([0-9.]+|n/a)\)((?: (?:exercise|postEx|asleep))*)"#) {
-            tags.append("Boost hypo: \(percent(ml[0]))")
-            tags.append("Boost meal: \(percent(ml[1]))")
-            for (word, tag) in [("exercise", "Boost: exercise"), ("postEx", "Boost: after exercise"), ("asleep", "Boost: asleep")]
+            tags.append("Hypo: \(percent(ml[0]))")
+            tags.append("Meal: \(percent(ml[1]))")
+            for (word, tag) in [("exercise", "Exercise"), ("postEx", "After exercise"), ("asleep", "Asleep")]
                 where ml[2].contains(word)
             {
                 tags.append(tag)
             }
         }
         for (marker, tag) in [
-            ("nightMode(SMB suppressed)", "Boost night mode: no SMB"),
-            ("V6 suppressed (SLEEPING)", "Boost V6: asleep"),
-            ("Boost inactive: night", "Boost V6: night"),
-            ("Boost inactive: morning", "Boost V6: lie-in"),
-            ("V6 suppressed (cumulative", "Boost V6: 60-min cap"),
-            ("V6 suppressed (SMB off", "Boost V6: SMB off"),
-            ("non-meal-capped", "Boost V6: capped (no meal)"),
-            ("post-rescue-capped", "Boost V6: capped (after low)"),
-            ("withheld (still in", "Boost: SMB interval")
+            ("nightMode(SMB suppressed)", "Night mode: no SMB"),
+            ("V6 suppressed (SLEEPING)", "V6: asleep"),
+            ("Boost inactive: night", "V6: night"),
+            ("Boost inactive: morning", "V6: lie-in"),
+            ("V6 suppressed (cumulative", "V6: 60-min cap"),
+            ("V6 suppressed (SMB off", "V6: SMB off"),
+            ("non-meal-capped", "V6: capped (no meal)"),
+            ("post-rescue-capped", "V6: capped (after low)"),
+            ("withheld (still in", "SMB interval")
         ] where boost.contains(marker) {
             tags.append(tag)
         }

@@ -231,6 +231,8 @@ enum GoldenFile {
 /// Only `roundBolus` is used by the calculator.
 final class RoundingAPSManagerStub: APSManager {
     func heartbeat(date _: Date) {}
+    func runBoostAutoConfigNow(overrideHypoProtections _: Bool) async -> [String] { [] }
+    func redoBoostFirstSetup() -> [String] { [] }
     func markNextLoopUserInitiated() {}
     func enactBolus(amount _: Double, isSMB _: Bool, completion _: ((BolusEnactmentResult) -> Void)?) async {}
     var pumpManager: PumpManagerUI?

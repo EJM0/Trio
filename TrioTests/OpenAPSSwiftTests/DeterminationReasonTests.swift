@@ -25,8 +25,8 @@ import Testing
 
     @Test("Boost's state as pills") func boostTags() {
         #expect(DeterminationReason.boostTags(reason) == [
-            "Boost: shadow", "Boost V5: observing 0.42", "Boost V5 would: 0.15 U",
-            "Boost hypo: 2 %", "Boost meal: 31 %", "Boost: asleep", "Boost night mode: no SMB"
+            "Boost: shadow", "V5: observing 0.42", "V5 would: 0.15 U",
+            "Hypo: 2 %", "Meal: 31 %", "Asleep", "Night mode: no SMB"
         ])
     }
 }

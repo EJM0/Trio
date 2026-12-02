@@ -61,7 +61,7 @@ public enum ExerciseState: String, Codable, Sendable {
 }
 
 /// Configurable thresholds. Defaults match the AAPS Boost preference defaults.
-public struct ActivityThresholds: Equatable, Sendable {
+public struct ActivityThresholds: Codable, Equatable, Sendable {
     /// `ApsBoostActivitySteps5` — steps in last 5 min that trigger ACTIVE.
     public var steps5: Int
     /// `ApsBoostActivitySteps15` — steps in last 15 min that trigger ACTIVE.
@@ -113,7 +113,7 @@ public struct ActivityThresholds: Equatable, Sendable {
 }
 
 /// Inputs to a single classification.
-public struct ActivityInputs: Equatable, Sendable {
+public struct ActivityInputs: Codable, Equatable, Sendable {
     public var steps5: Int
     public var steps15: Int
     public var steps30: Int
@@ -170,7 +170,7 @@ public struct ActivityInputs: Equatable, Sendable {
 }
 
 /// Result of a classification.
-public struct ActivityResult: Equatable, Sendable {
+public struct ActivityResult: Codable, Equatable, Sendable {
     public let state: ExerciseState
     /// Resulting profile percentage (starting from a baseline of 100%).
     public let profilePercent: Double
@@ -446,5 +446,144 @@ public enum ActivityClassifier {
              .stress: // STRESS is inert (AAPS dead code) — never an exercise state
             return false
         }
+    }
+}
+
+/// The classifier over a range of steps and heart rates, everything else as it is now, for the state map on the loop
+/// status sheet (Trio). Steps are the count in the last 15 minutes, the minutes before them as they were, so each point
+/// answers "what if the last 15 minutes had held this many steps": it moves the 15-minute count the heart-rate fusion
+/// reads, and the longer windows by as much.
+public enum ActivityStateMap {
+    /// The 5, 15, 30 and 60-minute counts had the last 15 minutes held `steps15` steps, the change spread evenly over
+    /// those 15 minutes. Each window keeps at least the shorter ones.
+    public static func windows(_ inputs: ActivityInputs, steps15: Double) -> [Int] {
+        let change = steps15 - Double(inputs.steps15)
+        let s5 = min(max(Double(inputs.steps5) + change / 3, 0), steps15)
+        let s30 = max(Double(inputs.steps30) + change, steps15)
+        let s60 = max(Double(inputs.steps60) + change, s30)
+        return [s5, steps15, s30, s60].map { Int($0.rounded()) }
+    }
+
+    /// What the classifier reads at `steps15` steps in the last 15 minutes and `avgHr` (0 for no heart rate).
+    public static func classify(_ inputs: ActivityInputs, steps15: Double, avgHr: Double) -> ActivityResult {
+        let steps = windows(inputs, steps15: steps15)
+        var scenario = inputs
+        (scenario.steps5, scenario.steps15, scenario.steps30, scenario.steps60) = (steps[0], steps[1], steps[2], steps[3])
+        scenario.avgHeartRate = avgHr
+        return ActivityClassifier.classify(scenario)
+    }
+
+    /// The 15-minute steps from which some window passes its exercise threshold; nil with none set or none in reach.
+    public static func exerciseSteps15(_ inputs: ActivityInputs, upTo limit: Double = 5000) -> Double? {
+        let t = inputs.thresholds
+        let limits = [t.steps5, t.steps15, t.steps30, t.steps60]
+        return first(in: limit) { x in zip(windows(inputs, steps15: x), limits).contains { $0.1 > 0 && $0.0 > $0.1 } }
+    }
+
+    /// The 15-minute steps from which the hour holds too many for inactivity; nil when it already does at none.
+    public static func inactivityEnds15(_ inputs: ActivityInputs, upTo limit: Double = 5000) -> Double? {
+        let ends = first(in: limit) { windows(inputs, steps15: $0)[3] >= inputs.thresholds.inactivitySteps }
+        return ends == 0 ? nil : ends
+    }
+
+    /// The smallest whole count in 0...limit where `holds` turns true, for a predicate that stays true once it is.
+    static func first(in limit: Double, where holds: (Double) -> Bool) -> Double? {
+        guard holds(limit) else { return nil }
+        var (low, high) = (-1.0, limit) // holds(high), not holds(low)
+        while high - low > 1 {
+            let mid = ((low + high) / 2).rounded(.down)
+            if mid >= 0, holds(mid) { high = mid } else { low = mid }
+        }
+        return high
+    }
+}
+
+/// Steadies the classifier's state from one refresh to the next (Trio). The classifier reads one moment, so a value at
+/// a threshold or a heart rate that lags the steps flips it every few minutes. The rule follows the insulin: a state
+/// that adds insulin needs confirming and ends at once, a state that takes insulin away starts at once and ends slowly.
+/// - Inactive (raises the profile) starts after `inactiveEntryMin` of inactive readings in a row with little stepping,
+///   and ends at the first reading that is not inactive, or at `clearMovementSteps15` steps in 15 minutes.
+/// - Exercise (lowers the profile) starts at once and ends only after `exerciseExitMin` with the 15-minute steps under
+///   half the exercise threshold. Within `recoveryMin` of that drop a high heart rate is the exercise's recovery, not
+///   strength training, so the exercise holds.
+/// - Strength training starts after `strengthEntryMin` of strength readings in a row and ends at once.
+/// Readings that only say data is missing pass through and keep the timers, as before; the host's gap hold handles
+/// them. While a change waits, the shown state is the previous one, or the plain state where that added insulin.
+public enum ActivityDebouncer {
+    public static let inactiveEntryMin = 30
+    public static let exerciseExitMin = 10
+    public static let recoveryMin = 15
+    public static let strengthEntryMin = 5
+    public static let clearMovementSteps15 = 100
+
+    public struct State: Codable, Equatable, Sendable {
+        /// The state in effect.
+        public var shown: ActivityResult
+        /// The classifier's latest reading other than missing data, and since when it has read that.
+        public var rawState: ExerciseState
+        public var rawSinceMs: Double
+        /// While exercise is shown: since when the 15-minute steps have been under half the threshold.
+        public var lowStepsSinceMs: Double?
+    }
+
+    static let plain = ActivityResult(state: .normal, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
+
+    public static func isExerciseState(_ state: ExerciseState) -> Bool {
+        [.active, .lightAerobic, .moderateAerobic, .vigorousAerobic].contains(state)
+    }
+
+    static func isExercise(_ state: ExerciseState) -> Bool { isExerciseState(state) }
+
+    static func isDataGap(_ state: ExerciseState) -> Bool { state == .hrUnavailable || state == .stepsUnknown }
+
+    public static func step(
+        raw: ActivityResult,
+        steps15: Int,
+        thresholds t: ActivityThresholds,
+        previous: State?,
+        nowMs: Double
+    ) -> State {
+        var s = previous ?? State(shown: raw, rawState: raw.state, rawSinceMs: nowMs, lowStepsSinceMs: nil)
+        if isDataGap(raw.state) {
+            s.shown = raw
+            return s
+        }
+        if previous == nil || s.rawState != raw.state {
+            s.rawState = raw.state
+            s.rawSinceMs = nowMs
+        }
+        // clear movement restarts the wait for inactivity
+        if raw.state == .inactive, steps15 >= clearMovementSteps15 { s.rawSinceMs = nowMs }
+        let minute = 60000.0
+
+        if isExercise(raw.state) {
+            s.shown = raw
+            s.lowStepsSinceMs = nil
+            return s
+        }
+        if isExercise(s.shown.state) {
+            if t.steps15 > 0, steps15 >= t.steps15 / 2 {
+                s.lowStepsSinceMs = nil
+                return s
+            }
+            let low = s.lowStepsSinceMs ?? nowMs
+            s.lowStepsSinceMs = low
+            let holdMin = raw.state == .resistance ? recoveryMin : exerciseExitMin
+            if nowMs - low < Double(holdMin) * minute { return s }
+            s.lowStepsSinceMs = nil
+            // what was read while the exercise held does not count towards confirming what follows it
+            s.rawSinceMs = nowMs
+        }
+
+        switch raw.state {
+        case .inactive:
+            s.shown = nowMs - s.rawSinceMs >= Double(inactiveEntryMin) * minute ? raw : plain
+        case .resistance:
+            s.shown = s.shown.state == .resistance || nowMs - s.rawSinceMs >= Double(strengthEntryMin) * minute
+                ? raw : (s.shown.state == .inactive || isExercise(s.shown.state) ? plain : s.shown)
+        default:
+            s.shown = raw
+        }
+        return s
     }
 }

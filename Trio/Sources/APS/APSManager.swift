@@ -46,6 +46,7 @@ protocol APSManager {
     func cancelBolus(_ callback: ((Bool, String) -> Void)?) async
     /// Runs the Boost re-derivation now, from the settings screen, and returns one line per result.
     func runBoostAutoConfigNow(overrideHypoProtections: Bool) async -> [String]
+    func redoBoostFirstSetup() -> [String]
     var iobFileDidUpdate: PassthroughSubject<Void, Never> { get }
     /// Returns once no loop is running, no bolus is under way and the pump's events are stored.
     func awaitPumpIdle() async
@@ -1131,6 +1132,41 @@ final class BaseAPSManager: APSManager, Injectable {
     /// day after the last run of either kind: each run moves a setting at most a quarter of the way
     /// and some changes wait for two runs to agree, so repeated presses would otherwise step a cap
     /// up within minutes.
+    /// Auto-config's first set-up again: every knob it manages back at its factory default (the cap slider
+    /// marks too), none resolved, and the re-derivation's history cleared. The next Active loop derives them
+    /// anew; a raise above factory is still held back while the time below range is over its limit.
+    func redoBoostFirstSetup() -> [String] {
+        guard BoostRedriveStore.tryBeginRun() else { return ["An auto-config run is in progress; try again in a moment."] }
+        defer { BoostRedriveStore.endRun() }
+        let stock = Preferences()
+        var prefs = settingsManager.preferences
+        prefs.boostV5Aggression = stock.boostV5Aggression
+        prefs.boostV5HypoCaution = stock.boostV5HypoCaution
+        prefs.boostV5ConfirmedCapU = stock.boostV5ConfirmedCapU
+        prefs.boostV5CommittedCapU = stock.boostV5CommittedCapU
+        prefs.boostCumulativeSmbCap60Min = stock.boostCumulativeSmbCap60Min
+        prefs.boostBolus = stock.boostBolus
+        prefs.boostV5PrimerCapU = stock.boostV5PrimerCapU
+        prefs.boostV5FastCarbConfirm = stock.boostV5FastCarbConfirm
+        prefs.boostV5AggressiveEarlyConfirm = stock.boostV5AggressiveEarlyConfirm
+        prefs.boostV5VelocityBudgetActive = stock.boostV5VelocityBudgetActive
+        prefs.boostV5PrimerTbrFallback = stock.boostV5PrimerTbrFallback
+        prefs.boostV5ConfirmedCapUUserSet = false
+        prefs.boostV5CommittedCapUUserSet = false
+        prefs.boostCumulativeSmbCap60MinUserSet = false
+        prefs.boostV5AutoConfigResolved = []
+        prefs.boostV5AutoConfigDone = false
+        settingsManager.preferences = prefs
+        BoostRedriveStore.reset()
+        info(.loop, "BoostV5 auto-config: first set-up reset by hand; it runs again on the next Active loop")
+        return [
+            "Boost's auto-config settings are back at their factory defaults.",
+            settingsManager.preferences.boostMode == .active
+                ? "First set-up runs again on the next loop, within 5 minutes. Its notification lists what it set."
+                : "First set-up runs once Boost is Active."
+        ]
+    }
+
     func runBoostAutoConfigNow(overrideHypoProtections: Bool) async -> [String] {
         guard settingsManager.preferences.boostMode == .active else {
             return ["Auto-config runs only with Boost Active."]
@@ -1213,7 +1249,8 @@ final class BaseAPSManager: APSManager, Injectable {
             let meanBg = Double(values.reduce(0, +)) / Double(n)
             let daysWithData = max(1, Int(Date().timeIntervalSince(summary.firstDate) / 86400))
 
-            let history = (try? await pumpHistoryStorage.getPumpHistory()) ?? []
+            // the whole window: getPumpHistory() alone returns the last 24 hours only
+            let history = (try? await pumpHistoryStorage.getPumpHistory(since: since)) ?? []
             let recent = history.filter { $0.timestamp >= since && ($0.type == .bolus || $0.type == .smb) }
             func amt(_ e: PumpHistoryEvent) -> Double? {
                 e.amount.map { Double(truncating: $0 as NSNumber) }.flatMap { $0 > 0 ? $0 : nil }
@@ -1221,18 +1258,11 @@ final class BaseAPSManager: APSManager, Injectable {
             let smb = recent.filter { $0.isSMB == true || $0.type == .smb }.compactMap(amt)
             let manual = recent.filter { !($0.isSMB == true || $0.type == .smb) }.compactMap(amt)
 
+            // the median of the stored daily totals (calculateTDD covers the last 24 hours only, so dividing its
+            // total by the window's days gave a fraction of the real TDD)
             var tddMedian = (smb + manual).reduce(0, +) / Double(daysWithData)
-            if let pm = pumpManager {
-                let windowHistory = history.filter { $0.timestamp >= since }
-                let basalProfile = (try? await storage.retrieveAsync(
-                    OpenAPS.Settings.basalProfile, as: [BasalProfileEntry].self
-                )) ?? []
-                if let tdd = try? await tddStorage.calculateTDD(
-                    pumpManager: pm, pumpHistory: windowHistory, basalProfile: basalProfile
-                ) {
-                    let daily = Double(truncating: tdd.total as NSNumber) / Double(daysWithData)
-                    if (5.0 ... 200.0).contains(daily) { tddMedian = daily }
-                }
+            if let daily = await BoostInsulinNeed.medianDailyTDD(since: since), (5.0 ... 200.0).contains(daily) {
+                tddMedian = daily
             }
 
             let maxBolus = Double(truncating: settingsManager.pumpSettings.maxBolus as NSNumber)
@@ -1519,7 +1549,8 @@ final class BaseAPSManager: APSManager, Injectable {
             let daysWithData = max(1, Int(Date().timeIntervalSince(summary.firstDate) / 86400))
 
             // Boluses (last 14 days), split into SMB vs manual.
-            let history = (try? await pumpHistoryStorage.getPumpHistory()) ?? []
+            // the whole window: getPumpHistory() alone returns the last 24 hours only
+            let history = (try? await pumpHistoryStorage.getPumpHistory(since: since)) ?? []
             let recent = history.filter { ($0.timestamp) >= since && ($0.type == .bolus || $0.type == .smb) }
             func amt(_ e: PumpHistoryEvent) -> Double? { e.amount.map { Double(truncating: $0 as NSNumber) }
                 .flatMap { $0 > 0 ? $0 : nil } }
@@ -1528,18 +1559,11 @@ final class BaseAPSManager: APSManager, Injectable {
 
             // True daily TDD (basal + bolus) via TDDStorage over the 14-day history, with a sanity
             // guard; falls back to the conservative bolus-only estimate if unavailable/implausible.
+            // the median of the stored daily totals (calculateTDD covers the last 24 hours only, so dividing its
+            // total by the window's days gave a fraction of the real TDD)
             var tddMedian = (smb + manual).reduce(0, +) / Double(daysWithData) // fallback: bolus-only
-            if let pm = pumpManager {
-                let history14d = history.filter { $0.timestamp >= since }
-                let basalProfile = (try? await storage.retrieveAsync(
-                    OpenAPS.Settings.basalProfile, as: [BasalProfileEntry].self
-                )) ?? []
-                if let tdd = try? await tddStorage.calculateTDD(
-                    pumpManager: pm, pumpHistory: history14d, basalProfile: basalProfile
-                ) {
-                    let daily = Double(truncating: tdd.total as NSNumber) / Double(daysWithData)
-                    if (5.0 ... 200.0).contains(daily) { tddMedian = daily }
-                }
+            if let daily = await BoostInsulinNeed.medianDailyTDD(since: since), (5.0 ... 200.0).contains(daily) {
+                tddMedian = daily
             }
 
             let maxBolus = Double(truncating: settingsManager.pumpSettings.maxBolus as NSNumber)

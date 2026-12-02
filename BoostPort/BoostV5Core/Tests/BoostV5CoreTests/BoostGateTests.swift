@@ -37,6 +37,39 @@ final class BoostGateTests: XCTestCase {
         XCTAssertFalse(BoostGate.inNightWindow(nowMinuteOfDay: 3 * 60, startMinute: 420, endMinute: 420))
     }
 
+    func testWatchAwakeOnHighHeartRateOrSteps() {
+        // resting 60: the wake bar is 75 bpm
+        XCTAssertTrue(BoostGate.watchAwake(heartRates: [80, 82], restingBpm: 60, steps15: 0))
+        XCTAssertTrue(BoostGate.watchAwake(heartRates: [], restingBpm: 60, steps15: 100))
+        XCTAssertFalse(BoostGate.watchAwake(heartRates: [62, 64, 60], restingBpm: 60, steps15: 20))
+        // one reading is not a heart rate to trust, and no watch data never opens the window
+        XCTAssertFalse(BoostGate.watchAwake(heartRates: [90], restingBpm: 60, steps15: nil))
+        XCTAssertFalse(BoostGate.watchAwake(heartRates: [], restingBpm: 60, steps15: nil))
+    }
+
+    func testWatchAwakeOpensOnlyAfterTheHoldAndClosesAtOnce() {
+        let minute = 60000.0
+        // first awake reading: the run starts, the gate stays shut
+        var held = BoostGate.watchAwakeHeld(reading: true, since: nil, previousRefreshMs: nil, nowMs: 0)
+        XCTAssertEqual(held.since, 0)
+        XCTAssertFalse(held.awake)
+        // still awake 3 and then 5 minutes on: open only at 5
+        held = BoostGate.watchAwakeHeld(reading: true, since: held.since, previousRefreshMs: 0, nowMs: 3 * minute)
+        XCTAssertFalse(held.awake)
+        held = BoostGate.watchAwakeHeld(reading: true, since: held.since, previousRefreshMs: 3 * minute, nowMs: 5 * minute)
+        XCTAssertTrue(held.awake)
+        // one refresh not awake: shut at once, and the run starts over
+        held = BoostGate.watchAwakeHeld(reading: false, since: held.since, previousRefreshMs: 5 * minute, nowMs: 6 * minute)
+        XCTAssertNil(held.since)
+        XCTAssertFalse(held.awake)
+        held = BoostGate.watchAwakeHeld(reading: true, since: held.since, previousRefreshMs: 6 * minute, nowMs: 7 * minute)
+        XCTAssertFalse(held.awake)
+        // an old run across a long gap between refreshes is not carried
+        held = BoostGate.watchAwakeHeld(reading: true, since: 0, previousRefreshMs: 0, nowMs: 30 * minute)
+        XCTAssertEqual(held.since, 30 * minute)
+        XCTAssertFalse(held.awake)
+    }
+
     // MARK: - Boundary-exit hold (#18)
 
     private let min = 60000.0

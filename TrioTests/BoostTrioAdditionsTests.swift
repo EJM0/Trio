@@ -77,4 +77,72 @@ import Testing
             BasalProfileEntry(start: "12:00", minutes: 720, rate: 0.5)
         ]) == 18)
     }
+
+    @Test("An Apple Watch heart rate every 5 min above resting keeps a still evening awake") func watchHrCadenceIsAFeed() {
+        func run(_ window: Int) -> SleepState {
+            let start = 1_800_000_000_000.0
+            var state = SleepDetectorState(state: .awake, enteredAtMs: start)
+            for cycle in 0 ..< 8 {
+                let now = start + Double(cycle) * 300_000
+                let hr = (0 ..< 4).map {
+                    SleepHrReading(timestampMs: now - 60000 - Double($0) * 300_000, beatsPerMinute: 72, durationMs: 1000)
+                }
+                state = SleepStateDetector.step(SleepDetectorInputs(
+                    hrReadings: hr, restingHeartRate: 49, steps15min: 0, nowMinuteOfDay: 21 * 60 + cycle * 5,
+                    nightStartMinute: 22 * 60, nightEndMinute: 7 * 60, preSleepLeadMin: 60, sleepHysteresisMin: 10,
+                    wakeHrHysteresisMin: 5, freshHrWindowMin: window, mlMealLikely: nil, nowMs: now, autoBySleep: true,
+                    hrFeedPresent: true
+                ), state)
+            }
+            return state.state
+        }
+        #expect(run(10) == .sleeping) // AAPS's window: two samples, so the drought rule ignores the 72 bpm
+        #expect(run(BoostActivitySensor.hrFreshWindowMin) != .sleeping)
+    }
+
+    private func hr(_ minutesAgo: Double, _ bpm: Double, now: Double) -> SleepHrReading {
+        SleepHrReading(timestampMs: now - minutesAgo * 60000, beatsPerMinute: bpm, durationMs: 1000)
+    }
+
+    @Test("The watch's heart rates join Health's once each") func watchHrMerged() {
+        let now = 1_800_000_000_000.0
+        let merged = BoostActivitySensor.mergeHr([hr(10, 60, now: now)], [hr(10, 60, now: now), hr(3, 62, now: now)])
+        #expect(merged.map(\.beatsPerMinute) == [60, 62])
+    }
+
+    @Test("Heart rate up to 30 min old counts when the last 15 min hold none") func restHrWindow() {
+        let now = 1_800_000_000_000.0
+        #expect(
+            BoostActivitySensor.restHr([hr(20, 50, now: now), hr(4, 60, now: now), hr(2, 70, now: now)], nowMs: now)
+                == (65, 70)
+        )
+        #expect(BoostActivitySensor.restHr([hr(22, 50, now: now)], nowMs: now) == (50, 50))
+        #expect(BoostActivitySensor.restHr([hr(31, 50, now: now)], nowMs: now) == (0, 0))
+    }
+
+    @Test("A data gap keeps the last state read from data for two loops, never past what data says") func gapHold() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let inactive = ActivityResult(state: .inactive, profilePercent: 130, targetBgMgdl: nil, exerciseActive: false)
+        let gap = ActivityResult(state: .hrUnavailable, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
+        let elevated = ActivityResult(state: .hrElevated, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
+        func held(_ r: ActivityResult, after minutes: Double, raiseAllowed: Bool = true) -> ActivityResult {
+            BoostActivitySensor.heldOverGap(
+                r, lastKnown: (inactive, at), now: at.addingTimeInterval(minutes * 60), raiseAllowed: raiseAllowed
+            )
+        }
+        #expect(held(gap, after: 10) == inactive)
+        #expect(held(gap, after: 11) == gap)
+        #expect(held(elevated, after: 5) == elevated)
+        #expect(held(gap, after: 5, raiseAllowed: false) == gap)
+    }
+
+    @Test("The Apple Watch's steps dose on a locked iPhone; the pedometer stays logged only") func watchStepsDose() {
+        let none: [Double?] = [nil, nil, nil, nil]
+        let b = BoostActivitySensor.blendSteps(
+            health: none, pedometer: [500, 500, 500, 500], watch: [0, 10, 20, 30], garmin: none, extraFeedsDose: false,
+            pedometerLive: true, watchReliable: true, garminUsable: false, watchDoses: true
+        )
+        #expect(b.windows == [0, 10, 20, 30])
+        #expect(b.available)
+    }
 }

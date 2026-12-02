@@ -55,6 +55,9 @@ extension Settings {
         @Published var boostNightModeDisableWithCob: Bool = false
         @Published var boostNightModeDisableWithLowTt: Bool = false
         @Published var boostNightModeAutoBySleep: Bool = false
+        @Published var boostHealthNightWindow: Bool = true
+        @Published var boostHealthStepThresholds: Bool = true
+        @Published var boostHealthHeartRate: Bool = true
         @Published var boostSleepInHours: Decimal = 2.0
         @Published var boostSleepInSteps: Decimal = 250
         @Published var boostV6PreMealEnabled: Bool = false
@@ -154,6 +157,12 @@ extension Settings {
                 boostNightModeAutoBySleep = $0 }
             subscribePreferencesSetting(\.boostSleepInHours, on: $boostSleepInHours) { boostSleepInHours = $0 }
             subscribePreferencesSetting(\.boostSleepInSteps, on: $boostSleepInSteps) { boostSleepInSteps = $0 }
+            subscribePreferencesSetting(\.boostHealthNightWindow, on: $boostHealthNightWindow) {
+                boostHealthNightWindow = $0 }
+            subscribePreferencesSetting(\.boostHealthStepThresholds, on: $boostHealthStepThresholds) {
+                boostHealthStepThresholds = $0 }
+            subscribePreferencesSetting(\.boostHealthHeartRate, on: $boostHealthHeartRate) {
+                boostHealthHeartRate = $0 }
             subscribePreferencesSetting(\.boostV6PreMealEnabled, on: $boostV6PreMealEnabled) { boostV6PreMealEnabled = $0 }
             subscribePreferencesSetting(\.boostV6PreMealTargetMgdl, on: $boostV6PreMealTargetMgdl) {
                 boostV6PreMealTargetMgdl = $0 }
@@ -240,6 +249,22 @@ extension Settings {
         /// slider moved next starts from them rather than overwriting the run.
         @MainActor func runBoostAutoConfigNow(overrideHypoProtections: Bool) async -> [String] {
             let lines = await apsManager.runBoostAutoConfigNow(overrideHypoProtections: overrideHypoProtections)
+            let p = settingsManager.preferences
+            boostV5Aggression = p.boostV5Aggression
+            boostV5HypoCaution = p.boostV5HypoCaution
+            boostV5ConfirmedCapU = p.boostV5ConfirmedCapU
+            boostV5CommittedCapU = p.boostV5CommittedCapU
+            boostCumulativeSmbCap60Min = p.boostCumulativeSmbCap60Min
+            boostV5PrimerCapU = p.boostV5PrimerCapU
+            boostV5PrimerTbrFallback = p.boostV5PrimerTbrFallback
+            boostV5AggressiveEarlyConfirm = p.boostV5AggressiveEarlyConfirm
+            boostV5FastCarbConfirm = p.boostV5FastCarbConfirm
+            return lines
+        }
+
+        /// First set-up again from factory defaults; reloads the values shown.
+        @MainActor func redoBoostFirstSetup() -> [String] {
+            let lines = apsManager.redoBoostFirstSetup()
             let p = settingsManager.preferences
             boostV5Aggression = p.boostV5Aggression
             boostV5HypoCaution = p.boostV5HypoCaution

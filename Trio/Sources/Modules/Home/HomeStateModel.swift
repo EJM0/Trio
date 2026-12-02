@@ -60,6 +60,11 @@ extension Home {
         var timerDate = Date()
         /// When Apple Watch had the pump, for the chart's band.
         var watchLoopSpans: [WatchLoanLedger.Span] = []
+        /// Boost's mode over the last two days, for the band under the glucose chart; shown in active mode only.
+        var boostModeSpans: [BoostModeBand.Span<BoostBandMode>] = []
+        /// V5's meal phase over the same time, the band's second row.
+        var boostMealSpans: [BoostModeBand.Span<BoostBandMeal>] = []
+        var showsBoostModeBand = false
         var alarmsSnoozeUntil: Date = UserDefaults.standard
             .object(forKey: "UserNotificationsManager.snoozeUntilDate") as? Date ?? .distantPast
         var dosingMode: DosingMode = .open
@@ -1056,6 +1061,24 @@ extension Home.StateModel:
         isExerciseModeActive = settingsManager.preferences.exerciseMode
         lowTTlowersSens = settingsManager.preferences.lowTemptargetLowersSensitivity
         maxIOB = settingsManager.preferences.maxIOB
+        Task { @MainActor in self.refreshBoostModeBand() }
+    }
+
+    /// Reloads the mode band from Boost's cycle log, off the main actor. Shown only while Boost doses (active mode).
+    @MainActor func refreshBoostModeBand() {
+        showsBoostModeBand = settingsManager.preferences.boostMode == .active
+        guard showsBoostModeBand else {
+            boostModeSpans = []
+            boostMealSpans = []
+            return
+        }
+        Task.detached(priority: .utility) { [weak self] in
+            let rows = BoostModeBand.load()
+            await MainActor.run {
+                if self?.boostModeSpans != rows.modes { self?.boostModeSpans = rows.modes }
+                if self?.boostMealSpans != rows.meals { self?.boostMealSpans = rows.meals }
+            }
+        }
     }
 
     func pumpSettingsDidChange(_: PumpSettings) {

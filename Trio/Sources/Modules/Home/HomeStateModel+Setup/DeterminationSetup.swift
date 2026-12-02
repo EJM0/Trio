@@ -60,6 +60,8 @@ extension Home.StateModel {
     @MainActor func updateDeterminationsFromController() {
         guard let objects = determinationController.fetchedObjects else { return }
         enactedAndNonEnactedDeterminations = objects
+        // a new determination means a new Boost cycle in the log
+        refreshBoostModeBand()
         yAxisChartDataCobChart(determinations: objects)
         yAxisChartDataIobChart(determinations: objects)
         yAxisChartDataIsfChart(determinations: objects)

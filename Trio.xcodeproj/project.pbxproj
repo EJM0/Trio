@@ -422,9 +422,9 @@
 		3E1D6D4630B38579009336E6 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Resources/Icons/liqglass.icon,
 				Resources/boost/hypo_risk_model.json,
 				Resources/boost/meal_likelihood_model.json,
+				Resources/Icons/liqglass.icon,
 				Sources/APS/Extensions/DecimalExtensions.swift,
 				Sources/APS/OpenAPSSwift/AlgorithmLoggingShim.swift,
 				Sources/APS/OpenAPSSwift/Autosens/AutosensError.swift,

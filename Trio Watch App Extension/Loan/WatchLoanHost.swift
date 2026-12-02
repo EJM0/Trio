@@ -775,7 +775,12 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         let now = env.now()
         // a pod fault takes no acknowledgement: it alarms until the status page's Deactivate Pod
         let isFault = alert.identifier.managerIdentifier.hasSuffix(LoopNotificationCategory.pumpFault.rawValue)
-        alerts.postKitAlert(alert, line: WatchLoanAlerts.podNeedsPhone(patch: alerts.pumpIsPatch), now: now, acknowledgeable: !isFault)
+        alerts.postKitAlert(
+            alert,
+            line: WatchLoanAlerts.podNeedsPhone(patch: alerts.pumpIsPatch),
+            now: now,
+            acknowledgeable: !isFault
+        )
         let firesAt: Date
         switch alert.trigger {
         case .immediate: firesAt = now

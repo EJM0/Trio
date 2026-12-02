@@ -53,8 +53,48 @@ struct BoostActivitySnapshot: Codable, Sendable {
     // Which source fed the sleep detector's watch series ("watch" or "health"), so a change of source
     // can start its samples empty. nil in older snapshots, which never reset.
     var detectorWatchSeries: String?
+    // Why the sensor reached these states, for the loop status sheet. nil in older snapshots.
+    var reasoning: BoostActivityReasoning?
+    // A live Apple Watch read the person awake (BoostGate.watchAwake), so the night window does not close the gate.
+    // nil in older snapshots, read as not awake.
+    var watchAwake: Bool?
+    // When the watch's readings began saying awake (BoostGate.watchAwakeHeld); nil while they do not.
+    var watchAwakeSince: Date?
+    // What the classifier read this refresh and the motion it then applied, for the state map. nil in older snapshots.
+    var activityInputs: ActivityInputs?
+    // The activity debouncer's state, carried from refresh to refresh. nil in older snapshots, which start it afresh.
+    var activityDebounce: ActivityDebouncer.State?
+    var motion: BoostMotion?
 
     var updatedAt: Date
+}
+
+/// The sensor's checks in the order it made them, and what each device read, for the loop status sheet.
+struct BoostActivityReasoning: Codable, Sendable, Equatable {
+    struct Check: Codable, Sendable, Equatable {
+        /// An English key, localized where it is shown.
+        var title: String
+        var detail: String
+        var met: Bool
+    }
+
+    struct Source: Codable, Sendable, Equatable {
+        var name: String
+        /// nil when the device could not be read.
+        var steps60: Double?
+        /// Heart rates in the last 15 minutes; nil when the device sends none.
+        var heartRates: Int?
+        var doses: Bool
+        /// When its newest reading was taken; nil when unknown or never.
+        var updated: Date?
+    }
+
+    var activity: [Check]
+    var sleep: [Check]
+    /// How the detector entered sleep: "hr", "drought" or "time"; nil when not asleep.
+    var sleepEntry: String?
+    var sources: [Source]
+    var device: String
 }
 
 final class BoostActivityStore: @unchecked Sendable {
@@ -112,6 +152,13 @@ final class BoostActivityStore: @unchecked Sendable {
     func sleep(now: Date) -> (state: SleepState, lastBoundaryExitMs: Double?) {
         guard let snap = snapshot, now.timeIntervalSince(snap.updatedAt) <= 1800 else { return (.awake, nil) }
         return (snap.sleepState?.state ?? .awake, snap.lastSleepBoundaryExitMs)
+    }
+
+    /// Whether the Apple Watch read the person awake, from a snapshot no older than 15 minutes: a flag that opens the
+    /// gate goes stale sooner than the ones that close it.
+    func watchAwake(now: Date) -> Bool {
+        guard let snap = snapshot, now.timeIntervalSince(snap.updatedAt) <= 900 else { return false }
+        return snap.watchAwake ?? false
     }
 }
 

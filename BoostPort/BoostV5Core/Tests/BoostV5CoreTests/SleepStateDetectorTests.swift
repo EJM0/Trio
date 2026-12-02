@@ -216,6 +216,29 @@ final class SleepStateDetectorTests: XCTestCase {
         XCTAssertEqual(out.state, .preSleep)
     }
 
+    func testNoPreSleepWhileTheStepsThatEndItStillHold() {
+        // Pre-sleep 21:00–23:00 (lead 120 before 23:00); the lie-in steps (250 in 60 min) end it.
+        // 60 steps in the last 15 min keep sleep candidacy off, so only pre-sleep is in play
+        func at(_ min: Int, steps: Int) -> SleepDetectorInputs {
+            makeInputs(
+                avgHeartRate: 90, steps15min: 60, nowMinuteOfDay: 1280 + min, nightStartMinute: 1380, preSleepLeadMin: 120,
+                nowMs: Double(min) * minute, stepsToday: steps, sleepInStepsThreshold: 250
+            )
+        }
+        var s = D.step(at(0, steps: 1000), SleepDetectorState())
+        XCTAssertEqual(s.state, .preSleep)
+        s = D.step(at(5, steps: 1400), s) // an evening walk: 400 steps in the hour
+        XCTAssertEqual(s.state, .awake)
+        // the walk still counts: stay awake rather than re-enter on the clock and leave again next cycle
+        s = D.step(at(10, steps: 1400), s)
+        XCTAssertEqual(s.state, .awake)
+        s = D.step(at(15, steps: 1400), s)
+        XCTAssertEqual(s.state, .awake)
+        // an hour on the walk has left the window: pre-sleep again
+        s = D.step(at(70, steps: 1400), s)
+        XCTAssertEqual(s.state, .preSleep)
+    }
+
     func testNoPreSleepBeforeLeadWindow() {
         // 20:59 (1259) is one minute before the lead window opens → still AWAKE.
         let inputs = makeInputs(avgHeartRate: 90, steps15min: 200, nowMinuteOfDay: 1259, nowMs: 0)

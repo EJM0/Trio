@@ -40,7 +40,7 @@ final class BaseBolusSafetyValidator: BolusSafetyValidator, Injectable {
         )
     }
 
-    func validate(bolusAmount: Decimal, overriding: Set<BolusSafetyCheck>) async throws -> BolusSafetyResult {
+    func validate(bolusAmount: Decimal) async throws -> BolusSafetyResult {
         let windowStart = Date().addingTimeInterval(-Double(BolusSafetyEvaluator.recentBolusWindowMinutes * 60))
         let inputs = BolusSafetyInputs(
             maxBolus: settingsManager.pumpSettings.maxBolus,

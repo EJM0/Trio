@@ -6,6 +6,8 @@ import Swinject
 struct TagCloudView: View {
     var tags: [String]
     var shouldParseToMmolL: Bool
+    /// A colour for a tag, before the defaults below.
+    var tint: ((String) -> Color?)? = nil
 
     @Environment(\.colorScheme) var colorScheme
 
@@ -56,6 +58,7 @@ struct TagCloudView: View {
 
     private func drawTag(for textTag: String, isMmolL: Bool) -> some View {
         var colorOfTag: Color {
+            if let tinted = tint?(textTag) { return tinted }
             switch textTag {
             case textTag where textTag.contains("SMB Delivery Ratio:"):
                 return .uam
@@ -78,8 +81,6 @@ struct TagCloudView: View {
                 return .orange
             case textTag where textTag.contains("Smoothing: On"):
                 return .gray
-            case textTag where textTag.hasPrefix("Boost"):
-                return .purple
             default:
                 return .insulin
             }

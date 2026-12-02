@@ -469,7 +469,10 @@ public enum SleepStateDetector {
                 newState.sleepCandidateSinceMs = nil
             }
 
-            if !transitioned, inPreSleep {
+            // Not while the steps that end PRE_SLEEP below still hold: entering on the clock and leaving on those
+            // steps at the next refresh flipped the state every cycle for an hour after an evening walk (Trio,
+            // 2026-12-02, 22:33 to 23:13).
+            if !transitioned, inPreSleep, stepsInLookback < strongStepsThreshold {
                 newState = SleepDetectorState(
                     state: .preSleep, enteredAtMs: inputs.nowMs,
                     lastFreshHrSampleMs: newState.lastFreshHrSampleMs,

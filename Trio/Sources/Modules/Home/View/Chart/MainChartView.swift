@@ -208,6 +208,7 @@ struct MainChartView: View {
                     canvasWidth: canvasWidth,
                     basalHeight: basalHeight,
                     mainHeight: mainHeight,
+                    modeBandHeight: modeBandHeight,
                     cobIobHeight: cobIobHeight,
                     glucoseYDomain: paddedGlucoseYDomain
                 )
@@ -249,7 +250,7 @@ struct MainChartView: View {
                 // Keep the axis labels off the screen edge — and off the cutout, when the
                 // phone is turned so that the pill sits on this side.
                 .padding(.trailing, MainChartHelper.Config.yAxisLabelInset + trailingInset)
-                Color.clear.frame(height: cobIobHeight)
+                Color.clear.frame(height: modeBandHeight + cobIobHeight)
             }
             .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
             .allowsHitTesting(false)
@@ -399,7 +400,10 @@ extension MainChartView {
     // of the previous screen-height fractions (0.05 / 0.33 / 0.12 = 10% /
     // 66% / 24% of the 50% chart block).
     var basalHeight: CGFloat { chartStackHeight * 0.10 }
-    var mainHeight: CGFloat { chartStackHeight * 0.66 }
+    var mainHeight: CGFloat { chartStackHeight * 0.66 - modeBandHeight }
+    /// Boost's band, between the glucose and COB/IOB panes, taken from the glucose pane; Boost active only. Two rows of
+    /// 16 pt, activity above meal phase, 2 pt apart.
+    var modeBandHeight: CGFloat { state.showsBoostModeBand ? 34 : 0 }
     var cobIobHeight: CGFloat { chartStackHeight * 0.24 }
 
     private var windowSeconds: TimeInterval {
@@ -490,7 +494,7 @@ extension MainChartView {
 // MARK: - Selection overlay (rendered in the shell, never re-lays the canvas)
 
 extension MainChartView {
-    private var stackHeight: CGFloat { basalHeight + mainHeight + cobIobHeight }
+    private var stackHeight: CGFloat { basalHeight + mainHeight + modeBandHeight + cobIobHeight }
 
     /// Top of the x-axis label strip — which is simply the bottom of the canvas, since
     /// the strip is taken off the zone before the panes split what is left. Nothing
@@ -536,7 +540,7 @@ extension MainChartView {
         // shorter than the pane; mapping over the full height drops the dots below the
         // lines. The published rect is already in canvas coordinates; fall back to the
         // pane's own top until the canvas publishes it.
-        let plotTop = cobIobPlotFrame == .zero ? basalHeight + mainHeight : cobIobPlotFrame.minY
+        let plotTop = cobIobPlotFrame == .zero ? basalHeight + mainHeight + modeBandHeight : cobIobPlotFrame.minY
         let plotHeight = cobIobPlotFrame == .zero ? cobIobHeight : cobIobPlotFrame.height
         return plotTop + plotHeight * CGFloat(1 - min(max(fraction, 0), 1))
     }
@@ -1668,6 +1672,7 @@ struct MainChartCanvas: View {
     var canvasWidth: CGFloat
     var basalHeight: CGFloat
     var mainHeight: CGFloat
+    var modeBandHeight: CGFloat
     var cobIobHeight: CGFloat
     var glucoseYDomain: ClosedRange<Decimal>
 
@@ -1708,6 +1713,25 @@ struct MainChartCanvas: View {
         VStack(spacing: 0) {
             basalChart
             mainChart
+            if modeBandHeight > 0 {
+                VStack(spacing: 2) {
+                    BoostModeBandView(
+                        spans: state.boostModeSpans,
+                        windowStart: windowStart,
+                        windowEnd: windowEnd,
+                        canvasWidth: canvasWidth,
+                        height: (modeBandHeight - 2) / 2
+                    )
+                    BoostModeBandView(
+                        spans: state.boostMealSpans,
+                        windowStart: windowStart,
+                        windowEnd: windowEnd,
+                        canvasWidth: canvasWidth,
+                        height: (modeBandHeight - 2) / 2
+                    )
+                }
+                .frame(height: modeBandHeight)
+            }
             cobIobChart
         }
         .frame(width: canvasWidth)
@@ -1841,6 +1865,7 @@ extension MainChartCanvas: Equatable {
             lhs.canvasWidth == rhs.canvasWidth &&
             lhs.basalHeight == rhs.basalHeight &&
             lhs.mainHeight == rhs.mainHeight &&
+            lhs.modeBandHeight == rhs.modeBandHeight &&
             lhs.cobIobHeight == rhs.cobIobHeight &&
             lhs.glucoseYDomain == rhs.glucoseYDomain
     }
