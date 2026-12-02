@@ -217,7 +217,7 @@ extension Home.RootView {
 
     @ViewBuilder func rightHeaderPanel() -> some View {
         VStack(alignment: .center, spacing: 20) {
-            if trioOnWatch.status.replacesLoopRing {
+            if trioOnWatch.status.showsPill {
                 TrioOnWatchPill(pill: trioOnWatch.status.pill(now: state.timerDate))
                     .onTapGesture { showTrioOnWatch = true }
                     .accessibilityAction { showTrioOnWatch = true }

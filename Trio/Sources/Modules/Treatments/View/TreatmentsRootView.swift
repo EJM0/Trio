@@ -426,9 +426,7 @@ extension Treatments {
                     ScrollViewReader { proxy in
                         List {
                             // the phone's forecast and recommendation are stale while the watch doses (G-M9)
-                            if watchHasPump {
-                                Section { TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.treatments) }
-                            } else {
+                            if !watchHasPump {
                                 Section {
                                     ForecastChart(state: state)
                                         .padding(.vertical)
@@ -518,6 +516,18 @@ extension Treatments {
                                 }.listRowBackground(Color.chart)
 
                                 treatmentButton
+                            }
+                        }
+                        .overlay {
+                            if watchHasPump {
+                                ContentUnavailableView(
+                                    String(
+                                        localized: "Apple Watch Is in Control",
+                                        comment: "Treatments while Trio on Watch runs"
+                                    ),
+                                    systemImage: "applewatch",
+                                    description: Text(TrioOnWatchBlockedNote.treatments)
+                                )
                             }
                         }
                         .listSectionSpacing(sectionSpacing)

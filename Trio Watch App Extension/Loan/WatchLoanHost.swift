@@ -265,7 +265,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
 
     // MARK: - Preconditions
 
-    static let minimumStartBattery: Float = 0.3
+    static let minimumStartBattery: Float = 0.25
 
     private func startRefusal() async -> LoanRefusal? {
         guard let model = env.modelIdentifier(), WatchLoopPolicy.isSupportedWatch(modelIdentifier: model) else {

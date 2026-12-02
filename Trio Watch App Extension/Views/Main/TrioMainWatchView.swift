@@ -169,6 +169,7 @@ struct TrioMainWatchView: View {
             .onAppear {
                 #if DEBUG
                     if case .status = TrioOnWatchFixture.current?.screen { currentPage = 3 }
+                    if TrioOnWatchFixture.current?.opensChart == true { currentPage = 1 }
                     if TrioOnWatchFixture.current?.tetheredFresh == true {
                         state.lastWatchStateUpdate = Date().timeIntervalSince1970
                         state.currentGlucose = "112"

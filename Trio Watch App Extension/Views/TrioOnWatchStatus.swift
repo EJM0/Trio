@@ -119,7 +119,7 @@ enum TrioOnWatchRules {
     /// Pod or sensor ending sooner than this is called out at Start (V2-26).
     static let endingSoon: TimeInterval = 6 * 60 * 60
     /// The battery row shows only below the Start threshold (G-16).
-    static let batteryShownBelow: Float = 0.3
+    static let batteryShownBelow: Float = 0.25
 
     enum Tier: Equatable {
         case unknown
@@ -396,6 +396,8 @@ extension TrioOnWatchStatus {
         var lines: [String]
         var tint: Color = .secondary
         var accessibilityLabel: String
+        /// Per line, where it differs from `tint`: an end time far off stays secondary under a red warning.
+        var lineTints: [Color] = []
     }
 
     enum PrimaryAction: Equatable {
@@ -545,12 +547,14 @@ extension TrioOnWatchStatus {
         ))
 
         var sensorLines: [String] = []
+        var sensorLineTints: [Color] = []
         var sensorTint = Color.secondary
         if sensorNeedsPairing {
             sensorLines.append(String(
                 localized: "Keep Trio open on your watch to pair with the sensor.",
                 comment: "Watch status: the watch pairs with the G7 at its next connection"
             ))
+            sensorLineTints.append(.orange)
             sensorTint = .orange
         }
         if let sensorEndsAt {
@@ -558,7 +562,9 @@ extension TrioOnWatchStatus {
                 localized: "Sensor ends in \(TrioOnWatchRules.timeLeft(until: sensorEndsAt, now: now))",
                 comment: "Watch status: sensor time left"
             ))
-            if sensorEndsAt.timeIntervalSince(now) < TrioOnWatchRules.endingSoon { sensorTint = .orange }
+            let soon = sensorEndsAt.timeIntervalSince(now) < TrioOnWatchRules.endingSoon
+            sensorLineTints.append(soon ? .orange : .secondary)
+            if soon { sensorTint = .orange }
         }
         rows.append(Row(
             id: "sensor",
@@ -567,10 +573,12 @@ extension TrioOnWatchStatus {
             lines: sensorLines,
             tint: sensorTint,
             accessibilityLabel: ([String(localized: "Sensor", comment: "Watch status row title")] + sensorLines)
-                .joined(separator: ", ")
+                .joined(separator: ", "),
+            lineTints: sensorLineTints
         ))
 
         var pumpLines: [String] = []
+        var pumpLineTints: [Color] = []
         var pumpTint = Color.secondary
         if podFaulted {
             pumpLines
@@ -585,6 +593,7 @@ extension TrioOnWatchStatus {
                             comment: "Watch status: pod fault"
                         )
                 )
+            pumpLineTints.append(.loopRed)
             pumpTint = .loopRed
         }
         if podUnreachable {
@@ -595,6 +604,7 @@ extension TrioOnWatchStatus {
                 localized: "Can't reach your pod. Keep your watch close to it.",
                 comment: "Watch status: pod not answering (V3-4)"
             ))
+            pumpLineTints.append(.loopRed)
             pumpTint = .loopRed
         }
         if insulinPaused {
@@ -602,6 +612,7 @@ extension TrioOnWatchStatus {
                 localized: "Trio can't confirm your last insulin. Boluses and extra automatic insulin are paused, and you can't end yet, until your pump answers.",
                 comment: "Watch status: unconfirmed pump command"
             ))
+            pumpLineTints.append(.orange)
             if pumpTint == .secondary { pumpTint = .orange }
         }
         if let podEndsAt {
@@ -612,7 +623,9 @@ extension TrioOnWatchStatus {
                 localized: "Pod ends in \(TrioOnWatchRules.timeLeft(until: podEndsAt, now: now))",
                 comment: "Watch status: pod time left"
             ))
-            if podEndsAt.timeIntervalSince(now) < TrioOnWatchRules.endingSoon, pumpTint == .secondary { pumpTint = .orange }
+            let soon = podEndsAt.timeIntervalSince(now) < TrioOnWatchRules.endingSoon
+            pumpLineTints.append(soon ? .orange : .secondary)
+            if soon, pumpTint == .secondary { pumpTint = .orange }
         }
         rows.append(Row(
             id: "pump",
@@ -621,7 +634,8 @@ extension TrioOnWatchStatus {
             lines: pumpLines,
             tint: pumpTint,
             accessibilityLabel: ([String(localized: "Pump", comment: "Watch status row title")] + pumpLines)
-                .joined(separator: ", ")
+                .joined(separator: ", "),
+            lineTints: pumpLineTints
         ))
 
         if let battery, battery < TrioOnWatchRules.batteryShownBelow {
@@ -789,7 +803,7 @@ extension TrioOnWatchStatus {
         case .versionMismatch:
             return String(localized: "Update Trio on your iPhone and watch to the same version.", comment: "Watch refusal")
         case .watchBatteryLow:
-            return String(localized: "Charge your watch to at least 30 % to start.", comment: "Watch refusal")
+            return String(localized: "Charge your watch to at least 25 % to start.", comment: "Watch refusal")
         case .notificationsOff:
             return String(
                 localized: "Allow notifications and time-sensitive notifications for Trio on your watch to start.",

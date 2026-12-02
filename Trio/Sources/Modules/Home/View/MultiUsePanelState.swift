@@ -10,7 +10,6 @@ enum MultiUsePanelState: Equatable {
     case tidepoolLoginRequired
     case whatsNew
     case dosingModeLimited(DosingMode)
-    case trioOnWatch
     case stats
 
     /// readings older than this offer manual glucose entry
@@ -25,7 +24,6 @@ enum MultiUsePanelState: Equatable {
         tidepoolLoginRequired: Bool,
         hasUnacknowledgedReleaseNotes: Bool,
         dosingMode: DosingMode,
-        trioOnWatch: Bool = false,
         now: Date
     ) -> MultiUsePanelState {
         // Without notifications the reminder itself may never arrive (pre-iOS 26 path), so this stays on top.
@@ -33,8 +31,6 @@ enum MultiUsePanelState: Equatable {
         // A pending meal-time reminder was just armed by the user and lasts at most an hour, and its banner
         // holds the only in-app stop button, so it outranks the standing warnings below; they return once it ends.
         if let pendingMealTimeReminder { return .mealTimeReminderCountdown(pendingMealTimeReminder) }
-        // below notifications and a meal-time reminder: the header pill carries control when this is displaced (DD-4)
-        if trioOnWatch { return .trioOnWatch }
         if pumpTimeMismatch { return .pumpTimeMismatch }
         if now.timeIntervalSince(lastGlucoseDate ?? .distantPast) > cgmStaleAfter { return .cgmStale }
         // constrained modes clamp Max IOB to 0 without touching the stored value

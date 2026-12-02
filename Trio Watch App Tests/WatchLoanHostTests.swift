@@ -1235,7 +1235,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.host.startTapped()
         #expect(world.host.state == .idle(epoch: 0))
         world.notificationsAllowed = true
-        world.battery = 0.25
+        world.battery = 0.24
         await world.host.startTapped()
         #expect(world.host.state == .idle(epoch: 0))
         world.battery = 0.9

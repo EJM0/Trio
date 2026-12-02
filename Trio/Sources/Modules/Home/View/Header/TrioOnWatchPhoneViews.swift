@@ -63,6 +63,7 @@ struct TrioOnWatchBlockedNote: View {
         .foregroundColor(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+        .listRowBackground(Color.chart)
     }
 
     static var treatments: String {

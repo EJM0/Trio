@@ -62,8 +62,11 @@ import Testing
         var refused = TrioOnWatchPhoneStatus()
         refused.phase = .podRefused
         #expect(!refused.replacesLoopRing)
-        #expect(refused.showsBanner)
-        #expect(!TrioOnWatchPhoneStatus().showsBanner)
+        #expect(refused.showsPill)
+        #expect(refused.pill(now: now).tint == .orange)
+        #expect(!refused.pill(now: now).text.isEmpty)
+        #expect(refused.pill(now: now).accessibilityLabel == refused.banner(now: now).title)
+        #expect(!TrioOnWatchPhoneStatus().showsPill)
     }
 
     @Test("Pill shows the watch's loop age: orange after 10 min, red with no updates") func pillTint() {
@@ -116,32 +119,6 @@ import Testing
         var lent = TrioOnWatchPhoneStatus(podRefusesSessions: false)
         lent.phase = .inControl
         #expect(!lent.offersUsePod)
-    }
-
-    @Test("Banner ranks below Notifications Disabled and a meal-time reminder, above everything else (DD-4)") func panelRank() {
-        let reminder = PendingMealTimeReminder(fireDate: now.addingTimeInterval(10 * 60), carbs: 45, bolusAmount: 2.5)
-        func resolve(
-            notifications: Bool,
-            trioOnWatch: Bool,
-            reminder: PendingMealTimeReminder? = nil
-        ) -> MultiUsePanelState {
-            MultiUsePanelState.resolve(
-                notificationsDisabled: notifications,
-                pumpTimeMismatch: true,
-                lastGlucoseDate: nil,
-                maxIOB: 0,
-                pendingMealTimeReminder: reminder,
-                tidepoolLoginRequired: true,
-                hasUnacknowledgedReleaseNotes: true,
-                dosingMode: .closed,
-                trioOnWatch: trioOnWatch,
-                now: now
-            )
-        }
-        #expect(resolve(notifications: true, trioOnWatch: true) == .notificationsDisabled)
-        #expect(resolve(notifications: false, trioOnWatch: true, reminder: reminder) == .mealTimeReminderCountdown(reminder))
-        #expect(resolve(notifications: false, trioOnWatch: true) == .trioOnWatch)
-        #expect(resolve(notifications: false, trioOnWatch: false) == .pumpTimeMismatch)
     }
 
     @Test("Blocked notes and the sheet's list have plain text") func notes() {

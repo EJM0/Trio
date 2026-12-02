@@ -84,7 +84,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
 
     /// The pill replaces the loop ring in every state but home: the phone's own loop age means nothing then.
     var replacesLoopRing: Bool { phase != .home && phase != .podRefused }
-    var showsBanner: Bool { phase != .home }
+    /// The pill is Home's one Trio on Watch signal; with the pump refused, the phone's loop ring can't run either.
+    var showsPill: Bool { phase != .home }
     var offersTakeBack: Bool {
         switch phase {
         case .inControl,
@@ -128,9 +129,25 @@ struct TrioOnWatchPhoneStatus: Equatable {
             )
         } ?? String(localized: "no loop yet", comment: "Accessibility: no loop on Apple Watch yet")
         switch phase {
-        case .home,
-             .podRefused:
+        case .home:
             return Pill(symbol: "iphone", text: "", tint: .secondary, accessibilityLabel: "")
+        case .podRefused:
+            return Pill(
+                symbol: "exclamationmark.triangle.fill",
+                text: podReleasedAtHome
+                    ? (
+                        pumpIsPatch
+                            ? String(localized: "Patch released", comment: "Home pill when the patch is released at home")
+                            : String(localized: "Pod released", comment: "Home pill when the pod is released at home")
+                    )
+                    : (
+                        pumpIsPatch
+                            ? String(localized: "Patch in use", comment: "Home pill when another device used the patch")
+                            : String(localized: "Pod in use", comment: "Home pill when another device used the pod")
+                    ),
+                tint: .orange,
+                accessibilityLabel: banner(now: now).title
+            )
         case .starting:
             return Pill(
                 symbol: "applewatch",
@@ -602,7 +619,7 @@ enum TrioOnWatchPhoneStart {
                 comment: "Drag-to-watch Start refusal"
             )
         case .watchBatteryLow:
-            return String(localized: "Charge your watch to at least 30 % to start.", comment: "Drag-to-watch Start refusal")
+            return String(localized: "Charge your watch to at least 25 % to start.", comment: "Drag-to-watch Start refusal")
         case .notificationsOff:
             return String(
                 localized: "Allow notifications and time-sensitive notifications for Trio on your watch to start.",

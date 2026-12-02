@@ -22,6 +22,8 @@
         var scrollTo: String?
         /// The tethered main page with a fresh phone snapshot.
         var tetheredFresh = false
+        /// Opens on the glucose chart page.
+        var opensChart = false
 
         @MainActor static let current: TrioOnWatchFixture? = {
             let arguments = ProcessInfo.processInfo.arguments
@@ -86,6 +88,14 @@
                 idle.phase = .starting
                 return .init(screen: .main, status: idle)
             case "main-in-control": return .init(screen: .main, status: holding)
+            case "chart-in-control":
+                holding.chartReadings = (0 ..< 36).map { index in
+                    .init(date: ago(Double(35 - index) * 5), mgdl: Int(140 + 50 * sin(Double(index) / 6)))
+                }
+                holding.forecast = .init(start: now, lines: ["iob": (0 ..< 24).map { 150 + $0 * 4 }])
+                var fixture = TrioOnWatchFixture(screen: .main, status: holding)
+                fixture.opensChart = true
+                return fixture
             case "main-no-loop-yet":
                 holding.lastLoopAt = nil
                 return .init(screen: .main, status: holding)

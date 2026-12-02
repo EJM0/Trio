@@ -520,17 +520,17 @@ extension Home {
         private var treatmentButton: some View {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 40))
-                .foregroundStyle(Color.tabBar)
+                // bolus and carbs are entered on the watch while it has the pump
+                .foregroundStyle(trioOnWatch.status.replacesLoopRing ? Color.secondary : Color.tabBar)
                 .padding(.vertical, 2)
                 .padding(.horizontal, 24)
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    guard !trioOnWatch.status.replacesLoopRing else { return }
                     state.showModal(for: .treatmentView)
                 }
                 .onLongPressGesture(minimumDuration: 0.5) {
-                    // carbs stored here wouldn't reach the watch; Treatments says why
-                    guard !trioOnWatch.status.replacesLoopRing else { return state.showModal(for: .treatmentView) }
-                    guard state.enableQuickPickTreatments else { return }
+                    guard !trioOnWatch.status.replacesLoopRing, state.enableQuickPickTreatments else { return }
                     let impactHeavy = UIImpactFeedbackGenerator(style: .heavy)
                     impactHeavy.impactOccurred()
                     Task {
@@ -542,15 +542,17 @@ extension Home {
                         }
                     }
                 }
+                .disabled(trioOnWatch.status.replacesLoopRing)
                 .accessibilityLabel(Text("Add Treatment"))
                 .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text(trioOnWatch.status.replacesLoopRing ? TrioOnWatchBlockedNote.treatments : ""))
                 // the tap/long-press gestures are invisible to VoiceOver; expose both
                 .accessibilityAction {
+                    guard !trioOnWatch.status.replacesLoopRing else { return }
                     state.showModal(for: .treatmentView)
                 }
                 .accessibilityAction(named: Text("Quick Pick Treatments")) {
-                    guard !trioOnWatch.status.replacesLoopRing else { return state.showModal(for: .treatmentView) }
-                    guard state.enableQuickPickTreatments else { return }
+                    guard !trioOnWatch.status.replacesLoopRing, state.enableQuickPickTreatments else { return }
                     Task {
                         await state.loadQuickPickTreatmentSuggestions()
                         if state.quickPickBolusSuggestions.isEmpty, state.quickPickCarbSuggestions.isEmpty {

@@ -130,39 +130,31 @@ struct GlucoseChartView: View {
         }
     }
 
-    private var yAxisBounds: (min: Double, max: Double)? {
-        let values = filteredValues.map(\.glucose) +
-            forecastConePoints.flatMap { [$0.min, $0.max] } +
-            forecastLinePoints.map(\.value)
-
-        guard let minValue = values.min(),
-              let maxValue = values.max()
-        else {
-            return nil
-        }
-        return (minValue, maxValue)
-    }
-
     private var yAxisDomain: ClosedRange<Double> {
-        guard let bounds = yAxisBounds else { return 0 ... 1 }
-        let padding = max((bounds.max - bounds.min) * 0.20, 10)
-        return (bounds.min - padding) ... (bounds.max + padding)
+        let range = state.glucoseRange
+        let low = state.lowGlucoseLimit
+            ?? NSDecimalNumber(decimal: range.isMmol ? range.low.asMmolL : range.low).doubleValue
+        return Self.yDomain(
+            readings: filteredValues.map(\.glucose),
+            forecast: forecastConePoints.flatMap { [$0.min, $0.max] } + forecastLinePoints.map(\.value),
+            lowLimit: low,
+            isMmol: range.isMmol
+        )
     }
 
-    private var yAxisValues: [Double] {
-        guard let bounds = yAxisBounds else { return [] }
-        guard bounds.min != bounds.max else { return [bounds.min] }
-        let middle = roundedUpMiddle(for: bounds)
-        return [bounds.min, middle, bounds.max].reduce(into: [Double]()) { values, value in
-            guard !values.contains(where: { abs($0 - value) < 0.0001 }) else { return }
-            values.append(value)
+    /// As the phone's main chart (`updateGlucoseChartYAxis`, `paddedGlucoseYDomain`), in the shown units.
+    static func yDomain(readings: [Double], forecast: [Double], lowLimit: Double, isMmol: Bool) -> ClosedRange<Double> {
+        let scale = isMmol ? 1 / WatchComplicationDefaults.mgdlPerMmol : 1
+        let pad = 25 * scale
+        guard let minGlucose = readings.min(), let maxGlucose = readings.max() else {
+            return (39 * scale - pad) ... (200 * scale + pad)
         }
-    }
-
-    private func roundedUpMiddle(for bounds: (min: Double, max: Double)) -> Double {
-        let step = bounds.max < 40 ? 0.1 : 1
-        let middle = (bounds.min + bounds.max) / 2
-        return ceil(middle / step) * step
+        let maxForecast = min(forecast.max() ?? maxGlucose + 50 * scale, maxGlucose + 50 * scale)
+        let maxOverall = max(maxGlucose, maxForecast) / scale
+        let ceiling: Double = maxOverall <= 200 ? 200 : maxOverall <= 225 ? 250 : maxOverall <= 275 ? 300 :
+            maxOverall <= 325 ? 350 : 400
+        let floor = min(min(minGlucose, forecast.min() ?? minGlucose), lowLimit - 20 * scale)
+        return (floor - pad) ... (ceiling * scale + pad)
     }
 
     private func formattedYAxisLabel(for glucose: Double) -> String {
@@ -219,7 +211,7 @@ struct GlucoseChartView: View {
                 .chartXScale(domain: xAxisDomain)
                 .chartYAxisLabel("\(timeWindow.rawValue) h", alignment: .topLeading)
                 .chartYAxis {
-                    AxisMarks(position: .trailing, values: yAxisValues) { value in
+                    AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
                         AxisGridLine(stroke: .init(lineWidth: 0.65, dash: [2, 3]))
                             .foregroundStyle(Color.white.opacity(0.25))
 
