@@ -78,6 +78,11 @@ import WidgetKit
     var forecastConeMax: [Double] = []
     var forecastLines: [String: [Double]] = [:] // "iob" / "cob" / "uam" / "zt" -> values
 
+    /// The phone's boluses, SMBs and carbs of the last 24 hours, for the glucose chart's treatment markers.
+    var phoneTreatmentMarkers: [WatchTreatmentMarker] = []
+    /// The phone's IOB and COB per loop of the last 24 hours, for the chart's scrub header.
+    var phoneIobCob: [WatchIobCobPoint] = []
+
     // Acknowlegement handling
     var showCommsAnimation: Bool = false
     var showAcknowledgmentBanner: Bool = false
@@ -881,6 +886,26 @@ import WidgetKit
             forecastConeMin = forecastPayload[WatchMessageKeys.forecastConeMin] as? [Double] ?? []
             forecastConeMax = forecastPayload[WatchMessageKeys.forecastConeMax] as? [Double] ?? []
             forecastLines = forecastPayload[WatchMessageKeys.forecastLines] as? [String: [Double]] ?? [:]
+        }
+
+        if let boluses = message[WatchMessageKeys.chartBoluses] as? [TimeInterval],
+           let smbs = message[WatchMessageKeys.chartSMBs] as? [TimeInterval],
+           let carbs = message[WatchMessageKeys.chartCarbs] as? [TimeInterval]
+        {
+            func markers(_ times: [TimeInterval], _ kind: WatchTreatmentMarker.Kind) -> [WatchTreatmentMarker] {
+                times.map { WatchTreatmentMarker(date: Date(timeIntervalSince1970: $0), kind: kind) }
+            }
+            phoneTreatmentMarkers = markers(boluses, .bolus) + markers(smbs, .smb) + markers(carbs, .carbs)
+        }
+
+        if let dates = message[WatchMessageKeys.chartIobCobDates] as? [TimeInterval],
+           let iob = message[WatchMessageKeys.chartIob] as? [Double],
+           let cob = message[WatchMessageKeys.chartCob] as? [Double],
+           dates.count == iob.count, dates.count == cob.count
+        {
+            phoneIobCob = dates.indices.map {
+                WatchIobCobPoint(date: Date(timeIntervalSince1970: dates[$0]), iob: iob[$0], cob: cob[$0])
+            }
         }
 
         if let critical = message[WatchMessageKeys.useCriticalAlertsWatch] as? Bool, critical != useCriticalAlerts {

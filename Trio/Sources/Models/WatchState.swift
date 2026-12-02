@@ -54,6 +54,13 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var forecastConeMax: [Double] = []
     var forecastLines: [String: [Double]] = [:] // "iob" / "cob" / "uam" / "zt" -> values
 
+    var chartBoluses: [TimeInterval] = []
+    var chartSMBs: [TimeInterval] = []
+    var chartCarbs: [TimeInterval] = []
+    var chartIobCobDates: [TimeInterval] = []
+    var chartIob: [Double] = []
+    var chartCob: [Double] = []
+
     var snoozeUntilDate: Date = .distantPast
 
     static func == (lhs: WatchState, rhs: WatchState) -> Bool {
@@ -66,6 +73,13 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
             lhs.glucoseRangeTarget == rhs.glucoseRangeTarget &&
             lhs.glucoseColorScheme == rhs.glucoseColorScheme
         guard watchSensorIsEqual else { return false }
+        let chartIsEqual = lhs.chartBoluses == rhs.chartBoluses &&
+            lhs.chartSMBs == rhs.chartSMBs &&
+            lhs.chartCarbs == rhs.chartCarbs &&
+            lhs.chartIobCobDates == rhs.chartIobCobDates &&
+            lhs.chartIob == rhs.chartIob &&
+            lhs.chartCob == rhs.chartCob
+        guard chartIsEqual else { return false }
         return lhs.date == rhs.date &&
             lhs.currentGlucose == rhs.currentGlucose &&
             lhs.trend == rhs.trend &&
@@ -150,6 +164,12 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(forecastConeMin)
         hasher.combine(forecastConeMax)
         hasher.combine(forecastLines)
+        hasher.combine(chartBoluses)
+        hasher.combine(chartSMBs)
+        hasher.combine(chartCarbs)
+        hasher.combine(chartIobCobDates)
+        hasher.combine(chartIob)
+        hasher.combine(chartCob)
         hasher.combine(snoozeUntilDate)
     }
 }

@@ -100,6 +100,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         /// The last determination's reasoning.
         var reason: String?
         var forecast: TrioOnWatchStatus.Forecast?
+        /// Each loop's IOB and COB, for the chart's scrub header; in memory, the last 24 hours.
+        var iobCobHistory: [WatchIobCobPoint] = []
     }
 
     /// Loops and readings closer together than this count once on the status page.

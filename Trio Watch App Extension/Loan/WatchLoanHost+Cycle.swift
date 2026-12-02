@@ -368,6 +368,16 @@ extension WatchLoanHost {
         loop.cob = outputs.meal?.mealCOB
         loop.eventualGlucose = outputs.determination?.eventualBG
         loop.reason = outputs.determination?.reason
+        if let iob = loop.iob {
+            let date = outputs.determination?.deliverAt ?? env.now()
+            loop.iobCobHistory = loop.iobCobHistory.filter { date.timeIntervalSince($0.date) < 24 * 60 * 60 } + [
+                WatchIobCobPoint(
+                    date: date,
+                    iob: Double(truncating: iob as NSNumber),
+                    cob: Double(truncating: (loop.cob ?? 0) as NSNumber)
+                )
+            ]
+        }
         loop.forecast = outputs.determination?.predictions.map { predictions in
             TrioOnWatchStatus.Forecast(
                 start: outputs.determination?.deliverAt ?? env.now(),

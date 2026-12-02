@@ -8,6 +8,10 @@ struct TrioMainWatchView: View {
 
     // misc
     @State private var currentPage: Int = 0
+    /// Scrubbing the glucose chart with the crown (see GlucoseChartView); the pages own the crown otherwise.
+    @State private var isScrubbingChart = false
+    @State private var chartScrubSteps = 0.0
+    @FocusState private var pagesFocused: Bool
     @State private var rotationDegrees: Double = 0.0
     @State private var showingTempTargetSheet = false
 
@@ -150,7 +154,11 @@ struct TrioMainWatchView: View {
                     state: state,
                     glucoseValues: loanActive ? loan?
                         .chartValues(phone: state.glucoseValues, color: state.glucoseRange.color) ?? [] : state.glucoseValues,
-                    forecast: loanActive ? loan?.chartForecast(cone: state.isForecastCone) : nil
+                    isScrubbing: $isScrubbingChart,
+                    scrubSteps: $chartScrubSteps,
+                    forecast: loanActive ? loan?.chartForecast(cone: state.isForecastCone) : nil,
+                    markers: loanActive ? loan?.chartMarkers(phone: state.phoneTreatmentMarkers) : nil,
+                    iobCob: loanActive ? state.phoneIobCob + (loan?.iobCobHistory ?? []) : nil
                 )
                 .tag(1)
 
@@ -170,6 +178,12 @@ struct TrioMainWatchView: View {
                 #if DEBUG
                     if case .status = TrioOnWatchFixture.current?.screen { currentPage = 3 }
                     if TrioOnWatchFixture.current?.opensChart == true { currentPage = 1 }
+                    if let steps = TrioOnWatchFixture.current?.scrubSteps {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                            isScrubbingChart = true
+                            chartScrubSteps = steps
+                        }
+                    }
                     if TrioOnWatchFixture.current?.tetheredFresh == true {
                         state.lastWatchStateUpdate = Date().timeIntervalSince1970
                         state.currentGlucose = "112"
@@ -184,10 +198,25 @@ struct TrioMainWatchView: View {
                 /// Reset `bolusAmount` and `recommendedBolus` to ensure no stale / old value is set when user opens bolus input or meal combo the next time.
                 state.bolusAmount = 0
                 state.recommendedBolus = 0
+                if !isScrubbingChart { pagesFocused = true }
             }
             .background(trioBackgroundColor)
             .tabViewStyle(.verticalPage)
+            // the pages own the crown, except while the chart scrubs
+            .focusable(!isScrubbingChart)
+            .focused($pagesFocused)
             .digitalCrownRotation($currentPage.doubleBinding(), from: 0, through: Double(lastPage), by: 1)
+            .modifier(ChartScrubEnd(
+                isScrubbing: $isScrubbingChart,
+                scrubSteps: $chartScrubSteps,
+                currentPage: currentPage,
+                chartPage: 1
+            ))
+            .onChange(of: isScrubbingChart) { _, scrubbing in
+                // hand the crown back to the pages on the next pass, once the chart has let go
+                guard !scrubbing else { return }
+                DispatchQueue.main.async { pagesFocused = true }
+            }
             .onChange(of: state.trend) { _, newTrend in
                 withAnimation {
                     updateRotation(for: newTrend)
@@ -444,4 +473,34 @@ struct TrioMainWatchView: View {
 
 #Preview {
     TrioMainWatchView()
+}
+
+/// Ends the chart's scrubbing, which hands the crown back to the pages: turning back past now, 10 seconds without a
+/// turn, or leaving the chart page. A tap on the chart ends it too.
+struct ChartScrubEnd: ViewModifier {
+    @Binding var isScrubbing: Bool
+    @Binding var scrubSteps: Double
+    let currentPage: Int
+    let chartPage: Int
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: scrubSteps) { _, steps in
+                if isScrubbing, steps < 0 { stop() }
+            }
+            .onChange(of: currentPage) { _, page in
+                if page != chartPage, isScrubbing { stop() }
+            }
+            // restarts with every turn
+            .task(id: isScrubbing ? scrubSteps : -2) {
+                guard isScrubbing else { return }
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled, isScrubbing { stop() }
+            }
+    }
+
+    private func stop() {
+        withAnimation { isScrubbing = false }
+        scrubSteps = 0
+    }
 }

@@ -230,10 +230,20 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             let tempTargetPresetObjects: [TempTargetStored] = try await CoreDataStack.shared
                 .getNSManagedObject(with: tempTargetPresetIds, context: context)
 
+            let markerTimes = await fetchTreatmentMarkerTimes()
+            let iobCobSeries = await fetchIobCobSeries()
+
             let watchState: WatchState = await context.perform {
                 var watchState = WatchState(date: Date())
                 watchState.snoozeUntilDate = UserDefaults.standard
                     .object(forKey: "UserNotificationsManager.snoozeUntilDate") as? Date ?? .distantPast
+
+                watchState.chartBoluses = markerTimes.boluses
+                watchState.chartSMBs = markerTimes.smbs
+                watchState.chartCarbs = markerTimes.carbs
+                watchState.chartIobCobDates = iobCobSeries.dates
+                watchState.chartIob = iobCobSeries.iob
+                watchState.chartCob = iobCobSeries.cob
 
                 // Set lastLoopDate
                 let lastLoopMinutes = Int((Date().timeIntervalSince(self.apsManager.lastLoopDate) - 30) / 60) + 1
@@ -519,6 +529,84 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    /// Boluses, SMBs and carb entries of the last 24 h, times only, for the watch chart's markers.
+    private func fetchTreatmentMarkerTimes() async -> (boluses: [TimeInterval], smbs: [TimeInterval], carbs: [TimeInterval]) {
+        let since = Date().addingTimeInterval(-24 * 60 * 60)
+        do {
+            let bolusContext = CoreDataStack.shared.newTaskContext()
+            bolusContext.name = "fetchTreatmentMarkerBoluses"
+            let bolusResults = try await CoreDataStack.shared.fetchEntitiesAsync(
+                ofType: PumpEventStored.self,
+                onContext: bolusContext,
+                predicate: NSPredicate(format: "timestamp >= %@ AND bolus != nil", since as NSDate),
+                key: "timestamp",
+                ascending: true,
+                relationshipKeyPathsForPrefetching: ["bolus"]
+            )
+            let (boluses, smbs): ([TimeInterval], [TimeInterval]) = try await bolusContext.perform {
+                guard let events = bolusResults as? [PumpEventStored] else {
+                    throw CoreDataError.fetchError(function: #function, file: #file)
+                }
+                var boluses: [TimeInterval] = []
+                var smbs: [TimeInterval] = []
+                for event in events {
+                    guard let timestamp = event.timestamp, let bolus = event.bolus else { continue }
+                    if bolus.isSMB {
+                        smbs.append(timestamp.timeIntervalSince1970)
+                    } else if !bolus.isExternal {
+                        boluses.append(timestamp.timeIntervalSince1970)
+                    }
+                }
+                return (boluses, smbs)
+            }
+
+            let carbContext = CoreDataStack.shared.newTaskContext()
+            carbContext.name = "fetchTreatmentMarkerCarbs"
+            let carbResults = try await CoreDataStack.shared.fetchEntitiesAsync(
+                ofType: CarbEntryStored.self,
+                onContext: carbContext,
+                predicate: NSPredicate.carbsForChart(since: since),
+                key: "date",
+                ascending: true
+            )
+            let carbs: [TimeInterval] = try await carbContext.perform {
+                guard let entries = carbResults as? [CarbEntryStored] else {
+                    throw CoreDataError.fetchError(function: #function, file: #file)
+                }
+                return entries.compactMap { $0.date?.timeIntervalSince1970 }
+            }
+            return (boluses, smbs, carbs)
+        } catch {
+            warning(.watch, "Fetching the watch chart's treatment markers failed", error: error)
+            return ([], [], [])
+        }
+    }
+
+    /// Each loop's IOB and COB of the last 24 h, as the phone's IOB/COB chart reads them, for the watch chart's scrub line.
+    private func fetchIobCobSeries() async -> (dates: [TimeInterval], iob: [Double], cob: [Double]) {
+        let context = CoreDataStack.shared.newTaskContext()
+        context.name = "fetchWatchChartIobCob"
+        let request = NSFetchRequest<OrefDetermination>(entityName: "OrefDetermination")
+        request.predicate = NSPredicate.determinationsForCobIobCharts(since: Date().addingTimeInterval(-24 * 60 * 60))
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \OrefDetermination.deliverAt, ascending: true)]
+        return await context.perform {
+            var dates: [TimeInterval] = []
+            var iob: [Double] = []
+            var cob: [Double] = []
+            do {
+                for determination in try context.fetch(request) {
+                    guard let date = determination.deliverAt else { continue }
+                    dates.append(date.timeIntervalSince1970)
+                    iob.append(determination.iob?.doubleValue ?? 0)
+                    cob.append(Double(determination.cob))
+                }
+            } catch {
+                warning(.watch, "Fetching the watch chart's IOB and COB failed", error: error)
+            }
+            return (dates, iob, cob)
+        }
+    }
+
     /// Fetches last pump event that is a non-external bolus from CoreData
     /// - Returns: NSManagedObjectIDs for last bolus
     func fetchLastBolus() async throws -> NSManagedObjectID? {
@@ -626,6 +714,12 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
 
         dictionary[WatchMessageKeys.forecastData] = forecastData
+        dictionary[WatchMessageKeys.chartBoluses] = state.chartBoluses
+        dictionary[WatchMessageKeys.chartSMBs] = state.chartSMBs
+        dictionary[WatchMessageKeys.chartCarbs] = state.chartCarbs
+        dictionary[WatchMessageKeys.chartIobCobDates] = state.chartIobCobDates
+        dictionary[WatchMessageKeys.chartIob] = state.chartIob
+        dictionary[WatchMessageKeys.chartCob] = state.chartCob
 
         dictionary[WatchMessageKeys.useCriticalAlertsWatch] = state.useCriticalAlertsWatch
         dictionary[WatchMessageKeys.watchSensorConfiguration] = state.watchSensorConfiguration

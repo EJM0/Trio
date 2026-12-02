@@ -24,6 +24,8 @@
         var tetheredFresh = false
         /// Opens on the glucose chart page.
         var opensChart = false
+        /// Scrubbed this many five-minute steps back on the chart page.
+        var scrubSteps: Double?
 
         @MainActor static let current: TrioOnWatchFixture? = {
             let arguments = ProcessInfo.processInfo.arguments
@@ -88,13 +90,23 @@
                 idle.phase = .starting
                 return .init(screen: .main, status: idle)
             case "main-in-control": return .init(screen: .main, status: holding)
-            case "chart-in-control":
+            case "chart-in-control",
+                 "chart-scrub":
                 holding.chartReadings = (0 ..< 36).map { index in
                     .init(date: ago(Double(35 - index) * 5), mgdl: Int(140 + 50 * sin(Double(index) / 6)))
                 }
                 holding.forecast = .init(start: now, lines: ["iob": (0 ..< 24).map { 150 + $0 * 4 }])
+                holding.watchModeSince = ago(120)
+                holding.treatmentMarkers = [
+                    .init(date: ago(95), kind: .bolus), .init(date: ago(95), kind: .carbs),
+                    .init(date: ago(50), kind: .smb), .init(date: ago(35), kind: .smb)
+                ]
+                holding.iobCobHistory = (0 ..< 24).map { index in
+                    .init(date: ago(Double(23 - index) * 5), iob: 2.5 - Double(index) * 0.08, cob: max(0, 40 - Double(index) * 2))
+                }
                 var fixture = TrioOnWatchFixture(screen: .main, status: holding)
                 fixture.opensChart = true
+                fixture.scrubSteps = name == "chart-scrub" ? 10 : nil
                 return fixture
             case "main-no-loop-yet":
                 holding.lastLoopAt = nil

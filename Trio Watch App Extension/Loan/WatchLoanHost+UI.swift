@@ -48,6 +48,7 @@ extension WatchLoanHost {
         status.eventualGlucose = loop.eventualGlucose
         status.reason = loop.reason
         status.forecast = loop.forecast
+        status.iobCobHistory = loop.iobCobHistory
         status.lastCycleResult = cycleInfo.lastResult
         status.watchModeSince = cycleInfo.holdingSince
         status.confirmedLoops = cycleInfo.confirmedLoops ?? 0
@@ -84,6 +85,11 @@ extension WatchLoanHost {
             status.tempTarget = Self.runningTempTarget(snapshot: snapshot, change: records.tempTargetChange, now: now)
             status.tempTargetPresets = snapshot.tempTargetPresets.map { .init(id: $0.id, name: $0.name) }
             status.recentDoses = recentBoluses(snapshot: snapshot, now: now)
+            status.treatmentMarkers = records.pumpEvents.values.map(\.record.dose).filter { $0.type == .bolus }.map {
+                WatchTreatmentMarker(date: $0.startDate, kind: $0.automatic ?? true ? .smb : .bolus)
+            } + records.carbs.filter { $0.isFPU != true && $0.carbs > 0 }.map {
+                WatchTreatmentMarker(date: $0.actualDate ?? $0.createdAt, kind: .carbs)
+            }
         }
         if let omnipod = pump as? OmniPumpManager {
             status.pumpLastContact = omnipod.lastSync
