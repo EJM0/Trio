@@ -105,7 +105,7 @@ enum BolusSafetyEvaluator {
         if bolusAmount > maxBolus {
             return .rejected(.exceedsMaxBolus(maxBolus: maxBolus))
         }
-        if let currentIOB = currentIOB {
+        if let currentIOB {
             if !skipped.contains(.maxIOB), (currentIOB + bolusAmount) > maxIOB {
                 return .rejected(.exceedsMaxIOB(currentIOB: currentIOB, maxIOB: maxIOB))
             }
@@ -115,8 +115,7 @@ enum BolusSafetyEvaluator {
         return .allowed
     }
 
-    /// The limits, then the recent-bolus check.
-    /// - Parameter overriding: as for `evaluateLimits`; `.recentBolus` skips the recent-bolus check.
+    /// - Parameter overriding: as in `evaluateLimits`; `.recentBolus` skips the recent-bolus check.
     static func evaluate(
         bolusAmount: Decimal,
         inputs: BolusSafetyInputs,
@@ -130,9 +129,8 @@ enum BolusSafetyEvaluator {
             overriding: overriding
         )
         guard limits == .allowed else { return limits }
-        if !overriding.filter(\.canBeOverridden).contains(.recentBolus),
-           inputs.totalRecentBolus >= bolusAmount * recentBolusThreshold
-        {
+        let skipped = overriding.filter(\.canBeOverridden)
+        if !skipped.contains(.recentBolus), inputs.totalRecentBolus >= bolusAmount * recentBolusThreshold {
             return .rejected(.recentBolusWithinWindow(totalRecent: inputs.totalRecentBolus))
         }
         return .allowed

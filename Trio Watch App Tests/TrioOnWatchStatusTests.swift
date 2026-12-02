@@ -25,6 +25,25 @@ import Testing
         .stopped(.superseded), .stopped(.foreignSession), .stopped(.resumeWindowPassed), .stopped(.unconfirmed)
     ]
 
+    @Test("Chart markers: sized by amount and capped, one size without one; the phone's before Start") func chartMarkers() {
+        func size(_ kind: WatchTreatmentMarker.Kind, _ amount: Double?) -> CGFloat {
+            WatchTreatmentMarker(date: now, kind: kind, amount: amount).size
+        }
+        #expect(size(.smb, 0.2) < size(.bolus, 1))
+        #expect(size(.bolus, 1) < size(.bolus, 5))
+        #expect(size(.bolus, 25) == 14)
+        #expect(size(.carbs, 20) < size(.carbs, 40))
+        #expect(size(.carbs, 200) == 14)
+        #expect(size(.bolus, nil) == 9)
+        #expect(size(.smb, nil) == 6)
+
+        var status = TrioOnWatchStatus()
+        status.watchModeSince = ago(60)
+        status.treatmentMarkers = [.init(date: ago(30), kind: .smb, amount: 0.3)]
+        let phone: [WatchTreatmentMarker] = [.init(date: ago(90), kind: .bolus), .init(date: ago(30), kind: .smb)]
+        #expect(status.chartMarkers(phone: phone) == [phone[0], status.treatmentMarkers[0]])
+    }
+
     @Test("Loop age uses the iOS ring rules, with the 30 s grace") func loopTier() {
         #expect(TrioOnWatchRules.loopTier(lastLoopAt: nil, now: now) == .unknown)
         #expect(TrioOnWatchRules.loopTier(lastLoopAt: now.addingTimeInterval(-330), now: now) == .fresh)
@@ -118,9 +137,9 @@ import Testing
         }
     }
 
-    @Test("Status page: battery only below 30 %, pod and unconfirmed notices") func notices() {
+    @Test("Status page: battery only below 25 %, pod and unconfirmed notices") func notices() {
         var watch = status(.inControl)
-        watch.battery = 0.31
+        watch.battery = 0.26
         #expect(!watch.rows(now: now).contains { $0.id == "battery" })
         watch.battery = 0.22
         #expect(watch.rows(now: now).contains { $0.id == "battery" })
@@ -132,6 +151,7 @@ import Testing
         watch.insulinSuspended = true
         #expect(pumpLines(watch).count == plain + 2, "suspended shows in the temp basal tile")
         #expect(watch.rows(now: now).first { $0.id == "pump" }?.tint == .loopRed)
+        #expect(watch.rows(now: now).first { $0.id == "pump" }?.lineTints.last == .secondary, "a pod end far off isn't red")
 
         #expect(!watch.rows(now: now).contains { $0.id == "loop" })
         watch.lastCycleAt = now
@@ -449,5 +469,20 @@ private extension HandOffStage {
     var isFailed: Bool {
         if case .failed = self { return true }
         return false
+    }
+}
+
+@Suite("Watch glucose chart") struct WatchGlucoseChartTests {
+    @Test("Y axis follows the phone's main chart") func yDomain() {
+        // top steps to 200, readings without forecast count 50 above, 25 padding
+        #expect(GlucoseChartView.yDomain(readings: [90, 140], forecast: [], lowLimit: 70, isMmol: false) == 25 ... 225)
+        #expect(GlucoseChartView.yDomain(readings: [90, 180], forecast: [], lowLimit: 70, isMmol: false) == 25 ... 325)
+        // the forecast counts at most 50 above the highest reading
+        #expect(GlucoseChartView.yDomain(readings: [90, 150], forecast: [400], lowLimit: 70, isMmol: false) == 25 ... 225)
+        // a low reading pulls the floor down
+        #expect(GlucoseChartView.yDomain(readings: [40, 150], forecast: [160], lowLimit: 70, isMmol: false) == 15 ... 225)
+        #expect(GlucoseChartView.yDomain(readings: [], forecast: [], lowLimit: 70, isMmol: false) == 14 ... 225)
+        let mmol = GlucoseChartView.yDomain(readings: [5, 8], forecast: [8.5], lowLimit: 3.9, isMmol: true)
+        #expect(abs(mmol.upperBound - 225 / WatchComplicationDefaults.mgdlPerMmol) < 0.001)
     }
 }

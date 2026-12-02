@@ -63,15 +63,15 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var forecastConeMax: [Double] = []
     var forecastLines: [String: [Double]] = [:] // "iob" / "cob" / "uam" / "zt" -> values
 
-    /// Epoch-second timestamps of the phone's boluses, SMBs and real carbs in the last 24 h, for the watch chart's
-    /// treatment markers. Times only — the amounts aren't needed to place the markers.
     var chartBoluses: [TimeInterval] = []
     var chartSMBs: [TimeInterval] = []
     var chartCarbs: [TimeInterval] = []
-    /// Each loop's IOB, COB and time over the last 24 h, for the chart's scrub line. Parallel, equal length.
+    var chartBolusAmounts: [Double] = []
+    var chartSMBAmounts: [Double] = []
+    var chartCarbAmounts: [Double] = []
+    var chartIobCobDates: [TimeInterval] = []
     var chartIob: [Double] = []
     var chartCob: [Double] = []
-    var chartIobCobDates: [TimeInterval] = []
 
     var snoozeUntilDate: Date = .distantPast
 
@@ -88,6 +88,16 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
             lhs.glucoseRangeTarget == rhs.glucoseRangeTarget &&
             lhs.glucoseColorScheme == rhs.glucoseColorScheme
         guard watchSensorIsEqual else { return false }
+        let chartIsEqual = lhs.chartBoluses == rhs.chartBoluses &&
+            lhs.chartSMBs == rhs.chartSMBs &&
+            lhs.chartCarbs == rhs.chartCarbs &&
+            lhs.chartBolusAmounts == rhs.chartBolusAmounts &&
+            lhs.chartSMBAmounts == rhs.chartSMBAmounts &&
+            lhs.chartCarbAmounts == rhs.chartCarbAmounts &&
+            lhs.chartIobCobDates == rhs.chartIobCobDates &&
+            lhs.chartIob == rhs.chartIob &&
+            lhs.chartCob == rhs.chartCob
+        guard chartIsEqual else { return false }
         return lhs.date == rhs.date &&
             lhs.currentGlucose == rhs.currentGlucose &&
             lhs.trend == rhs.trend &&
@@ -188,9 +198,12 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(chartBoluses)
         hasher.combine(chartSMBs)
         hasher.combine(chartCarbs)
+        hasher.combine(chartBolusAmounts)
+        hasher.combine(chartSMBAmounts)
+        hasher.combine(chartCarbAmounts)
+        hasher.combine(chartIobCobDates)
         hasher.combine(chartIob)
         hasher.combine(chartCob)
-        hasher.combine(chartIobCobDates)
         hasher.combine(snoozeUntilDate)
     }
 }

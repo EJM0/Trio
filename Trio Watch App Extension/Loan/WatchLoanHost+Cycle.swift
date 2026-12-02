@@ -498,6 +498,16 @@ extension WatchLoanHost {
         loop.cob = outputs.meal?.mealCOB
         loop.eventualGlucose = outputs.determination?.eventualBG
         loop.reason = outputs.determination?.reason
+        if let iob = loop.iob {
+            let date = outputs.determination?.deliverAt ?? env.now()
+            loop.iobCobHistory = loop.iobCobHistory.filter { date.timeIntervalSince($0.date) < 24 * 60 * 60 } + [
+                WatchIobCobPoint(
+                    date: date,
+                    iob: Double(truncating: iob as NSNumber),
+                    cob: Double(truncating: (loop.cob ?? 0) as NSNumber)
+                )
+            ]
+        }
         loop.forecast = outputs.determination?.predictions.map { predictions in
             TrioOnWatchStatus.Forecast(
                 start: outputs.determination?.deliverAt ?? env.now(),
@@ -555,11 +565,11 @@ extension WatchLoanHost {
         let insulin = recent.insulin.compactMap { event -> WatchTreatmentMarker? in
             guard event.type == .bolus || event.type == .smb else { return nil }
             let kind: WatchTreatmentMarker.Kind = event.type == .smb || event.isSMB == true ? .smb : .bolus
-            return WatchTreatmentMarker(id: "insulin-\(event.id)", date: event.timestamp, kind: kind)
+            return WatchTreatmentMarker(date: event.timestamp, kind: kind, amount: event.amount.map { Double(truncating: $0 as NSNumber) })
         }
         let carbs = recent.carbs.map { entry -> WatchTreatmentMarker in
             let date = entry.actualDate ?? entry.createdAt
-            return WatchTreatmentMarker(id: "carbs-\(entry.id ?? "\(date.timeIntervalSince1970)")", date: date, kind: .carbs)
+            return WatchTreatmentMarker(date: date, kind: .carbs, amount: Double(truncating: entry.carbs as NSNumber))
         }
         WatchState.shared.treatmentMarkers = insulin + carbs
     }
@@ -796,6 +806,7 @@ extension WatchLoanHost {
             batch.lastLoopAt = cycleInfo.lastConfirmedCycleAt
             batch.podDeactivatedAt = cycleInfo.podDeactivatedAt
             batch.boostState = BoostLoanState.export()
+            batch.loopStatus = loopStatusForPhone()
             let data = try batch.encoded()
             env.transport.send([WatchLoanWireKey.records: data])
             WatchLogger.shared.info(

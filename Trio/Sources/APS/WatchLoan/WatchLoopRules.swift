@@ -20,7 +20,7 @@ enum WatchLoopPolicy {
     /// A cycle confirms the pump's state only with a status at most this old; the kit refreshes older ones.
     static let pumpStatusMaxAge: TimeInterval = 6 * 60
     static let quietWakeStatusAge: TimeInterval = 2 * 60
-    static let batteryWarningLevel: Float = 0.2
+    static let batteryWarningLevel: Float = 0.15
     static let batteryCriticalLevel: Float = 0.1
     /// Readings closer than this to the previous one are dropped, as the phone's glucose store does.
     static let glucoseFilterTime: TimeInterval = 3.5 * 60

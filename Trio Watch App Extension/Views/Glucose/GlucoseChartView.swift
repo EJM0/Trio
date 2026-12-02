@@ -6,17 +6,17 @@ import WatchKit
 struct GlucoseChartView: View {
     let state: WatchState
     let glucoseValues: [(date: Date, glucose: Double, color: Color)]
-    /// Scrubbing back in time with the Digital Crown, in five-minute steps; tap the chart to start and to stop.
-    /// As LoopFollow's watch app does it (nightscout/LoopFollow PR 785, AGPL-3.0), by way of Kristin Kandschur's
-    /// feature/untethered-plus. Owned by the main view, which owns the crown: one crown binding that scrubs here and
-    /// turns pages otherwise (see `ChartScrubEnd`).
+    /// Scrubbing back in time with the Digital Crown, in five-minute steps; a tap starts and ends it. Owned by the
+    /// main view, which owns the crown (see `ChartScrubEnd`). After nightscout/LoopFollow PR 785, by way of EJM0's
+    /// Trio on Watch branch.
     @Binding var isScrubbing: Bool
     @Binding var scrubSteps: Double
-    /// The chart takes the crown by focus while scrubbing (the vertical pages take it otherwise, by themselves)
-    /// and gives it back when scrubbing ends.
     @FocusState private var crownFocused: Bool
     /// Nil shows the phone's forecast.
     var forecast: Forecast? = nil
+    /// Nil shows the phone's markers and IOB/COB.
+    var markers: [WatchTreatmentMarker]? = nil
+    var iobCob: [WatchIobCobPoint]? = nil
 
     struct Forecast: Equatable {
         var start: Date?
@@ -34,36 +34,26 @@ struct GlucoseChartView: View {
         )
     }
 
-    /// This chart's own zoom, kept across launches — see `WatchChartTimeWindow`.
-    @AppStorage(WatchChartTimeWindow.fullScreenStorageKey) private var timeWindow: WatchChartTimeWindow = .oneHour
+    @AppStorage(TimeWindow.storageKey) private var timeWindow: TimeWindow = .threeHours
 
-    typealias TimeWindow = WatchChartTimeWindow
+    enum TimeWindow: Int {
+        case oneHour = 1
+        case threeHours = 3
+        case sixHours = 6
+        case twelveHours = 12
+        case twentyFourHours = 24
 
-    private var scrubOffset: TimeInterval { isScrubbing ? max(0, scrubSteps) * 300 : 0 }
+        static let storageKey = "watchChartTimeWindow"
 
-    /// Back to the oldest reading the phone sent (24 hours).
-    static func maxScrubSteps(_ glucoseValues: [(date: Date, glucose: Double, color: Color)]) -> Double {
-        guard let oldest = glucoseValues.first?.date else { return 1 }
-        return max(1, (Date().timeIntervalSince(oldest) / 300).rounded(.down))
-    }
-
-    /// The time the scrub line points at: where "now" sits when not scrubbing.
-    private var scrubDate: Date { Date().addingTimeInterval(-scrubOffset) }
-
-    /// The phone's low and high glucose and current target, in the display units.
-    private var range: WatchGlucoseRange { state.glucoseRange }
-    private var lowLine: Double { range.display(NSDecimalNumber(decimal: range.low).intValue) }
-    private var highLine: Double { range.display(NSDecimalNumber(decimal: range.high).intValue) }
-    private var targetLine: Double { range.display(NSDecimalNumber(decimal: range.target).intValue) }
-    /// With the dynamic glucose colors, each line in the color a reading at its value gets, as the readings are drawn;
-    /// red and yellow with the static ones.
-    private var isDynamicScheme: Bool { GlucoseColorScheme(rawValue: range.colorScheme) == .dynamicColor }
-    private var lowLineColor: Color {
-        isDynamicScheme ? range.color(NSDecimalNumber(decimal: range.low).intValue) : .red
-    }
-
-    private var highLineColor: Color {
-        isDynamicScheme ? range.color(NSDecimalNumber(decimal: range.high).intValue) : .yellow
+        var next: TimeWindow {
+            switch self {
+            case .oneHour: return .threeHours
+            case .threeHours: return .sixHours
+            case .sixHours: return .twelveHours
+            case .twelveHours: return .twentyFourHours
+            case .twentyFourHours: return .oneHour
+            }
+        }
     }
 
     private var futureOffset: TimeInterval {
@@ -77,9 +67,7 @@ struct GlucoseChartView: View {
         }
     }
 
-    /// The forecast's part of the window. The phone sends two hours of it, which in the one-hour window left no
-    /// past at all, and the chart said "No glucose readings": at least an hour of readings stays, or half the window
-    /// when it is shorter. From three hours up, as before.
+    /// The forecast's part of the window: at least an hour of readings stays, or half the window when it is shorter.
     private var shownFuture: TimeInterval {
         let window = Double(timeWindow.rawValue) * 3600
         return min(futureOffset, max(window - 3600, window / 2))
@@ -90,8 +78,19 @@ struct GlucoseChartView: View {
         return -(totalWindowDuration - shownFuture)
     }
 
+    private var scrubOffset: TimeInterval { isScrubbing ? max(0, scrubSteps) * 300 : 0 }
+
+    /// Where the scrub line points; "now" when not scrubbing.
+    private var scrubDate: Date { Date().addingTimeInterval(-scrubOffset) }
+
+    /// Back to the oldest reading.
+    static func maxScrubSteps(_ glucoseValues: [(date: Date, glucose: Double, color: Color)]) -> Double {
+        guard let oldest = glucoseValues.first?.date else { return 1 }
+        return max(1, (Date().timeIntervalSince(oldest) / 300).rounded(.down))
+    }
+
     private var xAxisDomain: ClosedRange<Date> {
-        let now = Date().addingTimeInterval(-scrubOffset)
+        let now = scrubDate
         let startDate = now.addingTimeInterval(pastOffset)
         let endDate = now.addingTimeInterval(shownFuture)
         return startDate ... max(now, endDate)
@@ -102,7 +101,20 @@ struct GlucoseChartView: View {
         return glucoseValues.filter { domain.contains($0.date) }
     }
 
-    /// The reading nearest the scrub line, within half a reading's spacing either way.
+    private var range: WatchGlucoseRange { state.glucoseRange }
+    private var lowLine: Double { range.display(NSDecimalNumber(decimal: range.low).intValue) }
+    private var highLine: Double { range.display(NSDecimalNumber(decimal: range.high).intValue) }
+    private var targetLine: Double { range.display(NSDecimalNumber(decimal: range.target).intValue) }
+    /// With the dynamic colors, each line in the color a reading at its value gets; red and yellow otherwise.
+    private var isDynamicScheme: Bool { GlucoseColorScheme(rawValue: range.colorScheme) == .dynamicColor }
+    private var lowLineColor: Color { isDynamicScheme ? range.color(NSDecimalNumber(decimal: range.low).intValue) : .red }
+    private var highLineColor: Color {
+        isDynamicScheme ? range.color(NSDecimalNumber(decimal: range.high).intValue) : .yellow
+    }
+
+    private var shownMarkers: [WatchTreatmentMarker] { markers ?? state.phoneTreatmentMarkers }
+
+    /// The reading nearest the scrub line, within half a reading's spacing.
     private var scrubReading: (date: Date, glucose: Double, color: Color)? {
         let marker = scrubDate
         guard let nearest = glucoseValues.min(by: {
@@ -111,19 +123,13 @@ struct GlucoseChartView: View {
         return abs(nearest.date.timeIntervalSince(marker)) <= 150 ? nearest : nil
     }
 
-    /// IOB and COB of the loop nearest the scrub line, within 2.5 minutes either way, as the phone's chart finds them.
+    /// IOB and COB of the loop nearest the scrub line, within 2.5 minutes, as the phone's chart finds them.
     private var scrubIobCob: WatchIobCobPoint? {
         let marker = scrubDate
-        let points = state.phoneIobCob + state.ownIobCob
-        guard let nearest = points.min(by: {
+        guard let nearest = (iobCob ?? state.phoneIobCob).min(by: {
             abs($0.date.timeIntervalSince(marker)) < abs($1.date.timeIntervalSince(marker))
         }) else { return nil }
         return abs(nearest.date.timeIntervalSince(marker)) <= 150 ? nearest : nil
-    }
-
-    /// The watch's own history while it loops, else the phone's.
-    private var markers: [WatchTreatmentMarker] {
-        state.treatmentMarkers.isEmpty ? state.phoneTreatmentMarkers : state.treatmentMarkers
     }
 
     struct ForecastConePoint: Identifiable {
@@ -187,45 +193,31 @@ struct GlucoseChartView: View {
         }
     }
 
-    private var yAxisBounds: (min: Double, max: Double)? {
-        // typed: four untyped sums are the kind the arm64_32 archive gives up type-checking
-        // the forecast as far as the window shows it, so a cut-off part doesn't stretch the axis
-        let domain = xAxisDomain
-        let readings: [Double] = filteredValues.map(\.glucose)
-        let cone: [Double] = forecastConePoints.filter { domain.contains($0.date) }.flatMap { [$0.min, $0.max] }
-        let lines: [Double] = forecastLinePoints.filter { domain.contains($0.date) }.map(\.value)
-        let values: [Double] = readings + cone + lines + [lowLine, highLine]
-
-        guard let minValue = values.min(),
-              let maxValue = values.max()
-        else {
-            return nil
-        }
-        return (minValue, maxValue)
-    }
-
     private var yAxisDomain: ClosedRange<Double> {
-        guard let bounds = yAxisBounds else { return 0 ... 1 }
-        // as on the watch face: 0.5 mmol/L or 10 mg/dL past the readings and lines; a fixed 10 was mg/dL only,
-        // and in mmol/L left the readings squeezed into a band in the middle
-        let padding = range.isMmol ? 0.5 : 10
-        return (bounds.min - padding) ... (bounds.max + padding)
+        let range = state.glucoseRange
+        let low = state.lowGlucoseLimit
+            ?? NSDecimalNumber(decimal: range.isMmol ? range.low.asMmolL : range.low).doubleValue
+        return Self.yDomain(
+            readings: filteredValues.map(\.glucose),
+            forecast: forecastConePoints.flatMap { [$0.min, $0.max] } + forecastLinePoints.map(\.value),
+            lowLimit: low,
+            isMmol: range.isMmol
+        )
     }
 
-    private var yAxisValues: [Double] {
-        guard let bounds = yAxisBounds else { return [] }
-        guard bounds.min != bounds.max else { return [bounds.min] }
-        let middle = roundedUpMiddle(for: bounds)
-        return [bounds.min, middle, bounds.max].reduce(into: [Double]()) { values, value in
-            guard !values.contains(where: { abs($0 - value) < 0.0001 }) else { return }
-            values.append(value)
+    /// As the phone's main chart (`updateGlucoseChartYAxis`, `paddedGlucoseYDomain`), in the shown units.
+    static func yDomain(readings: [Double], forecast: [Double], lowLimit: Double, isMmol: Bool) -> ClosedRange<Double> {
+        let scale = isMmol ? 1 / WatchComplicationDefaults.mgdlPerMmol : 1
+        let pad = 25 * scale
+        guard let minGlucose = readings.min(), let maxGlucose = readings.max() else {
+            return (39 * scale - pad) ... (200 * scale + pad)
         }
-    }
-
-    private func roundedUpMiddle(for bounds: (min: Double, max: Double)) -> Double {
-        let step = bounds.max < 40 ? 0.1 : 1
-        let middle = (bounds.min + bounds.max) / 2
-        return ceil(middle / step) * step
+        let maxForecast = min(forecast.max() ?? maxGlucose + 50 * scale, maxGlucose + 50 * scale)
+        let maxOverall = max(maxGlucose, maxForecast) / scale
+        let ceiling: Double = maxOverall <= 200 ? 200 : maxOverall <= 225 ? 250 : maxOverall <= 275 ? 300 :
+            maxOverall <= 325 ? 350 : 400
+        let floor = min(min(minGlucose, forecast.min() ?? minGlucose), lowLimit - 20 * scale)
+        return (floor - pad) ... (ceiling * scale + pad)
     }
 
     private func formattedYAxisLabel(for glucose: Double) -> String {
@@ -265,7 +257,7 @@ struct GlucoseChartView: View {
                         .symbolSize(glucosePointSize)
                     }
 
-                    TreatmentMarks(markers: markers, glucose: filteredValues)
+                    TreatmentMarks(markers: shownMarkers, glucose: filteredValues)
 
                     if state.showForecast {
                         if state.isForecastCone {
@@ -301,7 +293,7 @@ struct GlucoseChartView: View {
                 .chartXScale(domain: xAxisDomain)
                 .chartYAxisLabel(isScrubbing ? "" : "\(timeWindow.rawValue) h", alignment: .topLeading)
                 .chartYAxis {
-                    AxisMarks(position: .trailing, values: yAxisValues) { value in
+                    AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
                         AxisGridLine(stroke: .init(lineWidth: 0.65, dash: [2, 3]))
                             .foregroundStyle(Color.white.opacity(0.25))
 
@@ -315,11 +307,8 @@ struct GlucoseChartView: View {
                     }
                 }
                 .chartYScale(domain: yAxisDomain)
-                // `withAnimation` doesn't reach an `@AppStorage` write, so the chart animates itself —
-                // on zoom and whenever new readings or a new forecast arrive.
+                // an @AppStorage write doesn't animate through withAnimation
                 .animation(.easeInOut, value: timeWindow)
-                .animation(.easeInOut, value: glucoseValues.last?.date)
-                .animation(.easeInOut, value: state.forecastStartDate)
                 .chartPlotStyle { plotContent in
                     plotContent
                         .background(
@@ -336,9 +325,9 @@ struct GlucoseChartView: View {
         }
         .padding(.horizontal, 6)
         .contentShape(Rectangle())
-        // tap: scrub with the crown, tap again: back to now; a long press changes the time span
+        // a tap scrubs with the crown and a second one goes back to now; a long press changes the time span
         .onLongPressGesture {
-            timeWindow = timeWindow.nextFullScreen
+            timeWindow = timeWindow.next
         }
         .onTapGesture {
             scrubSteps = 0
@@ -348,7 +337,7 @@ struct GlucoseChartView: View {
         .focused($crownFocused)
         .digitalCrownRotation(
             $scrubSteps,
-            // one step below now ends scrubbing
+            // one step past now ends scrubbing
             from: -1,
             through: Self.maxScrubSteps(glucoseValues),
             by: 1,
@@ -356,7 +345,6 @@ struct GlucoseChartView: View {
             isContinuous: false,
             isHapticFeedbackEnabled: true
         )
-        // focus follows scrubbing both ways, also when the main view ends it (timeout, past now, page change)
         .onChange(of: isScrubbing) { _, scrubbing in
             if scrubbing {
                 // once the chart is focusable, on the next pass
@@ -368,8 +356,7 @@ struct GlucoseChartView: View {
         }
     }
 
-    /// Time and glucose at the scrub line, and under them that loop's IOB and COB (Kristin Kandschur's
-    /// feature/untethered-fallback, 1762e75a0 and 2675cff19).
+    /// Time and glucose at the scrub line, and that loop's IOB and COB.
     private var scrubHeader: some View {
         VStack(spacing: 0) {
             HStack {
@@ -381,11 +368,7 @@ struct GlucoseChartView: View {
                 .foregroundStyle(.secondary)
                 Spacer()
                 Label {
-                    if let reading = scrubReading {
-                        Text(formattedGlucose(reading.glucose))
-                    } else {
-                        Text("–")
-                    }
+                    Text(scrubReading.map { formattedGlucose($0.glucose) } ?? "--")
                 } icon: {
                     Image(systemName: "drop.fill")
                 }
@@ -393,18 +376,17 @@ struct GlucoseChartView: View {
             }
             .font(.system(.headline, design: .rounded))
             .labelStyle(CompactLabelStyle())
-            // IOB and COB at that time, as on the phone's chart
             if let point = scrubIobCob {
                 HStack {
                     Label {
-                        Text(String(format: "%.2f U", point.iob))
+                        Text(TrioOnWatchRules.insulin(Decimal(point.iob)))
                     } icon: {
                         Image(systemName: "syringe.fill")
                     }
                     .foregroundStyle(Color.insulin)
                     Spacer()
                     Label {
-                        Text("\(Int(point.cob.rounded())) g")
+                        Text(String(localized: "\(Int(point.cob.rounded())) g", comment: "Carbs on board in grams"))
                     } icon: {
                         Image(systemName: "fork.knife")
                     }
@@ -420,7 +402,7 @@ struct GlucoseChartView: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.6)))
     }
 
-    /// Icon and value close together, so both fit beside each other on a small watch.
+    /// Icon and value close together, so both fit side by side on a small watch.
     private struct CompactLabelStyle: LabelStyle {
         func makeBody(configuration: Configuration) -> some View {
             HStack(spacing: 3) {
@@ -435,6 +417,85 @@ struct GlucoseChartView: View {
     }
 }
 
+/// A bolus, SMB or carb entry, placed on the glucose chart.
+struct WatchTreatmentMarker: Equatable {
+    enum Kind { case bolus, smb, carbs }
+    let date: Date
+    let kind: Kind
+    /// Units or grams; nil from a phone build that sends times only.
+    var amount: Double? = nil
+
+    /// The phone's chart grows its triangles with the amount (`MainChartHelper.Config`); here at about two thirds,
+    /// capped so a large dose doesn't cover the readings. One size per kind without an amount.
+    var size: CGFloat {
+        switch kind {
+        case .bolus,
+             .smb:
+            guard let amount else { return kind == .smb ? 6 : 9 }
+            return min(4 + 1.2 * amount, 14)
+        case .carbs:
+            guard let amount else { return 9 }
+            return min(4 + 0.2 * amount, 14)
+        }
+    }
+}
+
+/// IOB and COB at one loop, for the chart's scrub header.
+struct WatchIobCobPoint: Equatable {
+    let date: Date
+    let iob: Double
+    let cob: Double
+}
+
+/// As on the phone's main chart: a blue triangle pointing down above the reading for insulin, an orange one pointing
+/// up below it for carbs, sized by the amount.
+struct TreatmentMarks: ChartContent {
+    let markers: [WatchTreatmentMarker]
+    let glucose: [(date: Date, glucose: Double, color: Color)]
+
+    private struct Placed: Identifiable {
+        let marker: WatchTreatmentMarker
+        let y: Double
+        var id: String { "\(marker.kind)-\(marker.date.timeIntervalSince1970)" }
+    }
+
+    var body: some ChartContent {
+        ForEach(placed) { placed in
+            PointMark(x: .value("Time", placed.marker.date), y: .value("Glucose", placed.y))
+                .symbol {
+                    switch placed.marker.kind {
+                    case .bolus,
+                         .smb:
+                        Image(systemName: "arrowtriangle.down.fill")
+                            .font(.system(size: placed.marker.size))
+                            .foregroundStyle(Color.insulin)
+                            .offset(y: -(placed.marker.size / 2 + 4))
+                    case .carbs:
+                        Image(systemName: "arrowtriangle.up.fill")
+                            .font(.system(size: placed.marker.size))
+                            .foregroundStyle(Color.orange)
+                            .offset(y: placed.marker.size / 2 + 4)
+                    }
+                }
+        }
+    }
+
+    /// Each marker on the reading nearest to it; none without a reading within 15 minutes.
+    private var placed: [Placed] {
+        guard let start = glucose.first?.date else { return [] }
+        var seen = Set<String>()
+        return markers.filter { $0.date >= start }.compactMap { marker -> Placed? in
+            func gap(_ reading: (date: Date, glucose: Double, color: Color)) -> TimeInterval {
+                abs(reading.date.timeIntervalSince(marker.date))
+            }
+            guard let nearest = glucose.min(by: { gap($0) < gap($1) }), gap(nearest) <= 15 * 60 else { return nil }
+            let placed = Placed(marker: marker, y: nearest.glucose)
+            // ForEach needs unique ids
+            return seen.insert(placed.id).inserted ? placed : nil
+        }
+    }
+}
+
 extension TrioOnWatchStatus {
     /// The graph's readings in watch mode: the phone's from before the grant's first reading, then the watch's,
     /// coloured by the phone's glucose limits and colour scheme (`color`).
@@ -446,6 +507,12 @@ extension TrioOnWatchStatus {
         return phone.filter { $0.date < first } + chartReadings.map { reading in
             (reading.date, display(reading.mgdl), color(reading.mgdl))
         }
+    }
+
+    /// The phone's markers from before Start, then the watch's own.
+    func chartMarkers(phone: [WatchTreatmentMarker]) -> [WatchTreatmentMarker] {
+        guard let since = watchModeSince else { return phone + treatmentMarkers }
+        return phone.filter { $0.date < since } + treatmentMarkers
     }
 
     /// The watch's forecast as the graph draws it; empty before the watch's first loop, not the phone's old one.

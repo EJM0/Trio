@@ -48,6 +48,7 @@ extension WatchLoanHost {
         status.eventualGlucose = loop.eventualGlucose
         status.reason = loop.reason
         status.forecast = loop.forecast
+        status.iobCobHistory = loop.iobCobHistory
         status.lastCycleResult = cycleInfo.lastResult
         status.watchModeSince = cycleInfo.holdingSince
         status.confirmedLoops = cycleInfo.confirmedLoops ?? 0
@@ -93,6 +94,19 @@ extension WatchLoanHost {
             status.tempTarget = Self.runningTempTarget(snapshot: snapshot, change: records.tempTargetChange, now: now)
             status.tempTargetPresets = snapshot.tempTargetPresets.map { .init(id: $0.id, name: $0.name) }
             status.recentDoses = recentBoluses(snapshot: snapshot, now: now)
+            status.treatmentMarkers = records.pumpEvents.values.map(\.record.dose).filter { $0.type == .bolus }.map {
+                WatchTreatmentMarker(
+                    date: $0.startDate,
+                    kind: $0.automatic ?? true ? .smb : .bolus,
+                    amount: $0.deliveredUnits ?? $0.programmedUnits
+                )
+            } + records.carbs.filter { $0.isFPU != true && $0.carbs > 0 }.map {
+                WatchTreatmentMarker(
+                    date: $0.actualDate ?? $0.createdAt,
+                    kind: .carbs,
+                    amount: Double(truncating: $0.carbs as NSNumber)
+                )
+            }
         }
         if let omnipod = pump as? OmniPumpManager {
             status.pumpLastContact = omnipod.lastSync
@@ -164,6 +178,24 @@ extension WatchLoanHost {
                 )
             }
         return (phone + watch).sorted { $0.date > $1.date }
+    }
+
+    /// The latest cycle's values for the phone's Home; nil before the first cycle.
+    func loopStatusForPhone() -> WatchLoanLoopStatus? {
+        let status = uiStatus()
+        guard let at = status.lastCycleAt else { return nil }
+        return WatchLoanLoopStatus(
+            at: at,
+            iob: status.iob,
+            cob: status.cob,
+            eventualGlucose: status.eventualGlucose,
+            tempBasalRate: status.tempBasalRate,
+            tempBasalEndsAt: status.tempBasalEndsAt,
+            insulinSuspended: status.insulinSuspended,
+            reservoir: status.reservoir,
+            reservoirAboveReadingLimit: status.reservoirAboveReadingLimit,
+            podEndsAt: status.podEndsAt
+        )
     }
 
     /// Asks the phone for the facts Start shows. Nil when it doesn't answer in time.

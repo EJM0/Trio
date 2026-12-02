@@ -968,25 +968,33 @@ import WidgetKit
             forecastLines = forecastPayload[WatchMessageKeys.forecastLines] as? [String: [Double]] ?? [:]
         }
 
-        // the phone's carbs and boluses, times only, for the chart's markers
-        if let carbs = message[WatchMessageKeys.chartCarbs] as? [TimeInterval],
-           let boluses = message[WatchMessageKeys.chartBoluses] as? [TimeInterval],
-           let smbs = message[WatchMessageKeys.chartSMBs] as? [TimeInterval]
+        if let boluses = message[WatchMessageKeys.chartBoluses] as? [TimeInterval],
+           let smbs = message[WatchMessageKeys.chartSMBs] as? [TimeInterval],
+           let carbs = message[WatchMessageKeys.chartCarbs] as? [TimeInterval]
         {
-            func markers(_ times: [TimeInterval], _ kind: WatchTreatmentMarker.Kind) -> [WatchTreatmentMarker] {
-                times.map { WatchTreatmentMarker(id: "\(kind)-\($0)", date: Date(timeIntervalSince1970: $0), kind: kind) }
+            // amounts from a phone build that sends them; without, the markers keep one size
+            func markers(
+                _ times: [TimeInterval],
+                _ amountsKey: String,
+                _ kind: WatchTreatmentMarker.Kind
+            ) -> [WatchTreatmentMarker] {
+                let amounts = (message[amountsKey] as? [Double]).flatMap { $0.count == times.count ? $0 : nil }
+                return times.indices.map {
+                    WatchTreatmentMarker(date: Date(timeIntervalSince1970: times[$0]), kind: kind, amount: amounts?[$0])
+                }
             }
-            phoneTreatmentMarkers = markers(boluses, .bolus) + markers(smbs, .smb) + markers(carbs, .carbs)
+            phoneTreatmentMarkers = markers(boluses, WatchMessageKeys.chartBolusAmounts, .bolus)
+                + markers(smbs, WatchMessageKeys.chartSMBAmounts, .smb)
+                + markers(carbs, WatchMessageKeys.chartCarbAmounts, .carbs)
         }
 
-        // the phone's per-loop IOB and COB, for the chart's scrub line
         if let dates = message[WatchMessageKeys.chartIobCobDates] as? [TimeInterval],
            let iob = message[WatchMessageKeys.chartIob] as? [Double],
            let cob = message[WatchMessageKeys.chartCob] as? [Double],
            dates.count == iob.count, dates.count == cob.count
         {
-            phoneIobCob = dates.indices.map { index in
-                WatchIobCobPoint(date: Date(timeIntervalSince1970: dates[index]), iob: iob[index], cob: cob[index])
+            phoneIobCob = dates.indices.map {
+                WatchIobCobPoint(date: Date(timeIntervalSince1970: dates[$0]), iob: iob[$0], cob: cob[$0])
             }
         }
 
