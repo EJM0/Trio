@@ -176,9 +176,10 @@ struct LoanCarbsSavedView: View {
     }
 }
 
-/// W9 while in control: the loan's override or temp target presets. Tapping one starts it (G-M5); the running one
-/// can be stopped. Starting and stopping use the watch's own record store, synced back to the phone at the loan's end.
-struct LoanAdjustmentSheet: View {
+/// W9: the override or temp target presets; tapping one starts it (G-M5), the running one can be stopped. While the
+/// watch is in control, starting and stopping use the watch's own record store, synced back to the phone at the
+/// loan's end. Otherwise they are requests to the phone, and `onDone` hands over to the screen awaiting its answer.
+struct AdjustmentSheet: View {
     enum Kind {
         case override
         case tempTarget
@@ -189,6 +190,10 @@ struct LoanAdjustmentSheet: View {
     let stop: () async -> Bool
     var presets: [TrioOnWatchStatus.Preset] = []
     var start: (String) async -> Bool = { _ in false }
+    /// Only the watch's own loop knows when the running one ends.
+    var showsEndTime = true
+    /// Called after a successful start or stop instead of showing the result.
+    var onDone: (() -> Void)?
     @State private var showingConfirmation = false
     @State private var presetToStart: TrioOnWatchStatus.Preset?
     @State private var result: ActionResult?
@@ -203,20 +208,23 @@ struct LoanAdjustmentSheet: View {
                 )
                 VStack(alignment: .leading) {
                     Text(name).font(.headline)
-                    Text(adjustment.endsAt.map {
-                        String(
-                            localized: "Runs until \($0.formatted(date: .omitted, time: .shortened))",
-                            comment: "Watch: end time of the running override or temp target"
-                        )
-                    } ?? String(localized: "No end time", comment: "Watch: override without an end"))
-                        .font(.footnote)
+                    if showsEndTime {
+                        Text(adjustment.endsAt.map {
+                            String(
+                                localized: "Runs until \($0.formatted(date: .omitted, time: .shortened))",
+                                comment: "Watch: end time of the running override or temp target"
+                            )
+                        } ?? String(localized: "No end time", comment: "Watch: override without an end"))
+                            .font(.footnote)
+                    }
                 }
                 .accessibilityElement(children: .combine)
 
                 Button(kind == .override ? String(localized: "Stop Override") : String(localized: "Stop Temp Target")) {
                     showingConfirmation = true
                 }
-                .tint(.loopRed)
+                .foregroundStyle(.white)
+                .listRowBackground(Color.loopRed.clipShape(RoundedRectangle(cornerRadius: 8)))
                 .confirmationDialog(
                     kind == .override
                         ? String(localized: "Override to Stop")
@@ -226,7 +234,9 @@ struct LoanAdjustmentSheet: View {
                 ) {
                     Button(String(localized: "Stop"), role: .destructive) {
                         Task {
-                            result = await stop()
+                            let stopped = await stop()
+                            if stopped, let onDone { return onDone() }
+                            result = stopped
                                 ? .success(
                                     kind == .override
                                         ? String(localized: "Override stopped.", comment: "Watch: override stopped")
@@ -281,7 +291,9 @@ struct LoanAdjustmentSheet: View {
         ) { preset in
             Button(String(localized: "Start")) {
                 Task {
-                    result = await start(preset.id)
+                    let started = await start(preset.id)
+                    if started, let onDone { return onDone() }
+                    result = started
                         ? .success(String(localized: "\(preset.name) started.", comment: "Watch: preset started"))
                         : .failure(String(
                             localized: "Trio on Watch couldn't save. Nothing was changed.",

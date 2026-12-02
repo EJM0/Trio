@@ -371,7 +371,7 @@ struct TrioMainWatchView: View {
             }
             .sheet(isPresented: $showingOverrideSheet) {
                 if let loan, loanActive {
-                    LoanAdjustmentSheet(
+                    AdjustmentSheet(
                         kind: .override,
                         adjustment: loan.override,
                         stop: loanActions.stopOverride,
@@ -379,18 +379,25 @@ struct TrioMainWatchView: View {
                         start: loanActions.startOverride
                     )
                 } else {
-                    OverridePresetsView(
-                        state: state,
-                        overridePresets: state.overridePresets
-                    ) {
-                        showingOverrideSheet = false
-                        navigationPath.append(NavigationDestinations.acknowledgmentPending)
-                    }
+                    AdjustmentSheet(
+                        kind: .override,
+                        adjustment: state.overridePresets.first(where: \.isEnabled).map { .init(name: $0.name) },
+                        stop: { state.sendCancelOverrideRequest()
+                            return true },
+                        presets: state.overridePresets.map { .init(id: $0.name, name: $0.name) },
+                        start: { state.sendActivateOverrideRequest(presetName: $0)
+                            return true },
+                        showsEndTime: false,
+                        onDone: {
+                            showingOverrideSheet = false
+                            navigationPath.append(NavigationDestinations.acknowledgmentPending)
+                        }
+                    )
                 }
             }
             .sheet(isPresented: $showingTempTargetSheet) {
                 if let loan, loanActive {
-                    LoanAdjustmentSheet(
+                    AdjustmentSheet(
                         kind: .tempTarget,
                         adjustment: loan.tempTarget,
                         stop: loanActions.stopTempTarget,
@@ -398,13 +405,20 @@ struct TrioMainWatchView: View {
                         start: loanActions.startTempTarget
                     )
                 } else {
-                    TempTargetPresetsView(
-                        state: state,
-                        tempTargetPresets: state.tempTargetPresets
-                    ) {
-                        showingTempTargetSheet = false
-                        navigationPath.append(NavigationDestinations.acknowledgmentPending)
-                    }
+                    AdjustmentSheet(
+                        kind: .tempTarget,
+                        adjustment: state.tempTargetPresets.first(where: \.isEnabled).map { .init(name: $0.name) },
+                        stop: { state.sendCancelTempTargetRequest()
+                            return true },
+                        presets: state.tempTargetPresets.map { .init(id: $0.name, name: $0.name) },
+                        start: { state.sendActivateTempTargetRequest(presetName: $0)
+                            return true },
+                        showsEndTime: false,
+                        onDone: {
+                            showingTempTargetSheet = false
+                            navigationPath.append(NavigationDestinations.acknowledgmentPending)
+                        }
+                    )
                 }
             }
             .navigationDestination(for: NavigationDestinations.self) { destination in
@@ -502,7 +516,7 @@ struct TrioMainWatchView: View {
             case .carbsSaved:
                 return AnyView(LoanCarbsSavedView(navigationPath: .constant(NavigationPath()), saved: LoanCarbsSaved(grams: 30)))
             case .adjustment:
-                return AnyView(LoanAdjustmentSheet(
+                return AnyView(AdjustmentSheet(
                     kind: .override,
                     adjustment: status.override,
                     stop: { true },

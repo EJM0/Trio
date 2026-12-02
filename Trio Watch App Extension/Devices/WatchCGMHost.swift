@@ -44,6 +44,7 @@ import WatchKit
     var hasReadySensorLink: Bool {
         isReadingDirectly && !pairingUnfinished
     }
+
     /// The sensor gives no more readings (failed, expired).
     private(set) var sensorHasEnded = false
 

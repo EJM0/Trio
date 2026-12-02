@@ -32,17 +32,17 @@ struct GlucoseTrendView: View {
     /// The arrow's angle for a trend: up is -90, flat 0, down 90.
     static func degrees(for trend: String?) -> Double {
         switch trend {
-        case "TripleUp",
-             "DoubleUp",
-             "SingleUp":
+        case "DoubleUp",
+             "SingleUp",
+             "TripleUp":
             return -90
         case "FortyFiveUp":
             return -45
         case "FortyFiveDown":
             return 45
-        case "TripleDown",
-             "DoubleDown",
-             "SingleDown":
+        case "DoubleDown",
+             "SingleDown",
+             "TripleDown":
             return 90
         default:
             return 0
