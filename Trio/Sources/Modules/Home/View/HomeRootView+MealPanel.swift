@@ -90,19 +90,29 @@ extension Home.RootView {
         isChartReadoutVisible = false
     }
 
-    /// While Apple Watch doses, this phone's own IOB and COB are from before the loan, so they aren't shown (G-M9).
+    /// While Apple Watch doses, this phone's own IOB and COB are from before the loan (G-M9): the watch's are shown,
+    /// or "--" once they're stale.
+    private var shownCOB: Double? {
+        guard trioOnWatch.status.replacesLoopRing else {
+            return Double(state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
+        }
+        return trioOnWatch.status.mirrored(now: state.timerDate)?.cob.map { Double(truncating: $0 as NSNumber).rounded() }
+    }
+
+    private var shownIOB: Decimal? {
+        guard trioOnWatch.status.replacesLoopRing else { return state.currentIOB }
+        return trioOnWatch.status.mirrored(now: state.timerDate)?.iob
+    }
+
     private var cobText: String {
-        guard !trioOnWatch.status.replacesLoopRing else { return "--" }
-        return (
-            Formatter.decimalFormatterWithTwoFractionDigits.string(
-                from: NSNumber(value: state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
-            ) ?? "0"
-        ) + String(localized: " g", comment: "gram of carbs")
+        guard let cob = shownCOB else { return "--" }
+        return (Formatter.decimalFormatterWithTwoFractionDigits.string(from: NSNumber(value: cob)) ?? "0")
+            + String(localized: " g", comment: "gram of carbs")
     }
 
     private var iobText: String {
-        guard !trioOnWatch.status.replacesLoopRing else { return "--" }
-        return state.currentIOB.formattedIOB() + String(localized: " U", comment: "Insulin unit")
+        guard let iob = shownIOB else { return "--" }
+        return iob.formattedIOB() + String(localized: " U", comment: "Insulin unit")
     }
 
     @ViewBuilder private var liveMealPanel: some View {
@@ -138,8 +148,7 @@ extension Home.RootView {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("Insulin on board"))
                 .accessibilityValue(Text(
-                    trioOnWatch.status.replacesLoopRing
-                        ? "--" : state.currentIOB.formattedIOB() + " " + UnitSpelling.spoken("U")
+                    shownIOB.map { $0.formattedIOB() + " " + UnitSpelling.spoken("U") } ?? "--"
                 ))
 
                 Spacer()

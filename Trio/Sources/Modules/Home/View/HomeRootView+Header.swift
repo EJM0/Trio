@@ -243,11 +243,11 @@ extension Home.RootView {
             }
             /// eventualBG string at bottomTrailing
 
-            // the phone's last own forecast says nothing while the watch doses
-            if !trioOnWatch.status.replacesLoopRing,
-               let eventualBG = state.enactedAndNonEnactedDeterminations.first?.eventualBG
+            // the phone's last own forecast says nothing while the watch doses: the watch's is shown
+            if let eventualGlucose = trioOnWatch.status.replacesLoopRing
+                ? trioOnWatch.status.mirrored(now: state.timerDate)?.eventualGlucose.map({ Decimal($0) })
+                : state.enactedAndNonEnactedDeterminations.first?.eventualBG.map({ $0 as Decimal })
             {
-                let eventualGlucose = eventualBG as Decimal
                 HStack {
                     Image(systemName: "arrow.right.circle")
                         .font(.callout)

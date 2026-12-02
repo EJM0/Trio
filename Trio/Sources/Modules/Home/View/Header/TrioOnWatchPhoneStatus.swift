@@ -27,6 +27,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
     static let loopAging: TimeInterval = 10 * 60
     /// A take-back still running after this has most likely not reached the pod (P21).
     static let takeBackStuckAfter: TimeInterval = 60
+    /// The watch's values are shown until three loops are missed, as `--` after that.
+    static let mirrorMaxAge: TimeInterval = 15 * 60
 
     var phase: Phase = .home
     var lastUpdate: Date?
@@ -40,6 +42,15 @@ struct TrioOnWatchPhoneStatus: Equatable {
     var podReleasedAtHome = false
     /// A paired watch with Trio installed: the glucose can be dragged onto it to start.
     var watchAppInstalled = false
+    /// The watch's latest loop and pump readings.
+    var watchLoopStatus: WatchLoanLoopStatus?
+
+    /// The watch's values for Home while it has the pump; nil when they're older than `mirrorMaxAge`.
+    func mirrored(now: Date) -> WatchLoanLoopStatus? {
+        guard replacesLoopRing, let status = watchLoopStatus, now.timeIntervalSince(status.at) <= Self.mirrorMaxAge
+        else { return nil }
+        return status
+    }
 
     /// Hold and drag the glucose onto the watch: only at home, in a build with Trio on Watch.
     var offersDragToStart: Bool {
@@ -430,6 +441,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         let next = await coordinator.state
         let lastBatchAt = await coordinator.lastBatchAt
         let lastLoopAt = await coordinator.watchLoopAt
+        let watchLoopStatus = await coordinator.watchLoopStatus
         if !Self.sameCase(next, state) { since = now }
         state = next
         let pump = resolver?.resolve(DeviceDataManager.self).flatMap { WatchLoanPumpAdapter($0.pumpManager) }
@@ -451,6 +463,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         withPump.pumpIsPatch = pump?.pluginIdentifier == "Medtrum"
         withPump.podReleasedAtHome = releasedAtHome && pump?.refusesSessions != true
         withPump.watchAppInstalled = session?.isPaired == true && session?.isWatchAppInstalled == true
+        withPump.watchLoopStatus = watchLoopStatus
         if withPump != status { status = withPump }
     }
 

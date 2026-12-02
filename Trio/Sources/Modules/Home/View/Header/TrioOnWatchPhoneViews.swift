@@ -306,6 +306,12 @@ enum TrioOnWatchPhoneFixtureDialog {
             case "unreadable": status.phase = .unreadable
             default: return nil
             }
+            status.watchLoopStatus = status.lastLoop.map {
+                WatchLoanLoopStatus(
+                    at: $0, iob: 1.35, cob: 18, eventualGlucose: 118, tempBasalRate: 0.85,
+                    tempBasalEndsAt: now.addingTimeInterval(27 * 60), reservoir: 64, podEndsAt: now.addingTimeInterval(41 * 3600)
+                )
+            }
             var fixture = TrioOnWatchPhoneFixture(status: status)
             fixture.opensSheet = parts.contains("sheet") || parts.contains("takeback") || parts.contains("usepod")
             fixture.dialog = parts.contains("takeback") ? .takeBack : parts.contains("usepod") ? .usePod : nil

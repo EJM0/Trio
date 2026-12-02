@@ -1015,6 +1015,9 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         // the phone's pill shows this loop's age, not the batch's (G-2)
         #expect(world.host.loop.lastConfirmedCycleAt != nil)
         #expect(world.transport.batches.last?.lastLoopAt == world.host.loop.lastConfirmedCycleAt)
+        // and this cycle's values for the phone's Home
+        #expect(world.transport.batches.last?.loopStatus?.at == world.host.loop.lastCycleAt)
+        #expect(world.transport.batches.last?.loopStatus?.iob == world.host.loop.iob)
 
         await world.host.endTapped()
         #expect(world.host.state == .returning(epoch: 1))

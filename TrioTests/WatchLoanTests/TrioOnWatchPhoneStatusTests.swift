@@ -40,6 +40,20 @@ import Testing
         #expect(make(.unreadable).phase == .unreadable)
     }
 
+    @Test("Home shows the watch's values while it has the pump, and none once they're stale") func mirrored() {
+        var status = TrioOnWatchPhoneStatus()
+        status.watchLoopStatus = WatchLoanLoopStatus(at: now.addingTimeInterval(-14 * 60), iob: 1.2, cob: 10)
+        // the phone's own values at home
+        #expect(status.mirrored(now: now) == nil)
+        status.phase = .inControl
+        #expect(status.mirrored(now: now)?.iob == 1.2)
+        status.phase = .noUpdates
+        #expect(status.mirrored(now: now)?.iob == 1.2)
+        #expect(status.mirrored(now: now.addingTimeInterval(2 * 60)) == nil)
+        status.phase = .podRefused
+        #expect(status.mirrored(now: now) == nil)
+    }
+
     static let shown: [TrioOnWatchPhoneStatus.Phase] = [
         .starting, .startUnconfirmed, .inControl, .noUpdates, .takingBack, .takingBackStuck, .unreadable
     ]

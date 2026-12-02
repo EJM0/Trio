@@ -128,7 +128,7 @@ extension Home {
             .overlay(alignment: .topTrailing) {
                 // borderless capsule (not a control); centered in the basal
                 // pane band so it clears the y-axis labels on every device size
-                if !trioOnWatch.status.replacesLoopRing, let basal = currentBasalReadout {
+                if let basal = currentBasalReadout {
                     HStack(spacing: 3) {
                         if basal.isManual {
                             Image(systemName: "hand.raised.fill")
@@ -152,6 +152,17 @@ extension Home {
 
         /// Rate pill: what the pump delivers, and whether the temp is the user's own.
         private var currentBasalReadout: (label: String, accessibilityLabel: String, isManual: Bool)? {
+            if trioOnWatch.status.replacesLoopRing {
+                // the watch's pump state; its scheduled rate isn't sent, so only a temp or a suspension shows
+                guard let watch = trioOnWatch.status.mirrored(now: state.timerDate) else { return nil }
+                if watch.insulinSuspended {
+                    let label = String(localized: "Suspended", comment: "Basal delivery suspended on the pump")
+                    return (label, label, false)
+                }
+                guard let rate = watch.tempBasalRate, watch.tempBasalEndsAt.map({ $0 > state.timerDate }) ?? true
+                else { return nil }
+                return (basalRateLabel(rate), basalRateAccessibilityLabel(rate), false)
+            }
             switch state.activeBasalDelivery {
             case .none:
                 return nil

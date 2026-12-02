@@ -892,6 +892,43 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(await rig.coordinator.watchLoopAt == F.now.addingTimeInterval(-240))
     }
 
+    @Test("A batch carries the watch's loop values for Home; the newest of this loan wins") func watchLoopStatus() async throws {
+        let rig = try Rig(state: .lent(epoch: 2))
+        var batch = WatchLoanRecordBatch(
+            version: WatchLoanRecordBatch.currentVersion, batchID: UUID(), epoch: 2, sentAt: F.now, pumpEvents: [],
+            runningTemp: nil, carbs: [], deletedCarbIDs: [], glucose: []
+        )
+        let older = try JSONSerialization.jsonObject(with: try batch.encoded()) as? [String: Any]
+        #expect(older?["loopStatus"] == nil)
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.watchLoopStatus == nil)
+
+        let status = WatchLoanLoopStatus(
+            at: F.now.addingTimeInterval(-120),
+            iob: 1.5,
+            cob: 20,
+            eventualGlucose: 130,
+            reservoir: 42
+        )
+        batch.batchID = UUID()
+        batch.loopStatus = status
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.watchLoopStatus == status)
+
+        // an older cycle arriving late doesn't replace it
+        batch.batchID = UUID()
+        batch.loopStatus = WatchLoanLoopStatus(at: F.now.addingTimeInterval(-600), iob: 3)
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.watchLoopStatus == status)
+
+        // nor one from an earlier loan
+        batch.batchID = UUID()
+        batch.epoch = 1
+        batch.loopStatus = WatchLoanLoopStatus(at: F.now, iob: 4)
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.watchLoopStatus == status)
+    }
+
     // MARK: The pump double
 
     @Test("A whole loan never commands the pump while the phone doesn't hold it") func noCommandWhileReleased() async throws {
