@@ -16,7 +16,8 @@ import Testing
         pendingMealTimeReminder: PendingMealTimeReminder? = nil,
         tidepoolLoginRequired: Bool = false,
         hasUnacknowledgedReleaseNotes: Bool = false,
-        dosingMode: DosingMode = .closed
+        dosingMode: DosingMode = .closed,
+        trioOnWatch: Bool = false
     ) -> MultiUsePanelState {
         MultiUsePanelState.resolve(
             notificationsDisabled: notificationsDisabled,
@@ -27,8 +28,16 @@ import Testing
             tidepoolLoginRequired: tidepoolLoginRequired,
             hasUnacknowledgedReleaseNotes: hasUnacknowledgedReleaseNotes,
             dosingMode: dosingMode,
+            trioOnWatch: trioOnWatch,
             now: now
         )
+    }
+
+    @Test("Trio on Watch takes the stats' place and yields to every warning") func testTrioOnWatch() {
+        #expect(resolve(lastGlucoseDate: fresh, trioOnWatch: true) == .trioOnWatch)
+        #expect(resolve(lastGlucoseDate: fresh, hasUnacknowledgedReleaseNotes: true, trioOnWatch: true) == .trioOnWatch)
+        #expect(resolve(lastGlucoseDate: nil, trioOnWatch: true) == .cgmStale)
+        #expect(resolve(lastGlucoseDate: fresh, maxIOB: 0, trioOnWatch: true) == .maxIOBZero)
     }
 
     @Test("Constrained modes announce themselves even with a non-zero stored Max IOB") func testDosingModeLimited() {

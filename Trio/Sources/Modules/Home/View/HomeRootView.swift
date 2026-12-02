@@ -243,10 +243,9 @@ extension Home {
             )
         }
 
-        /// The wide banner when the chart keeps its floor with it (not on the smallest phones); the pill otherwise.
-        func showsTrioOnWatchBanner(_ geo: GeometryProxy) -> Bool {
-            trioOnWatch.status.showsPill && HomeLayout.fitsTrioOnWatchBanner(dashboardHeight: geo.size.height)
-        }
+        /// Never the wide banner over the header here: Trio on Watch takes the multi-use panel's place instead of the
+        /// stats, as before dnzxy moved it up (b322303b3), and the header shows the pill. Keeps the chart its height.
+        func showsTrioOnWatchBanner(_: GeometryProxy) -> Bool { false }
 
         @ViewBuilder private func dashboardContent(_ geo: GeometryProxy) -> some View {
             let showsBanner = showsTrioOnWatchBanner(geo)

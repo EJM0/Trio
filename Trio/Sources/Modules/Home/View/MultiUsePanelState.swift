@@ -10,6 +10,7 @@ enum MultiUsePanelState: Equatable {
     case tidepoolLoginRequired
     case whatsNew
     case dosingModeLimited(DosingMode)
+    case trioOnWatch
     case stats
 
     /// readings older than this offer manual glucose entry
@@ -24,6 +25,7 @@ enum MultiUsePanelState: Equatable {
         tidepoolLoginRequired: Bool,
         hasUnacknowledgedReleaseNotes: Bool,
         dosingMode: DosingMode,
+        trioOnWatch: Bool = false,
         now: Date
     ) -> MultiUsePanelState {
         // Without notifications the reminder itself may never arrive (pre-iOS 26 path), so this stays on top.
@@ -40,6 +42,9 @@ enum MultiUsePanelState: Equatable {
         if maxIOB <= 0 { return .maxIOBZero }
         // Uploads only, so it yields to every dosing-related warning above.
         if tidepoolLoginRequired { return .tidepoolLoginRequired }
+        // In place of the stats while Apple Watch has the pump; every warning above still comes first, the header pill
+        // carrying control meanwhile.
+        if trioOnWatch { return .trioOnWatch }
         // Informational, so it yields to every warning above but still displaces the stats.
         if hasUnacknowledgedReleaseNotes { return .whatsNew }
         return .stats
