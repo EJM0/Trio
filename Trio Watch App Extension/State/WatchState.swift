@@ -892,10 +892,20 @@ import WidgetKit
            let smbs = message[WatchMessageKeys.chartSMBs] as? [TimeInterval],
            let carbs = message[WatchMessageKeys.chartCarbs] as? [TimeInterval]
         {
-            func markers(_ times: [TimeInterval], _ kind: WatchTreatmentMarker.Kind) -> [WatchTreatmentMarker] {
-                times.map { WatchTreatmentMarker(date: Date(timeIntervalSince1970: $0), kind: kind) }
+            // amounts from a phone build that sends them; without, the markers keep one size
+            func markers(
+                _ times: [TimeInterval],
+                _ amountsKey: String,
+                _ kind: WatchTreatmentMarker.Kind
+            ) -> [WatchTreatmentMarker] {
+                let amounts = (message[amountsKey] as? [Double]).flatMap { $0.count == times.count ? $0 : nil }
+                return times.indices.map {
+                    WatchTreatmentMarker(date: Date(timeIntervalSince1970: times[$0]), kind: kind, amount: amounts?[$0])
+                }
             }
-            phoneTreatmentMarkers = markers(boluses, .bolus) + markers(smbs, .smb) + markers(carbs, .carbs)
+            phoneTreatmentMarkers = markers(boluses, WatchMessageKeys.chartBolusAmounts, .bolus)
+                + markers(smbs, WatchMessageKeys.chartSMBAmounts, .smb)
+                + markers(carbs, WatchMessageKeys.chartCarbAmounts, .carbs)
         }
 
         if let dates = message[WatchMessageKeys.chartIobCobDates] as? [TimeInterval],

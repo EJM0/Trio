@@ -57,6 +57,9 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var chartBoluses: [TimeInterval] = []
     var chartSMBs: [TimeInterval] = []
     var chartCarbs: [TimeInterval] = []
+    var chartBolusAmounts: [Double] = []
+    var chartSMBAmounts: [Double] = []
+    var chartCarbAmounts: [Double] = []
     var chartIobCobDates: [TimeInterval] = []
     var chartIob: [Double] = []
     var chartCob: [Double] = []
@@ -76,6 +79,9 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         let chartIsEqual = lhs.chartBoluses == rhs.chartBoluses &&
             lhs.chartSMBs == rhs.chartSMBs &&
             lhs.chartCarbs == rhs.chartCarbs &&
+            lhs.chartBolusAmounts == rhs.chartBolusAmounts &&
+            lhs.chartSMBAmounts == rhs.chartSMBAmounts &&
+            lhs.chartCarbAmounts == rhs.chartCarbAmounts &&
             lhs.chartIobCobDates == rhs.chartIobCobDates &&
             lhs.chartIob == rhs.chartIob &&
             lhs.chartCob == rhs.chartCob
@@ -167,6 +173,9 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(chartBoluses)
         hasher.combine(chartSMBs)
         hasher.combine(chartCarbs)
+        hasher.combine(chartBolusAmounts)
+        hasher.combine(chartSMBAmounts)
+        hasher.combine(chartCarbAmounts)
         hasher.combine(chartIobCobDates)
         hasher.combine(chartIob)
         hasher.combine(chartCob)

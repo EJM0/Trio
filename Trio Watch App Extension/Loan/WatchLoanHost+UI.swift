@@ -86,9 +86,17 @@ extension WatchLoanHost {
             status.tempTargetPresets = snapshot.tempTargetPresets.map { .init(id: $0.id, name: $0.name) }
             status.recentDoses = recentBoluses(snapshot: snapshot, now: now)
             status.treatmentMarkers = records.pumpEvents.values.map(\.record.dose).filter { $0.type == .bolus }.map {
-                WatchTreatmentMarker(date: $0.startDate, kind: $0.automatic ?? true ? .smb : .bolus)
+                WatchTreatmentMarker(
+                    date: $0.startDate,
+                    kind: $0.automatic ?? true ? .smb : .bolus,
+                    amount: $0.deliveredUnits ?? $0.programmedUnits
+                )
             } + records.carbs.filter { $0.isFPU != true && $0.carbs > 0 }.map {
-                WatchTreatmentMarker(date: $0.actualDate ?? $0.createdAt, kind: .carbs)
+                WatchTreatmentMarker(
+                    date: $0.actualDate ?? $0.createdAt,
+                    kind: .carbs,
+                    amount: Double(truncating: $0.carbs as NSNumber)
+                )
             }
         }
         if let omnipod = pump as? OmniPumpManager {

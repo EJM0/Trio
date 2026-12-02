@@ -422,6 +422,22 @@ struct WatchTreatmentMarker: Equatable {
     enum Kind { case bolus, smb, carbs }
     let date: Date
     let kind: Kind
+    /// Units or grams; nil from a phone build that sends times only.
+    var amount: Double? = nil
+
+    /// The phone's chart grows its triangles with the amount (`MainChartHelper.Config`); here at about two thirds,
+    /// capped so a large dose doesn't cover the readings. One size per kind without an amount.
+    var size: CGFloat {
+        switch kind {
+        case .bolus,
+             .smb:
+            guard let amount else { return kind == .smb ? 6 : 9 }
+            return min(4 + 1.2 * amount, 14)
+        case .carbs:
+            guard let amount else { return 9 }
+            return min(4 + 0.2 * amount, 14)
+        }
+    }
 }
 
 /// IOB and COB at one loop, for the chart's scrub header.
@@ -431,8 +447,8 @@ struct WatchIobCobPoint: Equatable {
     let cob: Double
 }
 
-/// As on the phone's main chart: a blue triangle pointing down above the reading for insulin (smaller for an SMB),
-/// an orange one pointing up below it for carbs.
+/// As on the phone's main chart: a blue triangle pointing down above the reading for insulin, an orange one pointing
+/// up below it for carbs, sized by the amount.
 struct TreatmentMarks: ChartContent {
     let markers: [WatchTreatmentMarker]
     let glucose: [(date: Date, glucose: Double, color: Color)]
@@ -451,14 +467,14 @@ struct TreatmentMarks: ChartContent {
                     case .bolus,
                          .smb:
                         Image(systemName: "arrowtriangle.down.fill")
-                            .font(.system(size: placed.marker.kind == .smb ? 6 : 9))
+                            .font(.system(size: placed.marker.size))
                             .foregroundStyle(Color.insulin)
-                            .offset(y: -8)
+                            .offset(y: -(placed.marker.size / 2 + 4))
                     case .carbs:
                         Image(systemName: "arrowtriangle.up.fill")
-                            .font(.system(size: 9))
+                            .font(.system(size: placed.marker.size))
                             .foregroundStyle(Color.orange)
-                            .offset(y: 8)
+                            .offset(y: placed.marker.size / 2 + 4)
                     }
                 }
         }

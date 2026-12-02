@@ -98,8 +98,9 @@
                 holding.forecast = .init(start: now, lines: ["iob": (0 ..< 24).map { 150 + $0 * 4 }])
                 holding.watchModeSince = ago(120)
                 holding.treatmentMarkers = [
-                    .init(date: ago(95), kind: .bolus), .init(date: ago(95), kind: .carbs),
-                    .init(date: ago(50), kind: .smb), .init(date: ago(35), kind: .smb)
+                    .init(date: ago(95), kind: .bolus, amount: 4.5), .init(date: ago(95), kind: .carbs, amount: 45),
+                    .init(date: ago(50), kind: .smb, amount: 0.4), .init(date: ago(35), kind: .smb, amount: 0.2),
+                    .init(date: ago(150), kind: .bolus, amount: 1), .init(date: ago(150), kind: .carbs, amount: 12)
                 ]
                 holding.iobCobHistory = (0 ..< 24).map { index in
                     .init(date: ago(Double(23 - index) * 5), iob: 2.5 - Double(index) * 0.08, cob: max(0, 40 - Double(index) * 2))

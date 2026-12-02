@@ -25,6 +25,25 @@ import Testing
         .stopped(.superseded), .stopped(.foreignSession), .stopped(.resumeWindowPassed), .stopped(.unconfirmed)
     ]
 
+    @Test("Chart markers: sized by amount and capped, one size without one; the phone's before Start") func chartMarkers() {
+        func size(_ kind: WatchTreatmentMarker.Kind, _ amount: Double?) -> CGFloat {
+            WatchTreatmentMarker(date: now, kind: kind, amount: amount).size
+        }
+        #expect(size(.smb, 0.2) < size(.bolus, 1))
+        #expect(size(.bolus, 1) < size(.bolus, 5))
+        #expect(size(.bolus, 25) == 14)
+        #expect(size(.carbs, 20) < size(.carbs, 40))
+        #expect(size(.carbs, 200) == 14)
+        #expect(size(.bolus, nil) == 9)
+        #expect(size(.smb, nil) == 6)
+
+        var status = TrioOnWatchStatus()
+        status.watchModeSince = ago(60)
+        status.treatmentMarkers = [.init(date: ago(30), kind: .smb, amount: 0.3)]
+        let phone: [WatchTreatmentMarker] = [.init(date: ago(90), kind: .bolus), .init(date: ago(30), kind: .smb)]
+        #expect(status.chartMarkers(phone: phone) == [phone[0], status.treatmentMarkers[0]])
+    }
+
     @Test("Loop age uses the iOS ring rules, with the 30 s grace") func loopTier() {
         #expect(TrioOnWatchRules.loopTier(lastLoopAt: nil, now: now) == .unknown)
         #expect(TrioOnWatchRules.loopTier(lastLoopAt: now.addingTimeInterval(-330), now: now) == .fresh)
