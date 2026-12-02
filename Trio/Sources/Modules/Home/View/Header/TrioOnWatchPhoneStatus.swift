@@ -45,6 +45,9 @@ struct TrioOnWatchPhoneStatus: Equatable {
     /// The watch's latest loop and pump readings.
     var watchLoopStatus: WatchLoanLoopStatus?
 
+    /// The loop status's date: the watch's last loop while it doses; none while it starts, hands back or is unknown.
+    var loopStatusDate: Date? { phase == .inControl || phase == .noUpdates ? lastLoop : nil }
+
     /// The watch's values for Home while it has the pump; nil when they're older than `mirrorMaxAge`.
     func mirrored(now: Date) -> WatchLoanLoopStatus? {
         guard replacesLoopRing, let status = watchLoopStatus, now.timeIntervalSince(status.at) <= Self.mirrorMaxAge
@@ -280,7 +283,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         case .startUnconfirmed:
             return Banner(
                 symbol: "exclamationmark.triangle.fill",
-                title: String(localized: "Apple Watch Didn't Confirm", comment: "Home banner title"),
+                title: String(localized: "Apple Watch Did Not Confirm", comment: "Home banner title"),
                 subtitle: String(localized: "Tap to check, or take back your pump.", comment: "Home banner subtitle"),
                 tint: .orange,
                 isCritical: false
@@ -303,7 +306,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
                 symbol: "exclamationmark.triangle.fill",
                 title: String(localized: "No Updates from Apple Watch", comment: "Home banner title (G-6a)"),
                 subtitle: String(
-                    localized: "Trio on Watch hasn't reported for \(age ?? "30m"). Tap to check.",
+                    localized: "No update from Trio on Watch for \(age ?? "30m"). Tap to check.",
                     comment: "Home banner subtitle; the value is an age like 34m"
                 ),
                 tint: .loopRed,
@@ -323,7 +326,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         case .takingBackStuck:
             return Banner(
                 symbol: "exclamationmark.triangle.fill",
-                title: String(localized: "Can't Reach Your Pump", comment: "Home banner title"),
+                title: String(localized: "Cannot Reach Your Pump", comment: "Home banner title"),
                 subtitle: pumpIsPatch ? String(
                     localized: "Keep your iPhone close to your patch. Nothing is giving insulin automatically.",
                     comment: "Home banner subtitle"
@@ -339,7 +342,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
                 symbol: "exclamationmark.triangle.fill",
                 title: String(localized: "Pump Commands Paused", comment: "Home banner title"),
                 subtitle: String(
-                    localized: "Trio can't tell which device controls your pump. Tap to take it back.",
+                    localized: "Trio cannot tell which device controls your pump. Tap to take it back.",
                     comment: "Home banner subtitle"
                 ),
                 tint: .loopRed,

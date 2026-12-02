@@ -54,6 +54,28 @@ import Testing
         #expect(status.mirrored(now: now) == nil)
     }
 
+    @Test("The loop status shows the watch's loop only while the watch doses") func loopStatusDate() {
+        var status = TrioOnWatchPhoneStatus(lastLoop: now.addingTimeInterval(-180))
+        for phase in Self.shown {
+            status.phase = phase
+            #expect((status.loopStatusDate != nil) == (phase == .inControl || phase == .noUpdates))
+        }
+    }
+
+    @Test("The wide banner only where the chart keeps its floor with it") func bannerFits() {
+        let fixed = HomeLayout.headerHeight + HomeLayout.mealSlotHeight + HomeLayout.bottomZoneHeight
+        #expect(
+            HomeLayout
+                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot)
+        )
+        #expect(
+            !HomeLayout
+                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot - 1)
+        )
+        // the smallest phones (~140 for the chart) keep the pill
+        #expect(!HomeLayout.fitsTrioOnWatchBanner(dashboardHeight: fixed + 140))
+    }
+
     static let shown: [TrioOnWatchPhoneStatus.Phase] = [
         .starting, .startUnconfirmed, .inControl, .noUpdates, .takingBack, .takingBackStuck, .unreadable
     ]

@@ -170,8 +170,23 @@ extension Home.RootView {
     var pumpView: some View {
         Group {
             if trioOnWatch.status.replacesLoopRing {
-                // this phone's pod readings stop at the hand-off (G-M9)
-                TrioOnWatchPumpPlaceholder()
+                // this phone's pod readings stop at the hand-off (G-M9): the watch's last ones are shown, approximate
+                // like any pod reading; without a reservoir the pump view would offer "Add pump"
+                if let watch = trioOnWatch.status.watchLoopStatus,
+                   let reservoir: Decimal = watch.reservoirAboveReadingLimit ? 0xDEAD_BEEF : watch.reservoir.map({ Decimal($0) })
+                {
+                    PumpView(
+                        reservoir: reservoir,
+                        name: state.pumpName,
+                        expiresAtDate: watch.podEndsAt,
+                        activatedAtDate: nil,
+                        timerDate: state.timerDate,
+                        pumpStatusHighlightMessage: nil,
+                        battery: []
+                    )
+                } else {
+                    TrioOnWatchPumpPlaceholder()
+                }
             } else {
                 PumpView(
                     reservoir: state.reservoir,
@@ -215,10 +230,14 @@ extension Home.RootView {
         }
     }
 
-    @ViewBuilder func rightHeaderPanel() -> some View {
+    @ViewBuilder func rightHeaderPanel(showsBanner: Bool) -> some View {
         VStack(alignment: .center, spacing: 20) {
-            if trioOnWatch.status.showsPill {
+            if trioOnWatch.status.showsPill, !showsBanner {
                 TrioOnWatchPill(pill: trioOnWatch.status.pill(now: state.timerDate))
+                    .onTapGesture { showTrioOnWatch = true }
+                    .accessibilityAction { showTrioOnWatch = true }
+            } else if trioOnWatch.status.replacesLoopRing {
+                TrioOnWatchLoopStatus(lastLoop: trioOnWatch.status.loopStatusDate, timerDate: state.timerDate)
                     .onTapGesture { showTrioOnWatch = true }
                     .accessibilityAction { showTrioOnWatch = true }
             } else {
