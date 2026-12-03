@@ -876,7 +876,9 @@ import WidgetKit
         }
 
         if let snoozeTimestamp = message[WatchMessageKeys.snoozeUntilDate] as? TimeInterval {
-            snoozeUntilDate = Date(timeIntervalSince1970: snoozeTimestamp)
+            let until = Date(timeIntervalSince1970: snoozeTimestamp)
+            snoozeUntilDate = until
+            Task { @MainActor in WatchLoanRuntime.host?.adoptPhoneSnooze(until: until) }
         }
 
         if let forecastPayload = message[WatchMessageKeys.forecastData] as? [String: Any] {

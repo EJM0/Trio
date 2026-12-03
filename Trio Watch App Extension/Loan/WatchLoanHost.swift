@@ -113,6 +113,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     var isCycleRunning = false
     /// A cycle came during a bolus and sent nothing: loop again once the watch's bolus is delivered.
     var cycleSkippedForBolus = false
+    /// The watch's own snooze and the epoch it belongs to, observed so the snooze page updates at once.
+    var savedSnooze = UserDefaults.standard.dictionary(forKey: WatchLoanHost.snoozeKey)
     /// Counts record batches sent, so a cycle that stopped early can tell it sent none.
     @ObservationIgnored var batchesSent = 0
     /// After the adopt, until the watch's own first CGM reading: the first G7 bond needs Trio in front, so the

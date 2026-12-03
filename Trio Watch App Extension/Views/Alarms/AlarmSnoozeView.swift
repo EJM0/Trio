@@ -128,12 +128,11 @@ struct AlarmSnoozeOptionsView: View {
         }
     }
 
-    /// The watch's own alarms while Trio on Watch reads the sensor (G-M8); the iPhone's otherwise.
+    /// The watch's own alarms while Trio on Watch reads the sensor (G-M8), and the iPhone's either way.
     private func snooze(minutes: Int) {
         if let host = WatchLoanRuntime.host, host.ownsGlucoseAlarms {
             host.snoozeAlarms(minutes: minutes)
-        } else {
-            state.sendSnoozeRequest(minutes: minutes)
         }
+        state.sendSnoozeRequest(minutes: minutes)
     }
 }

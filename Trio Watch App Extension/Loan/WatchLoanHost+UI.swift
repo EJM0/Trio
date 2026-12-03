@@ -333,11 +333,11 @@ extension WatchLoanHost {
 // MARK: - Snooze on the watch (G-M8)
 
 extension WatchLoanHost {
-    private static let snoozeKey = "trio.loan.snooze"
+    static let snoozeKey = "trio.loan.snooze"
 
     /// The watch's own snooze for this loan; nil until the user snoozes on the watch.
     private var localSnooze: Date? {
-        guard let saved = UserDefaults.standard.dictionary(forKey: Self.snoozeKey),
+        guard let saved = savedSnooze,
               (saved["epoch"] as? NSNumber)?.int64Value == state.epoch
         else { return nil }
         return saved["until"] as? Date
@@ -369,11 +369,25 @@ extension WatchLoanHost {
         }
     }
 
-    /// 0 ends the snooze. Retracts the snoozed alarms now, as the phone does.
+    /// 0 ends the snooze.
     func snoozeAlarms(minutes: Int) {
-        let until = minutes > 0 ? env.now().addingTimeInterval(Double(minutes) * 60) : Date.distantPast
-        UserDefaults.standard.set(["epoch": NSNumber(value: state.epoch), "until": until], forKey: Self.snoozeKey)
+        snoozeAlarms(until: minutes > 0 ? env.now().addingTimeInterval(Double(minutes) * 60) : .distantPast)
+    }
+
+    /// The iPhone's snooze while the watch has the alarms. It only lengthens the watch's, so an older state from the
+    /// iPhone can't end a snooze just set on the watch.
+    func adoptPhoneSnooze(until: Date) {
+        guard ownsGlucoseAlarms, until > env.now(), until > snoozedUntil else { return }
+        snoozeAlarms(until: until)
+    }
+
+    /// Retracts the snoozed alarms now, as the phone does.
+    private func snoozeAlarms(until: Date) {
+        let saved: [String: Any] = ["epoch": NSNumber(value: state.epoch), "until": until]
+        savedSnooze = saved
+        UserDefaults.standard.set(saved, forKey: Self.snoozeKey)
         let snoozed = (snapshot?.glucoseAlarms ?? []).filter { $0.type != .urgentLow }
+        let minutes = Int((until.timeIntervalSince(env.now()) / 60).rounded())
         if minutes > 0 {
             env.notifier.cancel(ids: snoozed.map { WatchLoanAlerts.glucosePrefix + $0.id.uuidString })
         }

@@ -1126,6 +1126,23 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A snooze from the iPhone lengthens the watch's own and never shortens it") func phoneSnooze() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        let now = world.host.env.now()
+        world.host.snoozeAlarms(minutes: 30)
+        let watchSnooze = world.host.snoozedUntil
+        #expect(watchSnooze > now)
+
+        world.host.adoptPhoneSnooze(until: now.addingTimeInterval(10 * 60))
+        #expect(world.host.snoozedUntil == watchSnooze, "an older iPhone state doesn't shorten it")
+        world.host.adoptPhoneSnooze(until: now.addingTimeInterval(60 * 60))
+        #expect(world.host.snoozedUntil == now.addingTimeInterval(60 * 60))
+
+        world.host.snoozeAlarms(minutes: 0)
+        #expect(world.host.snoozedUntil <= now)
+    }
+
     @Test("Suspend and resume, cancel the override and the temp target") func watchControls() async throws {
         let world = LoanFixture()
         try await world.startLoan()
