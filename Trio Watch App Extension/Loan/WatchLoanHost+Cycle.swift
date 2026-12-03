@@ -233,7 +233,7 @@ extension WatchLoanHost {
         inputs.tddHistory = OrefInputs.tddHistory(inputs.tddHistory + [tdd], now: now)
 
         let orefStart = env.now()
-        let outputs: OrefRun.Outputs
+        var outputs: OrefRun.Outputs
         do {
             outputs = try await Self.runOref(inputs)
         } catch {
@@ -241,10 +241,32 @@ extension WatchLoanHost {
             finish(start: start, confirmed: false, result: TrioOnWatchStatus.CycleResult.algorithmFailed)
             return
         }
-        guard let determination = outputs.determination else {
+        guard var determination = outputs.determination else {
             WatchLogger.shared.error(.loop, "Cycle stopped: no determination")
             finish(start: start, confirmed: false, result: TrioOnWatchStatus.CycleResult.algorithmFailed)
             return
+        }
+        // Boost as on the phone, continuing the phone's lag history; its line goes back with the determination
+        var boost: BoostShadow.Entry?
+        if snapshot.boostEnabled != false, let ring = snapshot.boostRing { await BoostShadow.shared.merge(ring) }
+        if snapshot.boostEnabled != false, let entry = await BoostShadow.shared.score(
+            determination: determination,
+            iob: outputs.iob.first,
+            glucose: inputs.glucose,
+            pumpHistory: inputs.pumpHistory,
+            tdd: outputs.trioCustomOrefVariables.tdd(profile: outputs.profile),
+            now: now
+        ) {
+            var applied = BoostShadow.apply(
+                entry,
+                to: &determination,
+                brake: snapshot.boostBrake ?? false,
+                increment: bolusIncrement
+            )
+            applied.device = "watch"
+            WatchLogger.shared.info(.loop, applied.reasonTag)
+            outputs.determination = determination
+            boost = applied
         }
         lastOutputs = outputs
         if cycleInfo.autosens == nil { cycleInfo.autosens = outputs.autosens }
@@ -301,9 +323,27 @@ extension WatchLoanHost {
             bolusConfirmed: bolusOutcome.map { $0 == .confirmed }
         ))
         checkBattery()
+        // Boost's activity and sleep from the watch's own heart rate, steps and motion, going on from the phone's
+        // state: logged only, so read after the commands, off the wake's short Bluetooth time
+        if var entry = boost, let settings = snapshot.boostActivitySettings {
+            await BoostShadow.shared.adoptActivityMemory(snapshot.boostActivityMemory, epoch: epoch)
+            var readings = BoostActivity.Readings()
+            readings.merge(await WatchBoostSensors.shared.readings(now: now), now: now)
+            let custom = outputs.trioCustomOrefVariables
+            entry.activity = await BoostShadow.shared.activity(
+                readings: readings,
+                // as Boost: a meal score only from oref's high branch
+                mealLikely: BoostV6.orefInHighBranch(reason: determination.reason) ? entry.scores.mealLikely : nil,
+                tempTargetSet: outputs.profile.temptargetSet ?? false,
+                profilePercent: custom.useOverride ? NSDecimalNumber(decimal: custom.overridePercentage).intValue : 100,
+                now: now,
+                settings: settings
+            )
+            boost = entry
+        }
         do {
             let records = records
-            try await WatchLoanFiles.io { try records.storeDetermination(determination, enacted: confirmed) }
+            try await WatchLoanFiles.io { try records.storeDetermination(determination, enacted: confirmed, boost: boost) }
         } catch {
             WatchLogger.shared.warning(.loop, "Storing the determination failed", error: error)
         }

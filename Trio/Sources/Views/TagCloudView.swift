@@ -59,6 +59,8 @@ struct TagCloudView: View {
             switch textTag {
             case textTag where textTag.contains("SMB Delivery Ratio:"):
                 return .uam
+            case textTag where textTag.hasPrefix("Boost ") || textTag.hasPrefix("Boost:"):
+                return .uam
             case textTag where textTag.contains("Bolus"),
                  textTag where textTag.contains("Swift Oref"): // FIXME: remove this before feat/dev-oref-swift is merged to dev
                 return .green

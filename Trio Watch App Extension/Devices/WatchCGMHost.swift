@@ -44,6 +44,7 @@ import WatchKit
     var hasReadySensorLink: Bool {
         isReadingDirectly && !pairingUnfinished
     }
+
     /// The sensor gives no more readings (failed, expired).
     private(set) var sensorHasEnded = false
 
@@ -272,6 +273,8 @@ extension WatchCGMHost: CGMManagerDelegate {
                 WatchState.shared.applyOwnReadings(readings)
                 WatchAlarms.shared.check(own: readings)
                 scheduleAcquisitionBackstop()
+                // the phone's Boost counts the watch's heart rate, steps and motion: sent on the wake each reading gives
+                Task { await WatchBoostSensors.shared.send(now: Date()) }
             case .unreliableData:
                 noteSensorProblem(true)
             case let .error(error):

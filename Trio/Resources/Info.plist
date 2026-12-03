@@ -83,6 +83,8 @@
 	<string>Calendar is used to create a new glucose events.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Camera is used to scan food barcodes and the code on your Dexcom sensor packaging</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Steps are used by Boost's activity and sleep detection, which is only logged.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Contact is used to create a Apple Watch complication</string>
 	<key>NSFaceIDUsageDescription</key>

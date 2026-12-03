@@ -185,6 +185,8 @@ struct TrioMainWatchView: View {
                     .tag(3)
                 }
             }
+            // Boost reads the watch's heart rate and motion; the prompts show only while the app is in front
+            .task { await WatchBoostSensors.shared.requestAuthorization() }
             .onAppear {
                 #if DEBUG
                     if case .status = TrioOnWatchFixture.current?.screen { currentPage = 3 }

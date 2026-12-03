@@ -213,6 +213,25 @@ enum SettingItems {
                 "Noisy CGM Target Multiplier": "Noisy CGM Target Increase"
             ],
             path: ["Algorithm", "Additionals"]
+        ),
+        SettingItem(
+            title: "Boost",
+            view: .boostShadow,
+            searchContents: [
+                "Boost",
+                "Hypo Risk",
+                "Meal Likelihood",
+                "Hypo Brake",
+                "Activity and Sleep",
+                "V5",
+                "V6",
+                "Auto-Config",
+                "Night Mode",
+                "Rebound",
+                "Recovery",
+                "Insulin Need"
+            ],
+            path: ["Algorithm", "Boost"]
         )
     ]
 

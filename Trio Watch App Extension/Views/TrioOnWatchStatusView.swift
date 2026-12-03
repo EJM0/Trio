@@ -673,6 +673,7 @@ extension Color {
     /// The dark card behind watch list rows; the dark value of the Chart color, fixed so it never renders white.
     static let trioCard = Color(red: 0.13, green: 0.13, blue: 0.18)
 }
+
 // MARK: - Tiles
 
 /// Watch mode only, on top of the status page: what the watch's loop works with. Tapping the loop tile shows its

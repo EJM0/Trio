@@ -204,7 +204,12 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             smoothGlucose: settings.smoothGlucose,
             smoothingWindow: settings.smoothGlucose ? try await fetchGlucoseManager.smoothingWindow() : [],
             tempTargetPresets: try await tempTargetPresets(),
-            overridePresets: try await overridePresets()
+            overridePresets: try await overridePresets(),
+            boostEnabled: BoostShadow.isEnabled,
+            boostRing: await BoostShadow.shared.ringBuffer(),
+            boostBrake: BoostShadow.brakeIsOn,
+            boostActivitySettings: BoostActivity.Settings.isEnabled ? .stored : nil,
+            boostActivityMemory: await BoostShadow.shared.activityMemorySnapshot()
         )
     }
 
@@ -357,6 +362,7 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
         let stored: Set<UUID> = try await context.perform { Set(try rows().compactMap(\.id)) }
         let new = records.filter { $0.determination.id.map { !stored.contains($0) } ?? false }
         guard !new.isEmpty else { return }
+        await BoostShadow.shared.record(new.compactMap(\.boost))
         for record in new {
             try await openAPS.processDetermination(record.determination, on: context)
         }

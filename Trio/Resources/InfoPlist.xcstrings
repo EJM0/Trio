@@ -1551,6 +1551,18 @@
           }
         }
       }
+    },
+    "NSMotionUsageDescription" : {
+      "comment" : "Privacy - Motion Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steps are used by Boost's activity and sleep detection, which is only logged."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

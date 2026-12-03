@@ -215,8 +215,10 @@ final class WatchLoanRecordStore {
         return snapshot
     }
 
-    func storeDetermination(_ determination: Determination, enacted: Bool) throws {
-        try mutate { $0.determinations = ($0.determinations ?? []) + [.init(determination: determination, enacted: enacted)] }
+    func storeDetermination(_ determination: Determination, enacted: Bool, boost: BoostShadow.Entry?) throws {
+        try mutate {
+            $0.determinations = ($0.determinations ?? []) + [.init(determination: determination, enacted: enacted, boost: boost)]
+        }
     }
 
     func storeTDD(_ row: OrefInputs.TDDRow) throws {

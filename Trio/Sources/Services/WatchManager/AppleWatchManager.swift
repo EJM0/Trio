@@ -949,6 +949,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchLogIngest.legacyRecords(from: logs).forEach(TrioLogger.sink.accept)
             if message.count == 1 { return }
         }
+        if Self.receiveBoostSensors(message), message.count == 1 { return }
 
         if WatchLoanWireKey.isLoanPayload(message) {
             forwardLoanPayload(message)
@@ -1097,6 +1098,19 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 return
             }
         }
+    }
+
+    /// The watch's heart rate, steps and motion for Boost, live or as its newest application context.
+    @discardableResult static func receiveBoostSensors(_ payload: [String: Any]) -> Bool {
+        guard let data = payload[BoostActivity.WatchSensors.messageKey] as? Data,
+              let sensors = try? JSONDecoder().decode(BoostActivity.WatchSensors.self, from: data)
+        else { return false }
+        Task { await BoostSensors.shared.receive(sensors) }
+        return true
+    }
+
+    func session(_: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        Self.receiveBoostSensors(applicationContext)
     }
 
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {

@@ -295,6 +295,17 @@ final class OpenAPS {
             storage.save(iob, as: Monitor.iob)
         }
 
+        // Boost before oref: activity, sleep, recovery and the pre-meal target; with their switches on, a profile
+        // percentage and target as an override (never over the user's own). Simulations reuse the last one.
+        let boostPre = simulation ? nil : await BoostShadow.preLoop(
+            glucose: glucose,
+            profile: profile,
+            trioCustomOrefVariables: trioCustomOrefVariables,
+            now: now()
+        )
+        let boostAdjustment = simulation ? await BoostShadow.shared.currentAdjustment(now: now()) : boostPre?.adjustment
+        let orefVariables = boostAdjustment.map { trioCustomOrefVariables.boosted($0) } ?? trioCustomOrefVariables
+
         // Determine basal; the determination time is now(), not `clock`
         let orefDetermination = try OrefRun.determine(
             glucose: glucose,
@@ -306,7 +317,7 @@ final class OpenAPS {
             preferences: preferences,
             hasSufficientTDD: hasSufficientTdd,
             microBolusAllowed: true,
-            trioCustomOrefVariables: trioCustomOrefVariables,
+            trioCustomOrefVariables: orefVariables,
             currentTime: now(),
             timeZone: TimeZone.current
         )
@@ -316,8 +327,24 @@ final class OpenAPS {
             "Determination\(simulation ? " (simulation)" : ""): BG \(orefDetermination?.bg ?? 0) mg/dL, IOB \(orefDetermination?.iob ?? 0) U, COB \(orefDetermination?.cob ?? 0) g, ISF \(orefDetermination?.isf ?? 0) mg/dL/U, sensitivity ratio \(orefDetermination?.sensitivityRatio ?? 1)"
         )
 
-        if let determination = orefDetermination, let deliverAt = determination.deliverAt {
+        if var determination = orefDetermination, let deliverAt = determination.deliverAt {
             if !simulation {
+                // Boost: scored, shown in the reason and logged; changes the SMB only with its brake or V5 dosing on
+                let pumpSettings = try? JSONBridge.pumpSettings(from: await loadFileFromStorageAsync(name: Settings.settings))
+                determination = await BoostShadow.phoneLoop(
+                    determination,
+                    iob: iob.first,
+                    glucose: glucose,
+                    pumpHistory: pumpHistory,
+                    profile: profile,
+                    trioCustomOrefVariables: trioCustomOrefVariables,
+                    preferences: preferences,
+                    currentTemp: currentTemp,
+                    maxBolus: pumpSettings?.maxBolus,
+                    pre: boostPre ?? .init(),
+                    now: now()
+                )
+
                 // TODO: refactor this to core data
                 let cobEntries = (determination.cobProjection ?? []).enumerated().map { index, cob in
                     CobEntry(cob: cob, time: deliverAt.addingTimeInterval(Double(index) * 300))

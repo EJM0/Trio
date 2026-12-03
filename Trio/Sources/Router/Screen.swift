@@ -52,6 +52,13 @@ enum Screen: Identifiable, Hashable {
     case smbSettings
     case targetBehavior
     case algorithmAdvancedSettings
+    case boostShadow
+    case boostDosing
+    case boostActivity
+    case boostV5
+    case boostAutoConfig
+    case boostDiagnostics
+    case boostAdvanced
     case unitsAndLimits
     case appDiagnostics
     case settingsExport
@@ -187,6 +194,20 @@ extension Screen {
             TargetBehavoir.RootView(resolver: resolver)
         case .algorithmAdvancedSettings:
             AlgorithmAdvancedSettings.RootView(resolver: resolver)
+        case .boostShadow:
+            BoostShadowView()
+        case .boostDosing:
+            BoostDosingSettingsView()
+        case .boostActivity:
+            BoostActivitySettingsView()
+        case .boostV5:
+            BoostV5SettingsView()
+        case .boostAutoConfig:
+            BoostAutoConfigSettingsView()
+        case .boostDiagnostics:
+            BoostDiagnosticsView()
+        case .boostAdvanced:
+            BoostAdvancedView()
         case .unitsAndLimits:
             UnitsLimitsSettings.RootView(resolver: resolver)
         case .appDiagnostics:

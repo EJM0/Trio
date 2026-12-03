@@ -28,6 +28,13 @@ struct AlgorithmSettings: BaseView {
                     Text("Additionals").navigationLink(to: .algorithmAdvancedSettings, from: self)
                 }
             ).listRowBackground(Color.chart)
+
+            Section(
+                header: Text("Experimental"),
+                content: {
+                    Text("Boost").navigationLink(to: .boostShadow, from: self)
+                }
+            ).listRowBackground(Color.chart)
         }
         .scrollContentBackground(.hidden)
         .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())

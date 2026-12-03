@@ -82,6 +82,14 @@ struct WatchLoanSnapshot: Codable {
     var tempTargetPresets: [TempTargetPreset] = []
     /// The phone's override presets, for the watch to start one.
     var overridePresets: [OverridePreset] = []
+    /// Boost's main switch; off, the watch doesn't run Boost either.
+    var boostEnabled: Bool?
+    /// Boost: the phone's last cycles for the watch's lag features, and whether its brake is on.
+    var boostRing: BoostFeatures.RingBuffer?
+    var boostBrake: Bool?
+    /// Boost's activity settings when "Activity and Sleep" is on (nil: off), and the phone's sleep state to go on from.
+    var boostActivitySettings: BoostActivity.Settings?
+    var boostActivityMemory: BoostActivity.Memory?
 
     /// An override preset as the phone stores it; started, oref reads `state` with `enabled` set.
     struct OverridePreset: Codable {

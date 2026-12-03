@@ -17,6 +17,10 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Heart rate is sent to Trio on your iPhone for Boost's activity and sleep detection.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Steps and motion are sent to Trio on your iPhone for Boost's activity and sleep detection.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

@@ -37,6 +37,8 @@ struct WatchLoanRecordBatch: Codable {
     struct DeterminationRecord: Codable, Equatable {
         var determination: Determination
         var enacted: Bool
+        /// The loop's line for the phone's Boost log.
+        var boost: BoostShadow.Entry? = nil
     }
 
     var version: Int
