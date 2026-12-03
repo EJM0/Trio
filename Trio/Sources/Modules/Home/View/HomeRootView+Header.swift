@@ -244,7 +244,8 @@ extension Home.RootView {
                     lastGlucoseDate: state.lastGlucoseDate,
                     lastPumpCommsDate: trioOnWatch.status.watchLoopStatus?.at,
                     hasDeviceIssue: false,
-                    determination: state.determinationsFromPersistence
+                    determination: state.determinationsFromPersistence,
+                    watchLoopDate: trioOnWatch.status.loopStatusDate
                 )
                 .onTapGesture { showTrioOnWatch = true }
                 .accessibilityAddTraits(.isButton)

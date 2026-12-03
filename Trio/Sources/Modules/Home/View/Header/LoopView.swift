@@ -20,6 +20,8 @@ struct LoopView: View {
     let hasDeviceIssue: Bool
 
     let determination: [OrefDetermination]
+    /// Apple Watch's last loop while it has the pump; this phone stores no determinations then.
+    var watchLoopDate: Date? = nil
 
     /// Fraction of the ring removed at *each* of the two horizontal gaps (3 and 9 o'clock),
     /// leaving a top and a bottom arc. Anything short of full automation reads as an open ring;
@@ -87,6 +89,9 @@ struct LoopView: View {
 
     private var showsCaption: Bool { Self.showsCaption(automation: dosingMode.automation) }
 
+    private var hasEnactedLoop: Bool { watchLoopDate != nil || determination.first?.timestamp != nil }
+    private var hasLoopTime: Bool { watchLoopDate != nil || determination.first?.deliverAt != nil }
+
     @ViewBuilder var body: some View {
         if showsCaption {
             loopStatus
@@ -115,7 +120,7 @@ struct LoopView: View {
         } else if dosingMode.automation == .off {
             // checked before the determination, which never carries a timestamp in open loop
             status = String(localized: "not dosing", comment: "Accessibility: loop status")
-        } else if determination.first?.timestamp == nil {
+        } else if !hasEnactedLoop {
             status = String(localized: "not looping", comment: "Accessibility: loop status")
         } else {
             let delta = timerDate.timeIntervalSince(lastLoopDate) - Config.lag
@@ -139,7 +144,7 @@ struct LoopView: View {
                     $0.formattedSpokenTimeAgo()
                 )
             } ?? ""
-        } else if determination.first?.deliverAt != nil, timeString != "--" {
+        } else if hasLoopTime, timeString != "--" {
             age = String(
                 format: String(localized: "last loop %@", comment: "Accessibility: loop age"),
                 lastLoopDate.formattedSpokenTimeAgo()
@@ -187,7 +192,7 @@ struct LoopView: View {
                     Text("looping")
                 } else if manualTempBasal {
                     Text("Manual")
-                } else if determination.first?.deliverAt != nil {
+                } else if hasLoopTime {
                     Text(timeString)
                 } else {
                     Text("--")
@@ -207,7 +212,7 @@ struct LoopView: View {
             automation: dosingMode.automation,
             manualTempBasal: manualTempBasal,
             hasDeviceIssue: hasDeviceIssue,
-            hasEnactedDetermination: determination.first?.timestamp != nil,
+            hasEnactedDetermination: hasEnactedLoop,
             secondsSinceLastLoop: timerDate.timeIntervalSince(lastLoopDate)
         )
     }
