@@ -39,29 +39,20 @@ struct AlarmSnoozeView: View {
 
                 Spacer()
 
-                Text(
-                    isSnoozed
-                        ? String(
-                            format: String(localized: "Snoozed until %@"),
-                            snoozeUntil.formatted(date: .omitted, time: .shortened)
-                        )
-                        : String(localized: "Alarms active")
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-
-                if watchSnooze != nil {
-                    Text(String(localized: "Alarms on this watch", comment: "Watch snooze page while Trio on Watch runs"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                Text(statusText(isSnoozed: isSnoozed, until: snoozeUntil, watchOwnsAlarms: watchSnooze != nil))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
 
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(
-                watchSnooze != nil ? String(localized: "Alarms on this watch") :
+                watchSnooze != nil ? String(
+                    localized: "Watch alarms",
+                    comment: "Accessibility: watch snooze page while Trio on Watch runs"
+                ) :
                     String(localized: "Alarms")
             ))
             .accessibilityValue(Text(
@@ -80,6 +71,24 @@ struct AlarmSnoozeView: View {
             AlarmSnoozeOptionsView(state: state) {
                 showingSnoozeOptions = false
             }
+        }
+    }
+
+    /// One line: while Trio on Watch reads the sensor, it names the watch's own alarms.
+    private func statusText(isSnoozed: Bool, until: Date, watchOwnsAlarms: Bool) -> String {
+        let time = until.formatted(date: .omitted, time: .shortened)
+        switch (watchOwnsAlarms, isSnoozed) {
+        case (true, true):
+            return String(
+                format: String(localized: "Watch alarms snoozed until %@", comment: "Watch snooze page while Trio on Watch runs"),
+                time
+            )
+        case (true, false):
+            return String(localized: "Watch alarms on", comment: "Watch snooze page while Trio on Watch runs")
+        case (false, true):
+            return String(format: String(localized: "Snoozed until %@"), time)
+        case (false, false):
+            return String(localized: "Alarms active")
         }
     }
 }
