@@ -11069,6 +11069,17 @@
         }
       }
     },
+    "%@ to %@" : {
+      "comment" : "Watch history: temp basal start and end times",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
+    },
     "%@ to below %@" : {
       "localizations" : {
         "en" : {
@@ -13382,7 +13393,7 @@
       }
     },
     "%lld g" : {
-      "comment" : "Carb amount in grams in the meal-time reminder summary\nCarbs on board in grams",
+      "comment" : "Carb amount in grams in the meal-time reminder summary\nCarbs on board in grams\nWatch history: carbs in grams",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -50624,6 +50635,7 @@
       }
     },
     "Apple Watch" : {
+      "comment" : "Watch history detail: entry from the watch",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -50917,12 +50929,6 @@
     },
     "Apple Watch is in control. %@" : {
       "comment" : "Note on a phone screen whose actions are off during Trio on Watch; the value says which"
-    },
-    "Apple Watch, last loop %@" : {
-      "comment" : "Accessibility: loop status while Apple Watch has the pump"
-    },
-    "Apple Watch, no loop yet" : {
-      "comment" : "Accessibility: loop status while Apple Watch has the pump"
     },
     "Applied Factors" : {
       "localizations" : {
@@ -64678,7 +64684,7 @@
       }
     },
     "Bolus" : {
-      "comment" : "Treatment type\nWatch App Treatment Option 'Bolus'\nWatch recent doses: manual bolus",
+      "comment" : "Treatment type\nWatch App Treatment Option 'Bolus'\nWatch history: manual bolus\nWatch recent doses: manual bolus",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -73347,7 +73353,7 @@
       }
     },
     "Carbs" : {
-      "comment" : "Treatment type",
+      "comment" : "Treatment type\nWatch history: carb entry",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -73745,6 +73751,9 @@
           }
         }
       }
+    },
+    "Carbs cannot be changed here. Your iPhone gets them when it connects." : {
+      "comment" : "Watch history detail: watch carbs"
     },
     "Carbs Limit Reached!" : {
       "localizations" : {
@@ -108399,6 +108408,15 @@
     "Deleting a report removes it and its files from the Trio team's server." : {
 
     },
+    "Delivered" : {
+      "comment" : "Watch history detail: pump confirmed the dose"
+    },
+    "delivering" : {
+      "comment" : "Watch history: bolus still being delivered"
+    },
+    "Delivering" : {
+      "comment" : "Watch history detail: bolus still running"
+    },
     "Delivery limits" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -117684,6 +117702,9 @@
           }
         }
       }
+    },
+    "Doses cannot be changed. Your iPhone gets them when it connects." : {
+      "comment" : "Watch history detail: watch doses"
     },
     "Dosing Mode" : {
       "localizations" : {
@@ -147915,6 +147936,7 @@
       }
     },
     "From" : {
+      "comment" : "Watch history detail: device the entry came from",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -148043,6 +148065,12 @@
           }
         }
       }
+    },
+    "From your iPhone, before Start" : {
+      "comment" : "Watch history: divider"
+    },
+    "From your iPhone, before Trio on Watch started." : {
+      "comment" : "Watch history detail: entry from the iPhone"
     },
     "Full Bolus" : {
       "comment" : "For the  Bolus View pop-up",
@@ -162410,7 +162438,7 @@
       "comment" : "Watch loop result"
     },
     "History" : {
-      "comment" : "Header",
+      "comment" : "Watch: link to the recorded history",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -174498,6 +174526,9 @@
         }
       }
     },
+    "Insulin resumed" : {
+      "comment" : "Watch history: insulin resumed"
+    },
     "Insulin resumed." : {
       "comment" : "Watch: resume confirmed by the pump"
     },
@@ -174902,7 +174933,7 @@
       "comment" : "Watch reminder title while insulin is suspended"
     },
     "Insulin suspended" : {
-      "comment" : "Watch status: pump suspended"
+      "comment" : "Watch history: insulin suspended\nWatch status: pump suspended"
     },
     "Insulin Suspended" : {
       "extractionState" : "manual",
@@ -177062,6 +177093,9 @@
     },
     "iOS Version" : {
 
+    },
+    "iPhone" : {
+      "comment" : "Watch history detail: entry from the iPhone"
     },
     "iPhone · %@" : {
       "comment" : "Watch control line: the phone is in control, then its loop age"
@@ -212575,6 +212609,9 @@
         }
       }
     },
+    "No doses or carbs in the last 6 hours." : {
+      "comment" : "Watch history, empty"
+    },
     "No end time" : {
       "comment" : "Watch: override without an end"
     },
@@ -217674,7 +217711,7 @@
       "comment" : "Watch recent doses: dose the pump hasn't confirmed"
     },
     "Not confirmed" : {
-      "comment" : "Home pill when Apple Watch didn't confirm the start"
+      "comment" : "Home pill when Apple Watch didn't confirm the start\nWatch history detail: pump didn't answer"
     },
     "not connected" : {
       "comment" : "Accessibility: connection state",
@@ -224776,9 +224813,6 @@
           }
         }
       }
-    },
-    "On Apple Watch" : {
-      "comment" : "Home pump panel while Apple Watch has the pump"
     },
     "On your watch, Trio's alarms may only tap your wrist when Silent Mode or a Focus is on. Keep your watch on and notifications allowed." : {
       "comment" : "Watch Start disclosure about alarms (G-6b)"
@@ -245074,9 +245108,6 @@
           }
         }
       }
-    },
-    "Pump is on Apple Watch" : {
-      "comment" : "Accessibility: Home pump panel"
     },
     "Pump Logs" : {
 
@@ -276434,7 +276465,7 @@
       }
     },
     "SMB" : {
-      "comment" : "Watch recent doses: automatic bolus",
+      "comment" : "Watch history: automatic bolus\nWatch recent doses: automatic bolus",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -300868,6 +300899,12 @@
     "The pump did not accept the basal rates: %@" : {
 
     },
+    "The pump did not answer. Trio counts this bolus as given, so it is not given twice." : {
+      "comment" : "Watch history detail: unconfirmed bolus"
+    },
+    "The pump did not answer. Trio counts this SMB as given, so it is not given twice." : {
+      "comment" : "Watch history detail: unconfirmed SMB"
+    },
     "The pump didn't confirm the SMB." : {
       "comment" : "Watch loop result"
     },
@@ -310169,6 +310206,9 @@
         }
       }
     },
+    "This row updates when the pump's own record comes in." : {
+      "comment" : "Watch history detail: unconfirmed dose"
+    },
     "This setting adjusts how much weight is given to your recent total daily insulin dose when calculating Dynamic ISF and Dynamic CR." : {
       "localizations" : {
         "bg" : {
@@ -315498,6 +315538,9 @@
           }
         }
       }
+    },
+    "to %@" : {
+      "comment" : "Watch history: running temp basal end time"
     },
     "To bolus anyway, dial crown." : {
       "comment" : "A description of the user's task.",
@@ -332643,6 +332686,9 @@
         }
       }
     },
+    "Until" : {
+      "comment" : "Watch history detail: temp basal end"
+    },
     "until %@" : {
       "comment" : "Watch loop page: when the temp basal ends"
     },
@@ -348937,6 +348983,9 @@
           }
         }
       }
+    },
+    "With carbs" : {
+      "comment" : "Watch history detail: carbs entered with the bolus"
     },
     "With Live Activities enabled, Trio displays your choice of the following current data on your iPhone's Lock Screen and in the Dynamic Island:" : {
       "localizations" : {
