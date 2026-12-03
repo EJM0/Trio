@@ -337,8 +337,8 @@ struct GlucoseChartView: View {
         .focused($crownFocused)
         .digitalCrownRotation(
             $scrubSteps,
-            // one step past now ends scrubbing
-            from: -1,
+            // stops at now: the rest of a turn must not page away from the chart
+            from: 0,
             through: Self.maxScrubSteps(glucoseValues),
             by: 1,
             sensitivity: .medium,

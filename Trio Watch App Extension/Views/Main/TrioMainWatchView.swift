@@ -481,8 +481,8 @@ struct TrioMainWatchView: View {
     TrioMainWatchView()
 }
 
-/// Ends the chart's scrubbing, which hands the crown back to the pages: turning back past now, 10 seconds without a
-/// turn, or leaving the chart page. A tap on the chart ends it too.
+/// Ends the chart's scrubbing, which hands the crown back to the pages: 10 seconds without a turn or leaving the chart
+/// page. A tap on the chart ends it too.
 struct ChartScrubEnd: ViewModifier {
     @Binding var isScrubbing: Bool
     @Binding var scrubSteps: Double
@@ -491,9 +491,6 @@ struct ChartScrubEnd: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: scrubSteps) { _, steps in
-                if isScrubbing, steps < 0 { stop() }
-            }
             .onChange(of: currentPage) { _, page in
                 if page != chartPage, isScrubbing { stop() }
             }
