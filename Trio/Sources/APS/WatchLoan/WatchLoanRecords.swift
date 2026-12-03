@@ -32,6 +32,8 @@ struct WatchLoanLoopStatus: Codable, Equatable {
     /// An Omnipod reports its reservoir only below 50 U.
     var reservoirAboveReadingLimit = false
     var podEndsAt: Date?
+    /// The last determination's predictions in mg/dL, by "iob", "zt", "cob" and "uam"; nil from older watch builds.
+    var forecastLines: [String: [Int]]? = nil
 }
 
 struct WatchLoanRecordBatch: Codable {

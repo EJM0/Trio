@@ -190,7 +190,8 @@ extension WatchLoanHost {
             insulinSuspended: status.insulinSuspended,
             reservoir: status.reservoir,
             reservoirAboveReadingLimit: status.reservoirAboveReadingLimit,
-            podEndsAt: status.podEndsAt
+            podEndsAt: status.podEndsAt,
+            forecastLines: status.forecast?.lines
         )
     }
 
