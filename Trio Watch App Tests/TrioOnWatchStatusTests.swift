@@ -412,6 +412,12 @@ import Testing
         #expect(LoanTreatments.units(0.37, increment: 0.05) == Decimal(string: "0.35"))
         #expect(LoanTreatments.units(1.0, increment: 0.1) == 1)
         #expect(LoanTreatments.units(1, increment: 0) == 0)
+        // the +/- buttons and the crown add up steps in Double: shown and sent stay the same
+        for steps in 1 ... 200 {
+            let summed = (0 ..< steps).reduce(0.0) { sum, _ in sum + 0.05 }
+            #expect(LoanTreatments.units(summed, increment: 0.05) == Decimal(steps) * Decimal(string: "0.05")!)
+        }
+        #expect(LoanTreatments.text(Decimal(string: "0.025")!, unit: "U").hasSuffix("025 U"))
     }
 
     @MainActor @Test("Every screenshot fixture resolves") func fixtures() {

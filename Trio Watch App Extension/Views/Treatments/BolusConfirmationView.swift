@@ -17,8 +17,7 @@ struct BolusConfirmationView: View {
     )
 
     var body: some View {
-        let bolusIncrement = Double(truncating: state.bolusIncrement as NSNumber)
-        let adjustedBolusAmount = floor(bolusAmount / bolusIncrement) * bolusIncrement
+        let units = LoanTreatments.units(bolusAmount, increment: state.bolusIncrement)
 
         VStack(spacing: 10) {
             Spacer()
@@ -37,7 +36,7 @@ struct BolusConfirmationView: View {
                 HStack {
                     Text("Bolus")
                     Spacer()
-                    Text(String(format: "%.2f \(String(localized: "U", comment: "Insulin unit"))", adjustedBolusAmount))
+                    Text(LoanTreatments.text(units, unit: String(localized: "U", comment: "Insulin unit")))
                         .bold()
                         .foregroundStyle(Color.insulin)
                 }.padding(.horizontal)
@@ -95,7 +94,7 @@ struct BolusConfirmationView: View {
                         return
                     }
                     // Sends carbs and bolus, or refuses an entry older than 2 min; either way the entry is cleared
-                    state.sendConfirmedEntry(bolusAmount: bolusAmount)
+                    state.sendConfirmedEntry(bolusAmount: units)
                     navigationPath.append(NavigationDestinations.acknowledgmentPending)
                 }
             } else if newValue > 0 {
