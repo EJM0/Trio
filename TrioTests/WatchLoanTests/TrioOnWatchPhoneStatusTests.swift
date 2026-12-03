@@ -40,6 +40,25 @@ import Testing
         #expect(make(.unreadable).phase == .unreadable)
     }
 
+    @Test("The Live Activity takes the watch's fresh loop: its time, COB and forecast") func liveActivityFromWatch() {
+        let mode = LiveActivityAttributes.WatchMode(since: now.addingTimeInterval(-3600), lastLoop: now.addingTimeInterval(-60))
+        var status = WatchLoanLoopStatus(at: now.addingTimeInterval(-60), iob: 1.5, cob: 12)
+        status.forecastLines = ["iob": [120, 118, 116], "cob": [120, 125, 130], "zt": [120, 110, 100]]
+        let data = DeterminationData.watch(mode, status: status, phone: nil, now: now)
+        #expect(data.date == mode.lastLoop)
+        #expect(data.cob == 12)
+        // iob is hidden while cob predicts, as on the phone
+        #expect(data.forecastLines.map(\.type) == ["cob", "zt"])
+        #expect(data.minForecast == [120, 110, 100])
+        #expect(data.maxForecast == [120, 125, 130])
+
+        status.at = now.addingTimeInterval(-16 * 60)
+        let old = DeterminationData.watch(mode, status: status, phone: nil, now: now)
+        #expect(old.cob == 0)
+        #expect(old.forecastLines.isEmpty)
+        #expect(old.date == mode.lastLoop)
+    }
+
     @Test("Home shows the watch's values while it has the pump, and none once they're stale") func mirrored() {
         var status = TrioOnWatchPhoneStatus()
         status.watchLoopStatus = WatchLoanLoopStatus(at: now.addingTimeInterval(-14 * 60), iob: 1.2, cob: 10)

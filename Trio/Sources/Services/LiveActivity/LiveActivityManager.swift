@@ -42,6 +42,8 @@ final class LiveActivityData: ObservableObject {
     @Published var widgetItems: [LiveActivityAttributes.LiveActivityItem]?
     /// Set while Trio on Watch controls the pump.
     @Published var watchMode: LiveActivityAttributes.WatchMode?
+    /// The watch's latest loop values while it controls the pump.
+    @Published var watchLoopStatus: WatchLoanLoopStatus?
 }
 
 /// A service managing live activity updates and state management.
@@ -128,7 +130,9 @@ final class LiveActivityData: ObservableObject {
         )
         notificationCenter.addObserver(forName: .trioOnWatchModeDidChange, object: nil, queue: .main) { [weak self] note in
             let mode = note.userInfo?["mode"] as? LiveActivityAttributes.WatchMode
+            let loopStatus = note.userInfo?["loopStatus"] as? WatchLoanLoopStatus
             if self?.data.watchMode != mode { self?.data.watchMode = mode }
+            if self?.data.watchLoopStatus != loopStatus { self?.data.watchLoopStatus = loopStatus }
         }
     }
 
@@ -222,7 +226,11 @@ final class LiveActivityData: ObservableObject {
             self.loadWidgetItems()
             if let coordinator = self.resolver.resolve(WatchLoanCoordinator.self) {
                 let mode = await coordinator.watchMode
-                await MainActor.run { self.data.watchMode = mode }
+                let loopStatus = await coordinator.watchLoopStatus
+                await MainActor.run {
+                    self.data.watchMode = mode
+                    self.data.watchLoopStatus = loopStatus
+                }
             }
         }
     }
@@ -412,9 +420,19 @@ final class LiveActivityData: ObservableObject {
         }
         let prevGlucose = data.glucoseFromPersistence?.dropFirst().first
 
-        guard let determination = data.determination else {
+        // the phone makes no determinations while Apple Watch has the pump
+        let watchMode = data.watchMode
+        let determination: DeterminationData
+        if let watchMode {
+            determination = .watch(watchMode, status: data.watchLoopStatus, phone: data.determination, now: Date())
+        } else if let phone = data.determination {
+            determination = phone
+        } else {
             debug(.liveActivity, "Live Activity not updated, no determination available")
             return
+        }
+        let iob = watchMode == nil ? data.iob : data.watchLoopStatus.flatMap {
+            Date().timeIntervalSince($0.at) <= TrioOnWatchPhoneStatus.mirrorMaxAge ? $0.iob : nil
         }
 
         let content = LiveActivityAttributes.ContentState.fitting { spacing in
@@ -425,13 +443,13 @@ final class LiveActivityData: ObservableObject {
                 chart: glucose,
                 settings: settings,
                 determination: determination,
-                iob: data.iob,
+                iob: iob,
                 override: data.override,
                 tempTarget: data.tempTarget,
                 widgetItems: data.widgetItems,
                 chartSpacing: spacing
             )
-            content.watchMode = data.watchMode
+            content.watchMode = watchMode
             return content
         }
         if !content.fitsUpdateLimit {
