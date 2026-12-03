@@ -52,8 +52,10 @@ extension WatchLoanHost {
             await followDelivery(accepted)
             if cycleSkippedForBolus, accepted.status.bolusState == .noBolus {
                 await runCycle(trigger: .bolusFinished)
+                return
             }
         }
+        await serially { await self.sendRecordsIfReachable() }
     }
 
     /// The pump when it accepted the bolus.
@@ -184,6 +186,7 @@ extension WatchLoanHost {
         await serially {
             let outcome = await self.command(.suspend)
             WatchLogger.shared.info(.treatments, "Insulin suspend from the watch: \(outcome)")
+            await self.sendRecordsIfReachable()
         }
     }
 

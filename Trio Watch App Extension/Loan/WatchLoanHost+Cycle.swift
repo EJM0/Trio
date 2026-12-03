@@ -126,7 +126,9 @@ extension WatchLoanHost {
         let held = env.beginActivity("Trio loop cycle")
         await serially {
             self.activity = held
+            let sent = self.batchesSent
             await self.cycle(trigger: trigger)
+            if self.batchesSent == sent { await self.sendRecordsIfReachable() }
             self.activity = nil
         }
         held.end()
@@ -629,6 +631,7 @@ extension WatchLoanHost {
             batch.loopStatus = loopStatusForPhone()
             let data = try batch.encoded()
             env.transport.send([WatchLoanWireKey.records: data])
+            batchesSent += 1
             WatchLogger.shared.info(
                 .connectivity,
                 "Record batch queued: \(batch.pumpEvents.count) pump events, \(batch.glucose.count) readings, \(data.count) bytes"
@@ -636,5 +639,11 @@ extension WatchLoanHost {
         } catch {
             WatchLogger.shared.warning(.connectivity, "Record batch not sent", error: error)
         }
+    }
+
+    /// Between cycles, and after a cycle that stopped early: a reachable phone gets what changed right away.
+    func sendRecordsIfReachable() async {
+        guard case let .holding(epoch) = state, env.transport.isReachable else { return }
+        await sendRecords(epoch: epoch)
     }
 }

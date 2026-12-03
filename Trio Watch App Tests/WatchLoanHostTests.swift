@@ -713,6 +713,39 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.pump?.commands.isEmpty == true, "nothing while the pump is suspended")
     }
 
+    @Test(
+        "A reachable phone gets a batch after a cycle that stopped early, a watch bolus and a suspend; an unreachable one doesn't"
+    ) func sendsWhenReachable() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let pump = try #require(world.pump)
+
+        pump.statusIsFresh = false
+        pump.lastSync = Date().addingTimeInterval(-600)
+        var count = world.transport.batches.count
+        await world.reading(130)
+        #expect(world.transport.batches.count == count + 1, "the reading goes although the cycle stopped")
+        #expect(world.transport.batches.last?.glucose.contains { $0.sgv == 130 } == true)
+
+        world.transport.isReachable = false
+        count = world.transport.batches.count
+        await world.reading(140)
+        #expect(world.transport.batches.count == count, "nothing queued for an unreachable phone")
+
+        world.transport.isReachable = true
+        pump.statusIsFresh = true
+        count = world.transport.batches.count
+        await world.host.requestBolus(units: 0.5, carbs: 10)
+        #expect(world.host.bolus == .done)
+        #expect(world.transport.batches.count == count + 1)
+        #expect(world.transport.batches.last?.carbs.contains { $0.carbs == 10 } == true)
+
+        count = world.transport.batches.count
+        await world.host.suspendInsulin()
+        #expect(world.transport.batches.count == count + 1)
+    }
+
     @Test("Too few readings in the last hour enact nothing") func glucoseGuard() async throws {
         let world = LoanFixture()
         try await world.startLoan(count: 1)
