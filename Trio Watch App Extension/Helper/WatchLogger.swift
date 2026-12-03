@@ -13,7 +13,7 @@ final class WatchLogger: Sendable {
     private static let flushDelay: Duration = .seconds(5)
     private static let flushCount = 50
     private static let bufferLimit = 2000
-    private static let shipInterval: Duration = .seconds(5 * 60)
+    private static let shipInterval: Duration = .seconds(30 * 60)
     private static let loanEndShipDelay: Duration = .seconds(3)
 
     private let pending = OSAllocatedUnfairLock(initialState: PendingDrafts())
@@ -154,6 +154,8 @@ final class WatchLogger: Sendable {
 
 private actor WatchLogShipper {
     private static let staleTransfer: TimeInterval = 30 * 60
+    // lines per transfer file, under the phone's 2 MB limit
+    private static let transferEntries = 2500
     private static let osLog = os.Logger(subsystem: Bundle.main.bundleIdentifier ?? "Trio Watch", category: "WatchLog")
 
     private var ring: WatchLogRing?
@@ -195,7 +197,8 @@ private actor WatchLogShipper {
         let outstanding = session.outstandingFileTransfers.filter { $0.file.metadata?[WatchLogTransfer.marker] != nil }
         let cutoff = Date().timeIntervalSince1970 - Self.staleTransfer
         let stale = outstanding.filter { ($0.file.metadata?[WatchLogTransfer.created] as? TimeInterval ?? 0) < cutoff }
-        if !stale.isEmpty {
+        // a stuck transfer is rebuilt only while the phone is reachable
+        if !stale.isEmpty, session.isReachable {
             stale.forEach { $0.cancel() }
             sentSeq = ring.ackedSeq
         } else if !outstanding.isEmpty, !onRequest {
@@ -206,27 +209,29 @@ private actor WatchLogShipper {
         let from = onRequest ? ring.ackedSeq : max(ring.ackedSeq, sentSeq)
         guard ring.lastSeq > from else { return }
         let entries = ring.entries(after: from)
-        guard let first = entries.first, let last = entries.last else { return }
-
-        let url = outbox.appendingPathComponent("\(first.seq)-\(last.seq).jsonl")
-        do {
-            try FileManager.default.createDirectory(at: outbox, withIntermediateDirectories: true)
-            try WatchLogEntry.jsonLines(entries).write(to: url, options: .atomic)
-        } catch {
-            Self.osLog.error("Writing watch log batch failed: \(String(describing: error), privacy: .public)")
-            return
+        for start in stride(from: 0, to: entries.count, by: Self.transferEntries) {
+            let chunk = entries[start ..< min(start + Self.transferEntries, entries.count)]
+            guard let first = chunk.first, let last = chunk.last else { return }
+            let url = outbox.appendingPathComponent("\(first.seq)-\(last.seq).jsonl")
+            do {
+                try FileManager.default.createDirectory(at: outbox, withIntermediateDirectories: true)
+                try WatchLogEntry.jsonLines(Array(chunk)).write(to: url, options: .atomic)
+            } catch {
+                Self.osLog.error("Writing watch log batch failed: \(String(describing: error), privacy: .public)")
+                return
+            }
+            let metadata: [String: Any] = [
+                WatchLogTransfer.marker: WatchLogTransfer.version,
+                WatchLogTransfer.firstSeq: NSNumber(value: first.seq),
+                WatchLogTransfer.lastSeq: NSNumber(value: last.seq),
+                WatchLogTransfer.watchBuild: Self.build,
+                WatchLogTransfer.installID: ring.installID,
+                WatchLogTransfer.created: Date().timeIntervalSince1970
+            ]
+            session.transferFile(url, metadata: metadata)
+            sentSeq = last.seq
+            Self.osLog.debug("Queued watch log entries \(first.seq)-\(last.seq) for transfer")
         }
-        let metadata: [String: Any] = [
-            WatchLogTransfer.marker: WatchLogTransfer.version,
-            WatchLogTransfer.firstSeq: NSNumber(value: first.seq),
-            WatchLogTransfer.lastSeq: NSNumber(value: last.seq),
-            WatchLogTransfer.watchBuild: Self.build,
-            WatchLogTransfer.installID: ring.installID,
-            WatchLogTransfer.created: Date().timeIntervalSince1970
-        ]
-        session.transferFile(url, metadata: metadata)
-        sentSeq = last.seq
-        Self.osLog.debug("Queued watch log entries \(first.seq)-\(last.seq) for transfer")
     }
 
     func finished(_ url: URL, firstSeq: UInt64, failed: Bool) {

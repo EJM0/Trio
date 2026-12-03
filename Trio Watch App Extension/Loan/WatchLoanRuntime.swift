@@ -134,6 +134,8 @@ final class LinkEventClock: @unchecked Sendable {
             defer { previous = now }
             return previous
         }
+        // a burst of callbacks within a second logs once
+        if let previous, now.timeIntervalSince(previous) < 1 { return }
         WatchLogger.shared.info(
             category,
             "\(role) link event, app \(WatchAppState.current), \(previous.map { String(format: "%.1f s", now.timeIntervalSince($0)) } ?? "first") after the previous"
@@ -207,11 +209,17 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
     private var held: [(task: WKRefreshBackgroundTask, since: Date)] = []
 
     func handle(_ tasks: Set<WKRefreshBackgroundTask>) {
-        let counts = Dictionary(grouping: tasks, by: { String(describing: type(of: $0)) }).mapValues(\.count)
-        WatchLogger.shared.info(
-            .lifecycle,
-            "Background tasks: \(counts.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", "))"
-        )
+        // each Bluetooth wake gets its one line when it completes
+        let counts = Dictionary(
+            grouping: tasks.filter { !($0 is WKBluetoothAlertRefreshBackgroundTask) },
+            by: { String(describing: type(of: $0)) }
+        ).mapValues(\.count)
+        if !counts.isEmpty {
+            WatchLogger.shared.info(
+                .lifecycle,
+                "Background tasks: \(counts.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", "))"
+            )
+        }
         for task in tasks {
             if let host = WatchLoanRuntime.host {
                 let name = String(describing: type(of: task))
@@ -238,10 +246,6 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
             task.expirationHandler = { [weak self, weak task] in
                 DispatchQueue.main.async {
                     guard let task else { return }
-                    WatchLogger.shared.warning(
-                        .lifecycle,
-                        "Bluetooth wake expired after \(String(format: "%.1f", Date().timeIntervalSince(since))) s"
-                    )
                     self?.complete(task, reason: "expired")
                 }
             }
@@ -269,12 +273,15 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
 
     private func complete(_ task: WKRefreshBackgroundTask, reason: String) {
         if let index = held.firstIndex(where: { $0.task === task }) {
-            let since = held[index].since
+            let seconds = Date().timeIntervalSince(held[index].since)
             held.remove(at: index)
-            WatchLogger.shared.info(
-                .lifecycle,
-                "Bluetooth wake completed (\(reason)) after \(String(format: "%.1f", Date().timeIntervalSince(since))) s"
-            )
+            let line = "Bluetooth wake completed (\(reason)) after \(String(format: "%.1f", seconds)) s"
+            // only a hold the system cut short is a warning
+            if reason == "expired", seconds >= 1 {
+                WatchLogger.shared.warning(.lifecycle, line)
+            } else {
+                WatchLogger.shared.info(.lifecycle, line)
+            }
             task.setTaskCompletedWithSnapshot(false)
         } else if !(task is WKBluetoothAlertRefreshBackgroundTask) {
             task.setTaskCompletedWithSnapshot(false)
