@@ -43,8 +43,8 @@ extension WatchLoanHost {
         }
     }
 
-    /// A manual bolus, with optional carbs recorded first. Checked against max bolus, max IOB (recomputed now)
-    /// and recent boluses, then written down before it is sent. An unconfirmed bolus is never retried.
+    /// A manual bolus, with optional carbs recorded first. Checked against max bolus and max IOB (recomputed now),
+    /// as on the phone's bolus screen, then written down before it is sent. An unconfirmed bolus is never retried.
     func requestBolus(units: Decimal, carbs: Decimal = 0) async {
         var accepted: LoanPump?
         await serially { accepted = await self.bolusNow(units: units, carbs: carbs) }
@@ -86,22 +86,11 @@ extension WatchLoanHost {
         )
         inputs.autosens = inputs.autosens ?? lastOutputs?.autosens
         let currentIOB = try? await Self.runOref(inputs).iob.first?.iob
-        let recent = records.recentBolusUnits(
-            since: now.addingTimeInterval(-Double(BolusSafetyEvaluator.recentBolusWindowMinutes * 60))
-        ) + snapshot.oref.pumpHistory
-            .filter {
-                $0.type == .bolus && $0.timestamp > now
-                    .addingTimeInterval(-Double(BolusSafetyEvaluator.recentBolusWindowMinutes * 60))
-            }
-            .reduce(Decimal(0)) { $0 + ($1.amount ?? 0) }
-        let safety = BolusSafetyEvaluator.evaluate(
+        let safety = BolusSafetyEvaluator.evaluateLimits(
             bolusAmount: units,
-            inputs: BolusSafetyInputs(
-                maxBolus: snapshot.oref.pumpSettings.maxBolus,
-                maxIOB: preferences.maxIOB,
-                currentIOB: currentIOB,
-                totalRecentBolus: recent
-            )
+            maxBolus: snapshot.oref.pumpSettings.maxBolus,
+            maxIOB: preferences.maxIOB,
+            currentIOB: currentIOB
         )
         if case let .rejected(reason) = safety {
             WatchLogger.shared.warning(.bolus, "Watch bolus of \(units) U refused: \(reason)")

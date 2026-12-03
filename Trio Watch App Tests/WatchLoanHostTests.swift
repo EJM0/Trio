@@ -1091,6 +1091,11 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.bolus == .done)
         #expect(world.pump?.commands.contains("bolus 0.5 U") == true)
         #expect(world.host.records.snapshot.carbs.first?.carbs == 10)
+
+        // entered by hand: a second bolus right after the first goes, as on the phone's bolus screen
+        await world.host.requestBolus(units: 0.5)
+        #expect(world.host.bolus == .done)
+        #expect(world.pump?.commands.filter { $0 == "bolus 0.5 U" }.count == 2)
         #expect(world.violations.isEmpty)
     }
 
