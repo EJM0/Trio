@@ -440,6 +440,12 @@ struct TrioMainWatchView: View {
                 ))
             case .doses:
                 return AnyView(NavigationStack { RecentDosesView(doses: status.recentDoses) })
+            case .history:
+                return AnyView(NavigationStack { TrioOnWatchHistoryView(status: status, now: Date()) })
+            case let .historyDetail(index):
+                let history = TrioOnWatchHistoryView(status: status, now: Date())
+                let entry = status.history[index]
+                return AnyView(NavigationStack { TrioOnWatchHistoryDetail(entry: entry, carbs: history.carbs(with: entry)) })
             case .carbsSaved:
                 return AnyView(LoanCarbsSavedView(navigationPath: .constant(NavigationPath()), saved: LoanCarbsSaved(grams: 30)))
             case .adjustment:

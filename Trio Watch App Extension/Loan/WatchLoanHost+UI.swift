@@ -85,6 +85,13 @@ extension WatchLoanHost {
             status.tempTarget = Self.runningTempTarget(snapshot: snapshot, change: records.tempTargetChange, now: now)
             status.tempTargetPresets = snapshot.tempTargetPresets.map { .init(id: $0.id, name: $0.name) }
             status.recentDoses = recentBoluses(snapshot: snapshot, now: now)
+            status.history = TrioOnWatchHistoryEntry.entries(
+                phoneHistory: snapshot.oref.pumpHistory,
+                phoneCarbs: snapshot.oref.carbs,
+                watchEvents: Array(records.pumpEvents.values),
+                watchCarbs: records.carbs,
+                now: now
+            )
             status.treatmentMarkers = records.pumpEvents.values.map(\.record.dose).filter { $0.type == .bolus }.map {
                 WatchTreatmentMarker(
                     date: $0.startDate,
