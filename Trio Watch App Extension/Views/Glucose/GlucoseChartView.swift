@@ -379,7 +379,10 @@ struct GlucoseChartView: View {
             if let point = scrubIobCob {
                 HStack {
                     Label {
-                        Text(TrioOnWatchRules.insulin(Decimal(point.iob)))
+                        Text(
+                            (Formatter.decimalFormatterWithTwoFractionDigits.string(from: point.iob as NSNumber) ?? "--") + " " +
+                                String(localized: "U", comment: "Insulin unit")
+                        )
                     } icon: {
                         Image(systemName: "syringe.fill")
                     }
