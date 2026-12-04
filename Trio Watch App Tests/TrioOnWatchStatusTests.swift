@@ -369,7 +369,9 @@ import Testing
 
     @Test("Bolus states: accepted is not delivered, failures stay, uncertain offers no retry") func bolus() {
         let states: [WatchLoanHost.BolusProgress] = [
-            .idle, .requested, .accepted, .delivering, .done, .cancelled, .failed("Refused."), .needsConfirmation("Over max IOB."), .uncertain
+            .idle, .requested, .accepted, .delivering, .done, .cancelled, .failed("Refused."),
+            .needsConfirmation("Over max IOB."),
+            .uncertain
         ]
         for state in states {
             var watch = status(.inControl)
