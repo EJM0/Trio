@@ -455,8 +455,8 @@ struct TrioMainWatchView: View {
                 ))
             case .doses:
                 return AnyView(NavigationStack { RecentDosesView(doses: status.recentDoses) })
-            case .history:
-                return AnyView(NavigationStack { TrioOnWatchHistoryView(status: status, now: Date()) })
+            case let .history(filter):
+                return AnyView(NavigationStack { TrioOnWatchHistoryView(status: status, now: Date(), filter: filter) })
             case let .historyDetail(index):
                 let history = TrioOnWatchHistoryView(status: status, now: Date())
                 let entry = status.history[index]
