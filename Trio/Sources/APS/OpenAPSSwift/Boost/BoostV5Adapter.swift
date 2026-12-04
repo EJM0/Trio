@@ -379,8 +379,8 @@ enum BoostV5Adapter {
             .map { clock.timeIntervalSince($0.updatedAt) <= 1800 && ($0.sleepState?.state ?? .awake) != .awake } ?? false
         let config = NightModeConfig(
             enabled: true,
-            startMinute: Int((dbl(preferences.boostNightModeStartHour) ?? 22) * 60),
-            endMinute: Int((dbl(preferences.boostNightModeEndHour) ?? 7) * 60),
+            startMinute: Int(((dbl(preferences.boostNightModeStartHour) ?? 22) * 60).rounded()),
+            endMinute: Int(((dbl(preferences.boostNightModeEndHour) ?? 7) * 60).rounded()),
             bgOffsetMgdl: dbl(preferences.boostNightModeBgOffset) ?? 27,
             disableWithCob: preferences.boostNightModeDisableWithCob,
             disableWithLowTt: preferences.boostNightModeDisableWithLowTt,
@@ -450,8 +450,8 @@ enum BoostV5Adapter {
     /// The configured night window in minutes of the day, defaulting to 22:00 to 07:00 as AAPS does.
     static func nightWindowMinutes(_ preferences: Preferences) -> (start: Int, end: Int) {
         (
-            Int((dbl(preferences.boostNightModeStartHour) ?? 22) * 60),
-            Int((dbl(preferences.boostNightModeEndHour) ?? 7) * 60)
+            Int(((dbl(preferences.boostNightModeStartHour) ?? 22) * 60).rounded()),
+            Int(((dbl(preferences.boostNightModeEndHour) ?? 7) * 60).rounded())
         )
     }
 
@@ -489,6 +489,13 @@ enum BoostV5Adapter {
             lastBoundaryExitMs: sleep.lastBoundaryExitMs,
             holdMin: sleepBoundaryHoldMin
         )
+        // Boost › Boost off only when asleep: the window and winding down only time the detector; sleeping, or the
+        // hold after it, is what closes the gate. Only on a live reading: a stale one reads awake, and the window
+        // decides then.
+        let liveSleepReading = BoostActivityStore.shared.snapshot.map { clock.timeIntervalSince($0.updatedAt) <= 1800 }
+        if preferences.boostOffOnlyWhenAsleep, liveSleepReading == true {
+            return signals.detectorSleeping ? .sleep : nil
+        }
         return gateClosedReason(
             nightSleepPeriod: signals.nightSleepPeriod,
             inNightWindow: !watchAwake && BoostGate.inNightWindow(nowMinuteOfDay: minute, startMinute: start, endMinute: end),
@@ -525,7 +532,7 @@ enum BoostV5Adapter {
               let steps60 = snap.steps60min,
               // Unread steps are not a person in bed (AAPS StepFeed.sleepInActive).
               snap.stepsAvailable ?? true else { return false }
-        let nightEnd = snap.effectiveNightEndMin ?? Int((dbl(preferences.boostNightModeEndHour) ?? 7) * 60)
+        let nightEnd = snap.effectiveNightEndMin ?? Int(((dbl(preferences.boostNightModeEndHour) ?? 7) * 60).rounded())
         let windowEnd = (nightEnd + sleepInMinutes) % 1440
         let now = minuteOfDay(clock)
         guard minuteInWrapped(now, nightEnd, windowEnd) else { return false }

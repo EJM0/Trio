@@ -153,6 +153,9 @@ enum BoostModeBand {
 
     /// A cycle stands for at most this long, so a gap in the loop shows as a gap in the band.
     static let cycleLength: TimeInterval = 10 * 60
+    /// Two spans of the same state this close are one: a few missed loops do not split them. A longer gap, the loop
+    /// or Boost off for a while, stays a gap.
+    static let joinGap: TimeInterval = 30 * 60
 
     /// Spans of equal state from Boost's active-mode cycles, oldest first.
     static func spans<Mode: BoostBandStyle>(
@@ -166,7 +169,7 @@ enum BoostModeBand {
             let next = index + 1 < cycles.count ? cycles[index + 1].t : now
             let end = min(next, entry.t.addingTimeInterval(cycleLength))
             let mode = state(entry)
-            if let last = spans.last, last.mode == mode, last.end >= entry.t {
+            if let last = spans.last, last.mode == mode, entry.t.timeIntervalSince(last.end) <= joinGap {
                 spans[spans.count - 1].end = end
             } else {
                 spans.append(Span(start: entry.t, end: end, mode: mode))
@@ -175,9 +178,10 @@ enum BoostModeBand {
         return spans
     }
 
-    /// The last `hours` of the cycle log, read from its tail (about 160 kB a day): the activity row and the meal row.
+    /// The last `hours` of the cycle log, the chart's whole 72 h, read from its tail (about 160 kB a day): the activity
+    /// row and the meal row.
     static func load(
-        hours: Double = 48,
+        hours: Double = 72,
         now: Date = Date()
     ) -> (modes: [Span<BoostBandMode>], meals: [Span<BoostBandMeal>]) {
         let entries = recentEntries(hours: hours, now: now)
@@ -201,46 +205,56 @@ enum BoostModeBand {
     }
 }
 
-/// The band: a colour per mode, its icon and name at the start of each span where they fit, the icon alone where
-/// only it fits, else the colour alone. Laid out on the chart's own time scale, so it scrolls with it.
-struct BoostModeBandView<Mode: BoostBandStyle>: View {
-    let spans: [BoostModeBand.Span<Mode>]
-    let windowStart: Date
-    let windowEnd: Date
-    let canvasWidth: CGFloat
+/// The band, drawn by the chart shell like `TreatmentOverlay`: one `Canvas`, culled to the visible window and placed
+/// through the viewport, so a pan or pinch moves it without re-laying views or stretching its icons and names. Two
+/// rows, the mode and the meal state; each span is its colour with its icon and name at its start where they
+/// fit, the icon alone where only it fits, else the colour alone.
+struct BoostModeBandOverlay: View {
+    let modes: [BoostModeBand.Span<BoostBandMode>]
+    let meals: [BoostModeBand.Span<BoostBandMeal>]
+    let viewport: ChartViewport
+    /// Top of the band in the chart stack, and its height: both rows and the gap between them.
+    let top: CGFloat
     let height: CGFloat
 
-    private func x(_ date: Date) -> CGFloat {
-        CGFloat(date.timeIntervalSince(windowStart) / max(windowEnd.timeIntervalSince(windowStart), 1)) * canvasWidth
-    }
+    private static let rowGap: CGFloat = 2
+    private static let padding: CGFloat = 3
+    private static let iconGap: CGFloat = 3
+    private static let font = Font.caption2.weight(.semibold)
+    private static let unbounded = CGSize(width: 10000, height: 100)
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(spans.filter { $0.end > windowStart && $0.start < windowEnd }, id: \.start) { span in
-                let left = max(x(span.start), 0)
-                let width = max(min(x(span.end), canvasWidth) - left, 1)
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(span.mode.color.opacity(span.mode.isQuiet ? 0.18 : 0.35))
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 3) {
-                            Image(systemName: span.mode.icon)
-                            Text(span.mode.label).lineLimit(1).fixedSize()
-                        }
-                        Image(systemName: span.mode.icon)
-                        Color.clear
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(span.mode.color)
-                    .padding(.horizontal, 3)
-                }
-                .frame(width: width, height: height)
-                .clipped()
-                .offset(x: left)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(span.mode.label))
+        Canvas(opaque: false, rendersAsynchronously: false) { context, _ in
+            let rowHeight = (height - Self.rowGap) / 2
+            draw(modes, in: &context, y: top, rowHeight: rowHeight)
+            draw(meals, in: &context, y: top + rowHeight + Self.rowGap, rowHeight: rowHeight)
+        }
+    }
+
+    private func draw<Mode: BoostBandStyle>(
+        _ spans: [BoostModeBand.Span<Mode>],
+        in context: inout GraphicsContext,
+        y: CGFloat,
+        rowHeight: CGFloat
+    ) {
+        let visible = viewport.cullRange(marginPoints: 0)
+        for span in spans where span.end > visible.lowerBound && span.start < visible.upperBound {
+            // the span's own edges, off screen or not: the icon sits at its start and scrolls away with it
+            let left = viewport.x(for: span.start)
+            let rect = CGRect(x: left, y: y, width: max(viewport.x(for: span.end) - left, 1), height: rowHeight)
+            let mode = span.mode
+            context.fill(Path(rect), with: .color(mode.color.opacity(mode.isQuiet ? 0.18 : 0.35)))
+
+            let room = rect.width - 2 * Self.padding
+            let icon = context.resolve(Text(Image(systemName: mode.icon)).font(Self.font).foregroundStyle(mode.color))
+            let iconWidth = icon.measure(in: Self.unbounded).width
+            guard iconWidth <= room else { continue }
+            let start = CGPoint(x: rect.minX + Self.padding, y: rect.midY)
+            context.draw(icon, at: start, anchor: .leading)
+            let name = context.resolve(Text(mode.label).font(Self.font).foregroundStyle(mode.color))
+            if iconWidth + Self.iconGap + name.measure(in: Self.unbounded).width <= room {
+                context.draw(name, at: CGPoint(x: start.x + iconWidth + Self.iconGap, y: start.y), anchor: .leading)
             }
         }
-        .frame(width: canvasWidth, height: height, alignment: .topLeading)
-        .clipped()
     }
 }

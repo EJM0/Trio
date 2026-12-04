@@ -62,7 +62,6 @@ struct Preferences: JSON, Equatable {
     var boostDynIsfNormalTarget: Decimal = 99
     var boostDynIsfBgCap: Decimal = 210
     var boostDynIsfVelocity: Decimal = 100 // percent
-    var boostDynIsfAdjustmentFactor: Decimal = 100 // percent
     var boostEnableCircadianIsf: Bool = false
     // V1 tier-engine SMB sizing (AAPS DetermineBasalBoost). Not shown in the settings screens, apart from
     // Boost max IOB: V6 replaces V1's SMB on the cycles it runs, but V1's dose still bounds V6 in the
@@ -163,6 +162,8 @@ struct Preferences: JSON, Equatable {
     var boostNightModeDisableWithCob: Bool = false
     var boostNightModeDisableWithLowTt: Bool = false
     var boostNightModeAutoBySleep: Bool = false
+    /// The night window only tells the sleep detector when to look; Boost turns off once it reads the person asleep.
+    var boostOffOnlyWhenAsleep: Bool = false
     // Steps-based sleep-in (lie-in) backstop: within this many hours of night end, 60-min steps below
     // the threshold keep Boost suppressed even if the HR sleep-state machine wrongly reported AWAKE.
     // Defaults match AAPS (ApsBoostSleepInHours 2.0, ApsBoostSleepInSteps 250).
@@ -255,7 +256,6 @@ extension Preferences {
         case boostDynIsfNormalTarget
         case boostDynIsfBgCap
         case boostDynIsfVelocity
-        case boostDynIsfAdjustmentFactor
         case boostEnableCircadianIsf
         case boostBolus
         case boostMaxIOB
@@ -295,6 +295,7 @@ extension Preferences {
         case boostNightModeDisableWithCob
         case boostNightModeDisableWithLowTt
         case boostNightModeAutoBySleep
+        case boostOffOnlyWhenAsleep
         case boostSleepInHours
         case boostSleepInSteps
         case boostHealthNightWindow
@@ -564,10 +565,6 @@ extension Preferences: Decodable {
             preferences.boostDynIsfVelocity = max(0, min(100, v))
         }
 
-        if let v = try? container.decode(Decimal.self, forKey: .boostDynIsfAdjustmentFactor) {
-            preferences.boostDynIsfAdjustmentFactor = max(1, min(300, v))
-        }
-
         if let v = try? container.decode(Bool.self, forKey: .boostEnableCircadianIsf) {
             preferences.boostEnableCircadianIsf = v
         }
@@ -707,6 +704,9 @@ extension Preferences: Decodable {
         }
         if let v = try? container.decode(Bool.self, forKey: .boostNightModeAutoBySleep) {
             preferences.boostNightModeAutoBySleep = v
+        }
+        if let v = try? container.decode(Bool.self, forKey: .boostOffOnlyWhenAsleep) {
+            preferences.boostOffOnlyWhenAsleep = v
         }
         if let v = try? container.decode(Decimal.self, forKey: .boostSleepInHours) {
             preferences.boostSleepInHours = max(0, min(18, v))

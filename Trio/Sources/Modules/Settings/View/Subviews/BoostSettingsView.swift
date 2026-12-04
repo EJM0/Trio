@@ -155,14 +155,14 @@ private struct BoostBiomarkersView: View {
                 header: Text("Sleep and Night Window"),
                 footer: Text("Night mode itself and its BG offset are under General.")
             ) {
-                BoostSliderRow(
-                    title: "Start hour", info: BoostSettingInfo.nightStart,
-                    value: $state.boostNightModeStartHour, range: 0 ... 23, step: 1,
+                BoostClockRow(
+                    title: "Start", info: BoostSettingInfo.nightStart,
+                    hours: $state.boostNightModeStartHour,
                     derived: healthNight.map { String(localized: "Health \(clock($0.startMinute))") }
                 )
-                BoostSliderRow(
-                    title: "End hour", info: BoostSettingInfo.nightEnd,
-                    value: $state.boostNightModeEndHour, range: 0 ... 23, step: 1,
+                BoostClockRow(
+                    title: "End", info: BoostSettingInfo.nightEnd,
+                    hours: $state.boostNightModeEndHour,
                     derived: healthNight.map { String(localized: "Health \(clock($0.endMinute))") }
                 )
                 BoostToggleRow(
@@ -176,6 +176,10 @@ private struct BoostBiomarkersView: View {
                 BoostToggleRow(
                     title: "Auto by sleep", info: BoostSettingInfo.autoBySleep,
                     isOn: $state.boostNightModeAutoBySleep
+                )
+                BoostToggleRow(
+                    title: "Boost off only when asleep", info: BoostSettingInfo.offOnlyWhenAsleep,
+                    isOn: $state.boostOffOnlyWhenAsleep
                 )
                 BoostSliderRow(
                     title: "Sleep-in hours", info: BoostSettingInfo.sleepInHours,
@@ -452,10 +456,6 @@ private struct BoostAdvancedSettingsView: View {
                         value: $state.boostDynIsfVelocity, range: 0 ... 100, step: 5
                     )
                 }
-                BoostSliderRow(
-                    title: "Adjustment factor %", info: BoostSettingInfo.adjustmentFactor,
-                    value: $state.boostDynIsfAdjustmentFactor, range: 1 ... 300, step: 1
-                )
             }
             .listRowBackground(Color.chart)
         }
@@ -533,6 +533,49 @@ private struct BoostAutoConfigRunView: View {
 
 /// A setting row in the AAPS Boost pattern: title and value, the setting's description under the
 /// title, then the control.
+/// A clock time stored as hours of the day (23.5 is 23:30), as the night window's settings are.
+private struct BoostClockRow: View {
+    let title: String
+    let info: String
+    @Binding var hours: Decimal
+    /// Set when Apple Health moves the value: shown as a badge next to the title.
+    var derived: String?
+
+    private var time: Binding<Date> {
+        Binding(
+            get: {
+                let minutes = Int((hours.doubleValue * 60).rounded())
+                return Calendar.current.date(bySettingHour: minutes / 60 % 24, minute: minutes % 60, second: 0, of: Date())
+                    ?? Date()
+            },
+            set: {
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                hours = Decimal((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) / 60
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                if let derived {
+                    Label(derived, systemImage: "heart.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.pink)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.pink.opacity(0.15)))
+                }
+                Spacer()
+                DatePicker(title, selection: time, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+            }
+            BoostInfoText(info)
+        }
+    }
+}
+
 private struct BoostSliderRow: View {
     let title: String
     let info: String
@@ -686,7 +729,7 @@ private enum BoostSettingInfo {
     static let postRescueTrial =
         "Within-user trial. On randomised treatment days the post-rescue rebound guard is capped at 60% and applies across the whole window instead of switching off above 170 mg/dL. Neither arm can deliver more insulin than the current behaviour. Leave OFF unless you are enrolled."
     static let useTdd =
-        "Calculate ISF from Total Daily Dose using the logarithmic formula. When disabled, uses profile ISF directly, and Velocity is set to 0 (switching this back on sets it to 100)."
+        "Calculate ISF from Total Daily Dose using the logarithmic formula, with Trio's TDD and its Adjustment Factor (Settings › Dynamic Sensitivity), so the same setting gives the same ISF in both. When disabled, uses profile ISF directly, and Velocity is set to 0 (switching this back on sets it to 100)."
     static let autosensWhenNoTdd =
         "When TDD-based ISF is off, let Autosens adjust ISF, basal, target and carb absorption. When this is off as well, no sensitivity adjustment is applied. No effect when TDD-based ISF is on, since TDD owns sensitivity then."
     static let circadianIsf = "Applies time-of-day ISF adjustment based on circadian rhythm model"
@@ -694,14 +737,15 @@ private enum BoostSettingInfo {
     static let bgCap = "BG above this value is softened to reduce ISF aggressiveness at very high BG. Default: 210 mg/dL"
     static let velocity =
         "Controls how much your current blood glucose level affects ISF. At 100%, ISF is fully adjusted by BG (higher BG = stronger ISF). At 50%, only half the BG-driven adjustment is applied. At 0%, BG has no effect and ISF stays at the target-level value regardless of current BG. Default: 100"
-    static let adjustmentFactor = "Scale the calculated TDD by this percentage. Default: 100"
-    static let nightStart = "Start of the Night Mode window (hour, 24h). Default: 22"
+    static let nightStart = "Start of the Night Mode window. Default: 22:00"
     static let nightEnd =
-        "End of the Night Mode window (hour, 24h), in the phone's time zone. Night mode can continue after this for up to Sleep-in Hours while the step count stays low. Default: 7"
+        "End of the Night Mode window, in the phone's time zone. Night mode can continue after this for up to Sleep-in Hours while the step count stays low. Default: 07:00"
     static let disableWithCob = "Allow SMBs during Night Mode if carbs are on board"
     static let disableWithLowTt = "Allow SMBs during Night Mode when temp target is below profile target"
     static let autoBySleep =
         "When ON, sleep state (heart rate + steps from Apple Health) drives Night Mode in addition to the time window. Engages early (PRE_SLEEP) 60 minutes before the start hour to limit IOB before bed; stays active past the end hour while still sleeping. Wake requires BOTH HR rise and step activity (BG trend alone does not wake). Needs a heart-rate source such as a watch."
+    static let offOnlyWhenAsleep =
+        "When ON, the night window no longer turns Boost off by itself: it only tells the sleep detector when to look for sleep, from 90 minutes before the start. Boost turns off once you are read as asleep (heart rate near resting and under 50 steps for 10 minutes, or no heart rate at all). While a meal is still likely you are not read as asleep, so Boost keeps dosing a late meal. Night mode's SMB limits and the morning lie-in still apply. Default: off"
     static let sleepInHours =
         "How long night mode can stay on after the Night Mode end hour while you are still in bed. Night mode ends early once the step count in the last hour reaches Sleep-in Steps, so with an end of 07:00 and 2 hours here it can run until 09:00 if no walking is recorded. Set to 0 for night mode to end at the end hour. Default: 2"
     static let sleepInSteps =

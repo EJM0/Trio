@@ -47,7 +47,6 @@ extension Settings {
         @Published var boostDynIsfNormalTarget: Decimal = 99
         @Published var boostDynIsfBgCap: Decimal = 210
         @Published var boostDynIsfVelocity: Decimal = 100
-        @Published var boostDynIsfAdjustmentFactor: Decimal = 100
         @Published var boostNightModeEnabled: Bool = false
         @Published var boostNightModeStartHour: Decimal = 22
         @Published var boostNightModeEndHour: Decimal = 7
@@ -55,6 +54,7 @@ extension Settings {
         @Published var boostNightModeDisableWithCob: Bool = false
         @Published var boostNightModeDisableWithLowTt: Bool = false
         @Published var boostNightModeAutoBySleep: Bool = false
+        @Published var boostOffOnlyWhenAsleep: Bool = false
         @Published var boostHealthNightWindow: Bool = true
         @Published var boostHealthStepThresholds: Bool = true
         @Published var boostHealthHeartRate: Bool = true
@@ -143,8 +143,6 @@ extension Settings {
             subscribePreferencesSetting(\.boostDynIsfNormalTarget, on: $boostDynIsfNormalTarget) { boostDynIsfNormalTarget = $0 }
             subscribePreferencesSetting(\.boostDynIsfBgCap, on: $boostDynIsfBgCap) { boostDynIsfBgCap = $0 }
             subscribePreferencesSetting(\.boostDynIsfVelocity, on: $boostDynIsfVelocity) { boostDynIsfVelocity = $0 }
-            subscribePreferencesSetting(\.boostDynIsfAdjustmentFactor, on: $boostDynIsfAdjustmentFactor) {
-                boostDynIsfAdjustmentFactor = $0 }
             subscribePreferencesSetting(\.boostNightModeEnabled, on: $boostNightModeEnabled) { boostNightModeEnabled = $0 }
             subscribePreferencesSetting(\.boostNightModeStartHour, on: $boostNightModeStartHour) { boostNightModeStartHour = $0 }
             subscribePreferencesSetting(\.boostNightModeEndHour, on: $boostNightModeEndHour) { boostNightModeEndHour = $0 }
@@ -155,6 +153,8 @@ extension Settings {
                 boostNightModeDisableWithLowTt = $0 }
             subscribePreferencesSetting(\.boostNightModeAutoBySleep, on: $boostNightModeAutoBySleep) {
                 boostNightModeAutoBySleep = $0 }
+            subscribePreferencesSetting(\.boostOffOnlyWhenAsleep, on: $boostOffOnlyWhenAsleep) {
+                boostOffOnlyWhenAsleep = $0 }
             subscribePreferencesSetting(\.boostSleepInHours, on: $boostSleepInHours) { boostSleepInHours = $0 }
             subscribePreferencesSetting(\.boostSleepInSteps, on: $boostSleepInSteps) { boostSleepInSteps = $0 }
             subscribePreferencesSetting(\.boostHealthNightWindow, on: $boostHealthNightWindow) {

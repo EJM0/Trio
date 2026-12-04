@@ -93,8 +93,8 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     private func calibrateSteps(bins: [Double], prefs: inout Preferences, hypoGuardTripped: Bool, now: Date) -> Bool {
         let night = BoostNightWindow.last.map { ($0.startMinute, $0.endMinute) }
             ?? (
-                (prefs.boostNightModeStartHour * 60 as NSDecimalNumber).intValue,
-                (prefs.boostNightModeEndHour * 60 as NSDecimalNumber).intValue
+                Int((prefs.boostNightModeStartHour * 60 as NSDecimalNumber).doubleValue.rounded()),
+                Int((prefs.boostNightModeEndHour * 60 as NSDecimalNumber).doubleValue.rounded())
             )
         let awake = bins.indices
             .map { !NightMode.minuteInWindow(now: ($0 % BoostStepCalibration.binsPerDay) * 5, start: night.0, end: night.1) }

@@ -209,8 +209,8 @@ final class BoostActivitySensor: @unchecked Sendable {
         let agg = SleepHistoryTracker.aggregate(history, offsetAt: { ms in
             Double(TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: ms / 1000))) * 1000.0
         })
-        let configNightStart = Int(d(prefs.boostNightModeStartHour) * 60)
-        let configNightEnd = Int(d(prefs.boostNightModeEndHour) * 60)
+        let configNightStart = Int((d(prefs.boostNightModeStartHour) * 60).rounded())
+        let configNightEnd = Int((d(prefs.boostNightModeEndHour) * 60).rounded())
         // The learned window may only nudge the configured night start/end by ±BAND, and the wake
         // side trains on genuine wakes only (see SleepHistoryTracker). Together these anchor the
         // hard sleep/wake bounds to the configured times and cap how far learning can move them —

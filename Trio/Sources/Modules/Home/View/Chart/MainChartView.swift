@@ -221,6 +221,8 @@ struct MainChartView: View {
                 glucoseEpisodesOverlay
 
                 treatmentOverlay
+
+                boostModeBandOverlay
             }
             // Everything that scrolls fades out at the trailing edge once "now" is off screen
             // — see `scrolledBackMask`. Grouped and masked rather than covered with a dark
@@ -767,6 +769,27 @@ extension MainChartView {
                 viewport: viewport,
                 yPosition: { glucoseYPosition(forDisplayValue: $0) }
             )
+        }
+    }
+}
+
+// MARK: - Boost band (drawn outside the pinch transform)
+
+extension MainChartView {
+    /// Boost's mode and meal rows under the glucose pane. In the shell for `treatmentOverlay`'s reasons: inside the
+    /// canvas the pinch stretched their icons and names, every span was a view of its own laid out across the whole
+    /// 72 h, and each new cycle redrew the canvas.
+    @ViewBuilder var boostModeBandOverlay: some View {
+        if modeBandHeight > 0 {
+            ChartOverlayLayer(viewport: viewport, height: stackHeight) { viewport in
+                BoostModeBandOverlay(
+                    modes: state.boostModeSpans,
+                    meals: state.boostMealSpans,
+                    viewport: viewport,
+                    top: basalHeight + mainHeight,
+                    height: modeBandHeight
+                )
+            }
         }
     }
 }
@@ -1713,25 +1736,8 @@ struct MainChartCanvas: View {
         VStack(spacing: 0) {
             basalChart
             mainChart
-            if modeBandHeight > 0 {
-                VStack(spacing: 2) {
-                    BoostModeBandView(
-                        spans: state.boostModeSpans,
-                        windowStart: windowStart,
-                        windowEnd: windowEnd,
-                        canvasWidth: canvasWidth,
-                        height: (modeBandHeight - 2) / 2
-                    )
-                    BoostModeBandView(
-                        spans: state.boostMealSpans,
-                        windowStart: windowStart,
-                        windowEnd: windowEnd,
-                        canvasWidth: canvasWidth,
-                        height: (modeBandHeight - 2) / 2
-                    )
-                }
-                .frame(height: modeBandHeight)
-            }
+            // the Boost band is drawn by the shell, see `boostModeBandOverlay`
+            Color.clear.frame(height: modeBandHeight)
             cobIobChart
         }
         .frame(width: canvasWidth)

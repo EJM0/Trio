@@ -126,7 +126,7 @@ enum BoostISF {
         // Implausible-TDD guard (AAPS 5fc7951452): applied to the ADJUSTED TDD, matching the
         // Kotlin, which applies the adjustment factor before the guard. Below the floor the
         // derivation is skipped entirely and the profile ISF stands for this cycle.
-        let tddAdjusted = tddValue * dbl(preferences.boostDynIsfAdjustmentFactor) / 100.0
+        let tddAdjusted = tddValue * dbl(preferences.adjustmentFactor)
         let tddImplausible = DynIsf.tddImplausibleForProfile(
             tdd: tddAdjusted, profileSens: dbl(profileSens)
         )
@@ -185,7 +185,7 @@ enum BoostISF {
             useCap: true
         )
         let tddValue = dbl(tdd)
-        let tddAdjusted = tddValue * dbl(preferences.boostDynIsfAdjustmentFactor) / 100.0
+        let tddAdjusted = tddValue * dbl(preferences.adjustmentFactor)
         let usedTdd = preferences.boostUseTdd && tddValue > 0
             && !DynIsf.tddImplausibleForProfile(tdd: tddAdjusted, profileSens: dbl(profileSens))
         return (
