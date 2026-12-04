@@ -48,6 +48,21 @@ struct LoanBolusProgressView: View {
         let status = TrioOnWatchSource.status ?? TrioOnWatchStatus()
         let carbsSaved = request.withCarbs && TrioOnWatchSource.carbsSaved(since: request.requestedAt)
         let view = status.bolusView(units: request.units, carbsSaved: carbsSaved)
+        if case let .needsConfirmation(reason) = status.bolus {
+            BolusOverrideConfirmationView(
+                amount: request.units,
+                reason: reason,
+                confirm: { Task { await actions.confirmBolus() } },
+                cancel: close
+            )
+            .navigationBarBackButtonHidden(true)
+            .toolbar(.hidden)
+        } else {
+            progress(view, doses: status.recentDoses)
+        }
+    }
+
+    private func progress(_ view: TrioOnWatchStatus.BolusView, doses: [TrioOnWatchStatus.Dose]) -> some View {
         ScrollView {
             VStack(spacing: 8) {
                 if let symbol = view.symbol {
@@ -84,7 +99,7 @@ struct LoanBolusProgressView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden)
         .sheet(isPresented: $showingDoses) {
-            RecentDosesView(doses: status.recentDoses)
+            RecentDosesView(doses: doses)
         }
         .task(id: view) {
             if view.needsAcknowledgement {

@@ -1099,6 +1099,37 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("Over max IOB asks to confirm; a confirmation goes, an expired one asks again") func maxIOBConfirm() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        await world.host.requestBolus(units: 7, carbs: 20)
+        guard case .needsConfirmation = world.host.bolus else {
+            Issue.record("over max IOB not asked: \(world.host.bolus)")
+            return
+        }
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") } == false)
+        #expect(world.host.records.snapshot.carbs.first?.carbs == 20, "carbs saved while the bolus waits")
+
+        await world.host.confirmBolus()
+        #expect(world.host.bolus == .done)
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus 7") } == true)
+
+        await world.host.requestBolus(units: 1)
+        guard case .needsConfirmation = world.host.bolus else {
+            Issue.record("over max IOB not asked again: \(world.host.bolus)")
+            return
+        }
+        world.clock = world.clock.addingTimeInterval(Double(BolusSafetyCheck.overrideLifetimeMinutes * 60 + 1))
+        await world.host.confirmBolus()
+        guard case .needsConfirmation = world.host.bolus else {
+            Issue.record("expired confirmation not asked again: \(world.host.bolus)")
+            return
+        }
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus 1") } == false)
+        #expect(world.violations.isEmpty)
+    }
+
     @Test("A cycle during a bolus sends nothing; the watch loops again once its bolus is delivered") func cycleDuringBolus(
     ) async throws {
         let world = LoanFixture()

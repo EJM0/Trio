@@ -17,6 +17,7 @@ struct TrioOnWatchActions {
     var startOverride: (String) async -> Bool = { _ in true }
     var startTempTarget: (String) async -> Bool = { _ in true }
     var cancelBolus: () async -> Void = {}
+    var confirmBolus: () async -> Void = {}
     /// The phone answered a live query; End is tried, not blocked on a flag.
     var phoneAnswers: () async -> Bool = { true }
     /// Forgets the last notice, so an old refusal doesn't show as the next hand-off's outcome.
@@ -36,6 +37,7 @@ struct TrioOnWatchActions {
             startOverride: { await host.startAdjustmentConfirmed(.override, presetID: $0) },
             startTempTarget: { await host.startAdjustmentConfirmed(.tempTarget, presetID: $0) },
             cancelBolus: { await host.cancelBolus() },
+            confirmBolus: { await host.confirmBolus() },
             phoneAnswers: { await host.phoneAnswers() },
             clearNotice: { host.lastAlert = nil }
         )

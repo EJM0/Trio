@@ -951,7 +951,8 @@ extension TrioOnWatchStatus {
                 showsCancel: false,
                 showsRecentDoses: true
             )
-        case let .failed(message):
+        case let .failed(message),
+             let .needsConfirmation(message):
             return BolusView(
                 symbol: "xmark",
                 title: String(localized: "Bolus not given", comment: "Watch bolus state"),
