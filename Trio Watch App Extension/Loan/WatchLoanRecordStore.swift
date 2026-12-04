@@ -180,13 +180,6 @@ final class WatchLoanRecordStore {
         }
     }
 
-    func deleteGlucose(_ reading: BloodGlucose) throws {
-        try mutate { contents in
-            contents.glucose.removeAll { WatchLoanPhoneChanges.isDeleted($0, by: [reading.dateString]) }
-            contents.deletedGlucoseDates = Self.union(contents.deletedGlucoseDates, [reading.dateString])
-        }
-    }
-
     /// What the phone changed in its history. Its edited meals are stored as acknowledged: the phone has them.
     func apply(_ changes: WatchLoanPhoneChanges) throws {
         try mutate { contents in

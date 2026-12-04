@@ -180,7 +180,7 @@ struct TrioOnWatchHistoryEntry: Identifiable, Equatable {
 }
 
 /// Everything the watch holds of the last 6 hours, newest first and grouped by hour. A running temp basal or a
-/// suspension is pinned on top. Read-only: doses can't be changed.
+/// suspension is pinned on top. Doses can't be changed; carbs can while the watch has the pump.
 struct TrioOnWatchHistoryView: View {
     let status: TrioOnWatchStatus
     let now: Date
@@ -224,7 +224,7 @@ struct TrioOnWatchHistoryView: View {
                 Section {
                     ForEach(group.entries) { entry in
                         NavigationLink {
-                            TrioOnWatchHistoryDetail(entry: entry, carbs: carbs(with: entry))
+                            TrioOnWatchHistoryDetail(entry: entry, carbs: carbs(with: entry), canEdit: status.isInControl)
                         } label: {
                             TrioOnWatchHistoryRow(entry: entry)
                         }
@@ -385,10 +385,21 @@ struct TrioOnWatchHistoryMark: View {
     }
 }
 
-/// One entry: amount, time, where it came from and what the pump said.
+/// One entry: amount, time, where it came from and what the pump said. A meal can be edited or deleted while the
+/// watch has the pump; the phone follows when it connects.
 struct TrioOnWatchHistoryDetail: View {
     let entry: TrioOnWatchHistoryEntry
     var carbs: TrioOnWatchHistoryEntry?
+    var canEdit = false
+
+    @State private var editing: CarbsEntry?
+    @State private var deleting: CarbsEntry?
+    @Environment(\.dismiss) private var dismiss
+
+    private var meal: CarbsEntry? {
+        guard entry.kind == .carbs, canEdit else { return nil }
+        return WatchLoanRuntime.host?.carbsEntry(historyID: entry.id)
+    }
 
     var body: some View {
         List {
@@ -432,8 +443,50 @@ struct TrioOnWatchHistoryDetail: View {
             } footer: {
                 Text(footer).font(.footnote).foregroundStyle(.secondary)
             }
+            if let meal {
+                Button {
+                    editing = meal
+                } label: {
+                    Label(String(localized: "Edit", comment: "Watch history: edit a meal"), systemImage: "pencil")
+                }
+                .tint(.orange)
+                Button(role: .destructive) {
+                    deleting = meal
+                } label: {
+                    Label(String(localized: "Delete", comment: "Watch history: delete a meal"), systemImage: "trash")
+                }
+            }
         }
         .navigationTitle(entry.title)
+        .confirmationDialog(
+            String(localized: "Delete this meal?", comment: "Watch history: confirm deleting a meal"),
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(String(localized: "Delete", comment: "Watch history: delete a meal"), role: .destructive) {
+                guard let meal = deleting else { return }
+                deleting = nil
+                Task { await WatchLoanRuntime.host?.deleteCarbs(meal) }
+                // the row goes with the meal
+                dismiss()
+            }
+            Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {}
+        } message: {
+            Text(String(
+                localized: "Your iPhone deletes it too when it connects.",
+                comment: "Watch history: deleting a meal reaches the iPhone"
+            ))
+        }
+        .sheet(item: $editing) { meal in
+            NavigationStack {
+                CarbEditView(entry: meal) { grams, date in
+                    editing = nil
+                    Task { await WatchLoanRuntime.host?.editCarbs(meal, grams: grams, at: date) }
+                    // the row is replaced by the edited meal
+                    dismiss()
+                }
+            }
+        }
     }
 
     private var deliveryText: String {
@@ -468,12 +521,76 @@ struct TrioOnWatchHistoryDetail: View {
         }
         return entry.kind == .carbs
             ? String(
-                localized: "Carbs cannot be changed here. Your iPhone gets them when it connects.",
+                localized: "Your iPhone gets these carbs, and any change to them, when it connects.",
                 comment: "Watch history detail: watch carbs"
             )
             : String(
                 localized: "Doses cannot be changed. Your iPhone gets them when it connects.",
                 comment: "Watch history detail: watch doses"
             )
+    }
+}
+
+/// A meal's carbs and time. The crown turns the grams, as on the carbs entry (no ScrollView, which took the crown);
+/// the time is the system's picker, which presents from the sheet's own NavigationStack.
+struct CarbEditView: View {
+    let entry: CarbsEntry
+    let save: (Decimal, Date) -> Void
+    @State private var grams: Double
+    @State private var date: Date
+    @FocusState private var crownFocused: Bool
+
+    private var maxGrams: Double { max(1, NSDecimalNumber(decimal: WatchState.shared.maxCarbs).doubleValue) }
+
+    init(entry: CarbsEntry, save: @escaping (Decimal, Date) -> Void) {
+        self.entry = entry
+        self.save = save
+        _grams = State(initialValue: NSDecimalNumber(decimal: entry.carbs).doubleValue)
+        _date = State(initialValue: entry.actualDate ?? entry.createdAt)
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                stepButton("minus.circle.fill") { grams = max(1, grams - 5) }
+                Spacer()
+                Text("\(Int(grams)) g")
+                    .font(.system(.title2, design: .rounded).bold())
+                    .foregroundStyle(.orange)
+                    .focusable(true)
+                    .focused($crownFocused)
+                    .digitalCrownRotation(
+                        $grams,
+                        from: 1,
+                        through: maxGrams,
+                        by: 1,
+                        sensitivity: .medium,
+                        isContinuous: false,
+                        isHapticFeedbackEnabled: true
+                    )
+                Spacer()
+                stepButton("plus.circle.fill") { grams = min(maxGrams, grams + 5) }
+            }
+            DatePicker(
+                String(localized: "Time", comment: "Watch history: meal time"),
+                selection: $date,
+                displayedComponents: .hourAndMinute
+            )
+            Button(String(localized: "Save", comment: "Watch history: save the edited meal")) {
+                save(Decimal(Int(grams)), date)
+            }
+            .buttonStyle(.bordered)
+            .tint(.orange)
+        }
+        .padding(.horizontal)
+        .onAppear { crownFocused = true }
+        .navigationTitle(String(localized: "Edit Meal", comment: "Watch history: edit meal title"))
+    }
+
+    private func stepButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(.orange)
+        }
+        .buttonStyle(.borderless)
     }
 }

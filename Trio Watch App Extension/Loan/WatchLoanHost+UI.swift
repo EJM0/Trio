@@ -246,7 +246,7 @@ extension WatchLoanHost {
         return DateInterval(start: start, end: endsAt)
     }
 
-    /// The watch's recorded history, newest first, for the Trio on Watch history screen. Read-only: it joins
+    /// The watch's recorded history, newest first, for the watch's chart markers. Read-only: it joins
     /// the phone's window at the grant with what the watch logged since, the same sources `uiStatus` reads.
     func history(since date: Date) -> TrioOnWatchHistory {
         let records = records.snapshot
@@ -280,9 +280,15 @@ extension WatchLoanHost {
             units: snapshot?.bolusCalculator.units ?? .mgdL
         )
     }
+
+    /// The meal behind a history row, from the phone's window at the grant or the watch's own records. Only a meal with
+    /// an id: an edit deletes the old one by its id.
+    func carbsEntry(historyID id: String) -> CarbsEntry? {
+        ((snapshot?.oref.carbs ?? []) + records.snapshot.carbs).first { $0.id == id }
+    }
 }
 
-/// A read-only snapshot of the watch's recorded history for the history screen.
+/// A read-only snapshot of the watch's recorded history for the chart markers.
 struct TrioOnWatchHistory {
     var glucose: [BloodGlucose]
     var carbs: [CarbsEntry]

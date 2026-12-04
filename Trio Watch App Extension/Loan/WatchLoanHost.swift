@@ -258,6 +258,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
 
     // MARK: - History changes
 
+    /// The meal and its carb equivalents; the phone deletes them too.
     func deleteCarbs(_ entry: CarbsEntry) async {
         await changeHistory("Meal deleted on the watch") { try $0.deleteCarbs(entry, wholeMeal: true) }
     }
@@ -272,10 +273,6 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
             try $0.deleteCarbs(entry, wholeMeal: false)
             try $0.storeCarbs(replacement)
         }
-    }
-
-    func deleteGlucose(_ reading: BloodGlucose) async {
-        await changeHistory("Reading deleted on the watch") { try $0.deleteGlucose(reading) }
     }
 
     /// Only while the watch holds the pump; the loop runs again with the change and the phone hears of it.

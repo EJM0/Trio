@@ -89,12 +89,6 @@ struct TrioOnWatchActions {
         #endif
         return WatchLoanRuntime.host?.carbsSaved(since: date) == true
     }
-
-    /// The watch's recorded history over the last 6 hours for the history screen; empty without a host.
-    static func history(since date: Date) -> TrioOnWatchHistory {
-        WatchLoanRuntime.host?.history(since: date)
-            ?? TrioOnWatchHistory(glucose: [], carbs: [], insulin: [], units: .mgdL)
-    }
 }
 
 enum HandOffKind: Equatable {
@@ -270,11 +264,6 @@ struct TrioOnWatchStatusView: View {
                     .trioRow()
                 }
 
-                if status.isLoanActive {
-                    historyLink
-                        .trioRow()
-                }
-
                 if status.isInControl, status.bolusInProgress != nil {
                     cancelBolusControl
                 }
@@ -412,17 +401,6 @@ struct TrioOnWatchStatusView: View {
             Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {}
         } message: {
             Text(String(localized: "Your iPhone takes back your pump and sensor.", comment: "Watch End confirmation message"))
-        }
-    }
-
-    @ViewBuilder private var historyLink: some View {
-        NavigationLink {
-            TrioOnWatchEntriesView()
-        } label: {
-            Label(
-                String(localized: "Edit Entries", comment: "Watch: link to the editable glucose, carbs and insulin entries"),
-                systemImage: "pencil"
-            )
         }
     }
 
