@@ -515,7 +515,7 @@ struct TrioOnWatchTiles: View {
         }
         sensorTile.id("sensor")
         Tile(
-            symbol: "drop.fill",
+            symbol: "keyboard.onehanded.left",
             title: String(localized: "Pump", comment: "Watch loop page tile: reservoir and last contact"),
             value: status.reservoirText,
             detail: pumpContactDetail,

@@ -644,7 +644,7 @@ extension TrioOnWatchStatus {
         }
         rows.append(Row(
             id: "pump",
-            symbol: "cross.vial",
+            symbol: "keyboard.onehanded.left",
             title: String(localized: "Pump", comment: "Watch status row title"),
             lines: pumpLines,
             tint: pumpTint,
