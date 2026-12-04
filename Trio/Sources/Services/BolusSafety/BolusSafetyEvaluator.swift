@@ -12,9 +12,9 @@ enum BolusSafetyCheck: String, CaseIterable {
         self != .maxBolus
     }
 
-    /// How long a user's confirmation past a failed check stays valid. It matches the recent-bolus window, so the
-    /// reason the user saw is at most about one loop cycle old.
-    static let overrideLifetimeMinutes = BolusSafetyEvaluator.recentBolusWindowMinutes
+    /// How long a user's confirmation past a failed check stays valid: about one loop cycle, so the IOB behind the
+    /// reason the user saw is still current.
+    static let overrideLifetimeMinutes = 6
 
     /// The checks a user confirmed to bolus through, or none if the confirmation has expired, so that every check
     /// runs again on current data.
@@ -113,22 +113,15 @@ enum BolusSafetyEvaluator {
         return .allowed
     }
 
-    /// - Parameter overriding: as in `evaluateLimits`; `.recentBolus` skips the recent-bolus check.
-    static func evaluate(
-        bolusAmount: Decimal,
-        inputs: BolusSafetyInputs,
-        overriding: Set<BolusSafetyCheck> = []
-    ) -> BolusSafetyResult {
+    static func evaluate(bolusAmount: Decimal, inputs: BolusSafetyInputs) -> BolusSafetyResult {
         let limits = evaluateLimits(
             bolusAmount: bolusAmount,
             maxBolus: inputs.maxBolus,
             maxIOB: inputs.maxIOB,
-            currentIOB: inputs.currentIOB,
-            overriding: overriding
+            currentIOB: inputs.currentIOB
         )
         guard limits == .allowed else { return limits }
-        let skipped = overriding.filter(\.canBeOverridden)
-        if !skipped.contains(.recentBolus), inputs.totalRecentBolus >= bolusAmount * recentBolusThreshold {
+        if inputs.totalRecentBolus >= bolusAmount * recentBolusThreshold {
             return .rejected(.recentBolusWithinWindow(totalRecent: inputs.totalRecentBolus))
         }
         return .allowed
