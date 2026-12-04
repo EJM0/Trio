@@ -419,7 +419,17 @@ extension TrioOnWatchStatus {
              .waitingForReading:
             return ("applewatch", String(localized: "Starting…", comment: "Watch status header while starting"), .primary)
         case .inControl:
-            return ("applewatch", String(localized: "Your watch is in control", comment: "Watch status header"), .primary)
+            guard let since = watchModeSince else {
+                return ("applewatch", String(localized: "Your watch is in control", comment: "Watch status header"), .primary)
+            }
+            return (
+                "applewatch",
+                String(
+                    localized: "Your watch has been in control since \(since.formatted(date: .omitted, time: .shortened))",
+                    comment: "Watch status header; the value is the time watch mode started"
+                ),
+                .primary
+            )
         case .ending:
             return ("applewatch", String(localized: "Ending…", comment: "Watch status header while ending"), .primary)
         case .stopped:

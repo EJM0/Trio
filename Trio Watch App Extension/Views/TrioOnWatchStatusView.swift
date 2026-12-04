@@ -525,7 +525,7 @@ struct TrioOnWatchTiles: View {
         .id("pump")
         Tile(
             symbol: "waveform.path.ecg",
-            title: String(localized: "Temp basal", comment: "Watch loop page tile"),
+            title: String(localized: "Basal", comment: "Watch loop page tile: the basal rate running now"),
             value: tempBasalValue,
             detail: tempBasalDetail,
             tint: status.insulinSuspended ? .orange : .secondary
@@ -578,9 +578,13 @@ struct TrioOnWatchTiles: View {
             value: status.lastLoopAt.map {
                 String(localized: "\($0.formattedTimeAgo()) ago", comment: "Watch loop page: age")
             } ?? String(localized: "No loop yet", comment: "Watch loop page: no loop yet"),
-            detail: countText(status.count(status.confirmedLoops, now: now), accessibility: { done, possible in
-                String(localized: "\(done) of \(possible) loops", comment: "Watch loop page: loops done of possible")
-            }),
+            detail: status.count(status.confirmedLoops, now: now).map {
+                let text = String(
+                    localized: "\($0.done) of \($0.possible) loops ran since Start",
+                    comment: "Watch loop page: loops done of possible since watch mode started"
+                )
+                return .init(text: text, spoken: text)
+            },
             tint: TrioOnWatchRules.loopTier(lastLoopAt: status.lastLoopAt, now: now).color,
             notes: notes["loop"],
             showsChevron: showsChevron
@@ -606,38 +610,22 @@ struct TrioOnWatchTiles: View {
         guard let count = status.count(status.watchReadings, now: now) else { return nil }
         let phone = min(status.phoneReadings, count.done)
         let own = count.done - phone
-        guard phone > 0 else {
-            return .init(
-                text: "\(own)/\(count.possible)",
-                spoken: String(
-                    localized: "\(own) of \(count.possible) readings",
-                    comment: "Watch loop page: readings received of possible"
-                )
+        let text = phone > 0
+            ? String(
+                localized: "\(own) of \(count.possible) readings on this watch, \(phone) more from iPhone",
+                comment: "Watch loop page: readings the watch got itself of possible, and the ones the iPhone filled in"
             )
-        }
-        return .init(
-            text: String(
-                localized: "\(own)/\(count.possible) +\(phone) iPhone",
-                comment: "Watch loop page: the watch sensor's readings of possible, and the ones from iPhone"
-            ),
-            spoken: String(
-                localized: "\(own) of \(count.possible) readings from the watch's sensor, \(phone) more from iPhone",
-                comment: "Watch loop page: readings from the watch's sensor and from iPhone"
+            : String(
+                localized: "\(own) of \(count.possible) readings on this watch",
+                comment: "Watch loop page: readings the watch got itself of possible"
             )
-        )
-    }
-
-    private func countText(
-        _ count: (done: Int, possible: Int)?,
-        accessibility: (Int, Int) -> String
-    ) -> Tile.Detail? {
-        count.map { .init(text: "\($0.done)/\($0.possible)", spoken: accessibility($0.done, $0.possible)) }
+        return .init(text: text, spoken: text)
     }
 
     /// When the watch last heard the pump.
     private var pumpContactDetail: Tile.Detail? {
         let text = status.pumpLastContact.map {
-            String(localized: "Last contact \($0.formattedTimeAgo()) ago", comment: "Watch status: pump contact age")
+            String(localized: "Heard \($0.formattedTimeAgo()) ago", comment: "Watch status: when the watch last heard the pump")
         } ?? String(localized: "No pump contact yet", comment: "Watch status: no pump contact yet")
         return .init(text: text, spoken: text)
     }
@@ -665,7 +653,7 @@ struct TrioOnWatchTiles: View {
     private var tempBasalDetail: Tile.Detail? {
         guard !status.insulinSuspended, runningTempBasalRate != nil, let endsAt = status.tempBasalEndsAt else { return nil }
         let text = String(
-            localized: "until \(endsAt.formatted(date: .omitted, time: .shortened))",
+            localized: "Temp basal until \(endsAt.formatted(date: .omitted, time: .shortened))",
             comment: "Watch loop page: when the temp basal ends"
         )
         return .init(text: text, spoken: text)
