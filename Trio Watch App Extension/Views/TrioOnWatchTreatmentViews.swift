@@ -8,13 +8,18 @@ import WatchKit
         return host
     }
 
-    /// Rounded down to the pump's increment, as the input screen shows it.
+    /// Rounded down to the pump's increment: what the bolus screens show and what is sent.
     static func units(_ amount: Double, increment: Decimal) -> Decimal {
         guard increment > 0 else { return 0 }
         var steps = Decimal(amount) / increment + Decimal(string: "0.000001")!
         var whole = Decimal()
         NSDecimalRound(&whole, &steps, 0, .down)
         return whole * increment
+    }
+
+    /// Two decimals, three for a 0.025 U step.
+    static func text(_ units: Decimal, unit: String) -> String {
+        "\(units.formatted(.number.precision(.fractionLength(2 ... 3)))) \(unit)"
     }
 }
 

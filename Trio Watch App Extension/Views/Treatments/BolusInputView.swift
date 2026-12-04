@@ -23,8 +23,8 @@ struct BolusInputView: View {
     )
 
     var body: some View {
-        let bolusIncrement = Double(truncating: state.bolusIncrement as NSNumber)
-        let adjustedBolusAmount = floor(bolusAmount / bolusIncrement) * bolusIncrement
+        let units = LoanTreatments.units(bolusAmount, increment: state.bolusIncrement)
+        let adjustedBolusAmount = Double(truncating: units as NSNumber)
 
         // In the "Meal & Bolus" flow the user can dial insulin down to zero (or the
         // recommendation itself is zero). In that case there is nothing to bolus, so
@@ -76,7 +76,7 @@ struct BolusInputView: View {
 
                         Spacer()
 
-                        Text(String(format: "%.2f \(String(localized: "U", comment: "Insulin unit"))", adjustedBolusAmount))
+                        Text(LoanTreatments.text(units, unit: String(localized: "U", comment: "Insulin unit")))
                             .fontWeight(.bold)
                             .font(.system(.title2, design: .rounded))
                             .foregroundColor(bolusAmount > 0.0 && bolusAmount >= effectiveBolusLimit ? .loopRed : .primary)

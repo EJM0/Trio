@@ -747,6 +747,39 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.pump?.commands.isEmpty == true, "nothing while the pump is suspended")
     }
 
+    @Test(
+        "A reachable phone gets a batch after a cycle that stopped early, a watch bolus and a suspend; an unreachable one doesn't"
+    ) func sendsWhenReachable() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let pump = try #require(world.pump)
+
+        pump.statusIsFresh = false
+        pump.lastSync = Date().addingTimeInterval(-600)
+        var count = world.transport.batches.count
+        await world.reading(130)
+        #expect(world.transport.batches.count == count + 1, "the reading goes although the cycle stopped")
+        #expect(world.transport.batches.last?.glucose.contains { $0.sgv == 130 } == true)
+
+        world.transport.isReachable = false
+        count = world.transport.batches.count
+        await world.reading(140)
+        #expect(world.transport.batches.count == count, "nothing queued for an unreachable phone")
+
+        world.transport.isReachable = true
+        pump.statusIsFresh = true
+        count = world.transport.batches.count
+        await world.host.requestBolus(units: 0.5, carbs: 10)
+        #expect(world.host.bolus == .done)
+        #expect(world.transport.batches.count == count + 1)
+        #expect(world.transport.batches.last?.carbs.contains { $0.carbs == 10 } == true)
+
+        count = world.transport.batches.count
+        await world.host.suspendInsulin()
+        #expect(world.transport.batches.count == count + 1)
+    }
+
     @Test("Too few readings in the last hour enact nothing") func glucoseGuard() async throws {
         let world = LoanFixture()
         try await world.startLoan(count: 1)
@@ -1092,6 +1125,11 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.bolus == .done)
         #expect(world.pump?.commands.contains("bolus 0.5 U") == true)
         #expect(world.host.records.snapshot.carbs.first?.carbs == 10)
+
+        // entered by hand: a second bolus right after the first goes, as on the phone's bolus screen
+        await world.host.requestBolus(units: 0.5)
+        #expect(world.host.bolus == .done)
+        #expect(world.pump?.commands.filter { $0 == "bolus 0.5 U" }.count == 2)
         #expect(world.violations.isEmpty)
     }
 
@@ -1120,6 +1158,23 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.cycleInfo.summary.cycles == cycles + 1, "looped after the bolus")
         #expect(world.host.cycleInfo.lastResult != TrioOnWatchStatus.CycleResult.bolusRunning)
         #expect(world.violations.isEmpty)
+    }
+
+    @Test("A snooze from the iPhone lengthens the watch's own and never shortens it") func phoneSnooze() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        let now = world.host.env.now()
+        world.host.snoozeAlarms(minutes: 30)
+        let watchSnooze = world.host.snoozedUntil
+        #expect(watchSnooze > now)
+
+        world.host.adoptPhoneSnooze(until: now.addingTimeInterval(10 * 60))
+        #expect(world.host.snoozedUntil == watchSnooze, "an older iPhone state doesn't shorten it")
+        world.host.adoptPhoneSnooze(until: now.addingTimeInterval(60 * 60))
+        #expect(world.host.snoozedUntil == now.addingTimeInterval(60 * 60))
+
+        world.host.snoozeAlarms(minutes: 0)
+        #expect(world.host.snoozedUntil <= now)
     }
 
     @Test("Suspend and resume, cancel the override and the temp target") func watchControls() async throws {

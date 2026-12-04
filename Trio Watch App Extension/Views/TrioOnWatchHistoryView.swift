@@ -1,268 +1,479 @@
+import LoopKit
 import SwiftUI
 
-/// The watch's recorded history over the last 6 hours while it holds the pump: glucose, carbs and insulin,
-/// switched by the bottom toolbar. Swipe a meal to edit or delete it, a reading to delete it; the phone follows.
-/// Ported from feat/watch-loop-5/5's WatchLoopHistoryView.
-struct TrioOnWatchHistoryView: View {
-    /// Reloaded on appear and whenever the tab changes, so a new reading or dose shows without leaving the page.
-    @State private var history = TrioOnWatchHistory(glucose: [], carbs: [], insulin: [], units: .mgdL)
-    @State private var kind = Kind.glucose
-    @State private var deleting: Deletion?
-    @State private var editing: CarbsEntry?
-
-    enum Deletion {
-        case carbs(CarbsEntry)
-        case glucose(BloodGlucose)
-    }
-
-    /// Live from the loan host; overridden in previews and the screenshot harness.
-    var load: () -> TrioOnWatchHistory = {
-        TrioOnWatchSource.history(since: Date().addingTimeInterval(-6 * 60 * 60))
-    }
-
-    enum Kind: CaseIterable {
-        case glucose
+/// One row of the watch's dosing history: a dose, temp basal, suspend, resume or carb entry.
+struct TrioOnWatchHistoryEntry: Identifiable, Equatable {
+    enum Kind: Equatable {
+        case bolus
+        case smb
         case carbs
-        case insulin
-
-        var symbol: String {
-            switch self {
-            case .glucose: return "drop.fill"
-            case .carbs: return "fork.knife"
-            case .insulin: return "syringe.fill"
-            }
-        }
-
-        var color: Color {
-            switch self {
-            case .glucose: return .green
-            case .carbs: return .orange
-            case .insulin: return .blue
-            }
-        }
+        case tempBasal
+        case suspend
+        case resume
     }
 
-    var body: some View {
-        List {
-            switch kind {
-            case .glucose: glucoseRows
-            case .carbs: carbRows
-            case .insulin: insulinRows
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(
-            LinearGradient(
-                gradient: Gradient(colors: [Color.bgDarkBlue, Color.bgDarkerDarkBlue]),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+    enum Delivery: Equatable {
+        case delivered
+        case delivering
+        /// The pump never answered: booked as given, so IOB counts it.
+        case unconfirmed
+    }
+
+    var id: String
+    var kind: Kind
+    var date: Date
+    /// Units, grams or units per hour, by kind.
+    var amount: Decimal?
+    var endsAt: Date?
+    var delivery: Delivery = .delivered
+    /// From the iPhone's history at Start.
+    var fromPhone = false
+
+    static let window: TimeInterval = 6 * 60 * 60
+
+    /// The iPhone's entries from the grant and the watch's own, newest first, over the last 6 hours.
+    static func entries(
+        phoneHistory: [PumpHistoryEvent],
+        phoneCarbs: [CarbsEntry],
+        watchEvents: [WatchLoanStoredPumpEvent],
+        watchCarbs: [CarbsEntry],
+        now: Date
+    ) -> [TrioOnWatchHistoryEntry] {
+        let durations = Dictionary(
+            phoneHistory.filter { $0.type == .tempBasalDuration }.map { ($0.timestamp, $0.durationMin ?? 0) },
+            uniquingKeysWith: { first, _ in first }
         )
-        .navigationTitle(String(localized: "History", comment: "Watch history screen title"))
-        .onAppear { history = load() }
-        .onChange(of: kind) { _, _ in history = load() }
-        .confirmationDialog(
-            deletionTitle,
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button(String(localized: "Delete", comment: "Watch history: confirm deleting an entry"), role: .destructive) {
-                guard let deletion = deleting else { return }
-                Task {
-                    switch deletion {
-                    case let .carbs(entry): await WatchLoanRuntime.host?.deleteCarbs(entry)
-                    case let .glucose(reading): await WatchLoanRuntime.host?.deleteGlucose(reading)
-                    }
-                    history = load()
-                }
-            }
-            Button(String(localized: "Cancel", comment: "Watch history: keep the entry"), role: .cancel) {}
-        }
-        .sheet(item: $editing) { entry in
-            NavigationStack {
-                CarbEditView(entry: entry) { grams, date in
-                    editing = nil
-                    Task {
-                        await WatchLoanRuntime.host?.editCarbs(entry, grams: grams, at: date)
-                        history = load()
-                    }
-                }
+        let phone: [TrioOnWatchHistoryEntry] = phoneHistory.compactMap { event in
+            switch event.type {
+            case .bolus,
+                 .smb:
+                let kind: Kind = event.type == .smb || event.isSMB == true ? .smb : .bolus
+                return .init(id: event.id, kind: kind, date: event.timestamp, amount: event.amount, fromPhone: true)
+            case .tempBasal:
+                // a zero duration only cancels the running temp
+                guard let minutes = durations[event.timestamp], minutes > 0 else { return nil }
+                return .init(
+                    id: event.id,
+                    kind: .tempBasal,
+                    date: event.timestamp,
+                    amount: event.rate,
+                    endsAt: event.timestamp.addingTimeInterval(Double(minutes) * 60),
+                    fromPhone: true
+                )
+            case .pumpSuspend:
+                return .init(id: event.id, kind: .suspend, date: event.timestamp, fromPhone: true)
+            case .pumpResume:
+                return .init(id: event.id, kind: .resume, date: event.timestamp, fromPhone: true)
+            default:
+                return nil
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                ForEach(Kind.allCases, id: \.self) { tab in
-                    Button { kind = tab } label: {
-                        Image(systemName: tab.symbol)
-                            .foregroundStyle(kind == tab ? Color.primary : tab.color)
-                    }
-                    .tint(kind == tab ? tab.color : nil)
-                    .accessibilityLabel(accessibilityLabel(for: tab))
-                }
+        let watch: [TrioOnWatchHistoryEntry] = watchEvents.compactMap { stored in
+            let dose = stored.record.dose
+            let id = dose.syncIdentifier ?? "\(dose.type.rawValue)-\(dose.startDate.timeIntervalSince1970)"
+            switch dose.type {
+            case .bolus:
+                let delivery: Delivery = stored.bookedIntent ? .unconfirmed
+                    : dose.isMutable ? (dose.endDate > now ? .delivering : .unconfirmed) : .delivered
+                let units = delivery == .delivered ? dose.deliveredUnits ?? dose.programmedUnits : dose.programmedUnits
+                return .init(
+                    id: id,
+                    kind: dose.automatic ?? true ? .smb : .bolus,
+                    date: dose.startDate,
+                    amount: Decimal(units),
+                    delivery: delivery
+                )
+            case .tempBasal:
+                guard dose.endDate > dose.startDate else { return nil }
+                return .init(
+                    id: id,
+                    kind: .tempBasal,
+                    date: dose.startDate,
+                    amount: Decimal(dose.unitsPerHour),
+                    endsAt: dose.endDate
+                )
+            case .suspend:
+                return .init(id: id, kind: .suspend, date: dose.startDate)
+            case .resume:
+                return .init(id: id, kind: .resume, date: dose.startDate)
+            case .basal:
+                return nil
             }
         }
-    }
-
-    @ViewBuilder private var glucoseRows: some View {
-        let mmol = history.units == .mmolL
-        if history.glucose.isEmpty {
-            Text(String(localized: "No glucose", comment: "Watch history: no glucose readings")).foregroundStyle(.secondary)
-        }
-        ForEach(history.glucose, id: \.id) { reading in
-            let value = reading.glucose ?? reading.sgv ?? 0
-            let shown = Text(verbatim: mmol ? Decimal(value).asMmolL.description : "\(value)")
-            // a meter's BG is marked: it isn't a sensor reading
-            row(
-                reading.dateString,
-                reading.mbg != nil ? Text(Image(systemName: "drop.circle")) + Text(verbatim: " ") + shown : shown
-            )
-            .swipeActions {
-                deleteButton { deleting = .glucose(reading) }
+        func carbs(_ entries: [CarbsEntry], fromPhone: Bool) -> [TrioOnWatchHistoryEntry] {
+            entries.filter { $0.isFPU != true && $0.carbs > 0 }.map {
+                let date = $0.actualDate ?? $0.createdAt
+                return .init(
+                    id: $0.id ?? "carbs-\(date.timeIntervalSince1970)",
+                    kind: .carbs,
+                    date: date,
+                    amount: $0.carbs,
+                    fromPhone: fromPhone
+                )
             }
         }
+        let since = now.addingTimeInterval(-window)
+        return (phone + watch + carbs(phoneCarbs, fromPhone: true) + carbs(watchCarbs, fromPhone: false))
+            .filter { $0.date >= since }
+            .sorted { $0.date > $1.date }
     }
 
-    @ViewBuilder private var carbRows: some View {
-        if history.carbs.isEmpty {
-            Text(String(localized: "No carbs", comment: "Watch history: no carb entries")).foregroundStyle(.secondary)
-        }
-        ForEach(history.carbs, id: \.self) { entry in
-            row(
-                entry.actualDate ?? entry.createdAt,
-                Text("\(entry.carbs.formatted(.number.precision(.fractionLength(0)))) g").foregroundStyle(.orange)
-            )
-            .swipeActions {
-                deleteButton { deleting = .carbs(entry) }
-                Button { editing = entry } label: {
-                    Label(String(localized: "Edit", comment: "Watch history: edit a meal"), systemImage: "pencil")
-                }
-                .tint(.orange)
-            }
-        }
-    }
+    var isInsulin: Bool { kind == .bolus || kind == .smb }
 
-    @ViewBuilder private var insulinRows: some View {
-        if history.insulin.isEmpty {
-            Text(String(localized: "No insulin", comment: "Watch history: no insulin events")).foregroundStyle(.secondary)
-        }
-        ForEach(history.insulin, id: \.id) { event in
-            row(event.timestamp, Text(describe(event)).foregroundStyle(.blue))
+    var title: String {
+        switch kind {
+        case .bolus: return String(localized: "Bolus", comment: "Watch history: manual bolus")
+        case .smb: return String(localized: "SMB", comment: "Watch history: automatic bolus")
+        case .carbs: return String(localized: "Carbs", comment: "Watch history: carb entry")
+        case .tempBasal: return String(localized: "Temp basal", comment: "Watch loop page tile")
+        case .suspend: return String(localized: "Insulin suspended", comment: "Watch history: insulin suspended")
+        case .resume: return String(localized: "Insulin resumed", comment: "Watch history: insulin resumed")
         }
     }
 
-    private func deleteButton(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(String(localized: "Delete", comment: "Watch history: delete an entry"), systemImage: "trash")
-        }
-        .tint(.red)
-    }
-
-    private var deletionTitle: String {
-        switch deleting {
-        case .glucose: return String(
-                localized: "Delete this reading?",
-                comment: "Watch history: confirm deleting a glucose reading"
-            )
-        default: return String(localized: "Delete this meal?", comment: "Watch history: confirm deleting a meal")
-        }
-    }
-
-    private func row(_ date: Date, _ value: Text) -> some View {
-        HStack {
-            Text(date, style: .time).font(.footnote).foregroundStyle(.secondary)
-            Spacer()
-            value
-        }
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 10).fill(Color.trioCard)
-        )
-        .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
-    }
-
-    private func describe(_ event: PumpHistoryEvent) -> String {
-        switch event.type {
+    var amountText: String {
+        guard let amount else { return "" }
+        switch kind {
         case .bolus,
              .smb:
-            let units = String(format: "%.2f U", NSDecimalNumber(decimal: event.amount ?? 0).doubleValue)
-            return (event.isSMB ?? false) ? "SMB " + units : String(localized: "Bolus") + " " + units
+            return TrioOnWatchRules.insulin(amount)
+        case .carbs:
+            let grams = Int(Double(truncating: amount as NSNumber).rounded())
+            return String(localized: "\(grams) g", comment: "Watch history: carbs in grams")
         case .tempBasal:
-            return String(format: "Temp %.2f U/h", NSDecimalNumber(decimal: event.rate ?? 0).doubleValue)
-        case .pumpSuspend: return String(localized: "Suspended")
-        case .pumpResume: return String(localized: "Resumed")
-        default: return event.type.rawValue
+            return TrioOnWatchHistoryEntry.rate(amount)
+        case .resume,
+             .suspend:
+            return ""
         }
     }
 
-    private func accessibilityLabel(for tab: Kind) -> Text {
-        switch tab {
-        case .glucose: return Text(String(localized: "Glucose", comment: "Watch history tab"))
-        case .carbs: return Text(String(localized: "Carbs", comment: "Watch history tab"))
-        case .insulin: return Text(String(localized: "Insulin", comment: "Watch history tab"))
+    static func rate(_ unitsPerHour: Decimal) -> String {
+        (Formatter.decimalFormatterWithTwoFractionDigits.string(from: unitsPerHour as NSNumber) ?? "\(unitsPerHour)")
+            + " " + String(localized: "U/h", comment: "Insulin rate unit")
+    }
+
+    /// The time, or for a temp basal its span; an unconfirmed or running bolus says so instead.
+    var timeLine: String {
+        switch delivery {
+        case .unconfirmed:
+            return String(localized: "not confirmed", comment: "Watch recent doses: dose the pump hasn't confirmed")
+        case .delivering:
+            return String(localized: "delivering", comment: "Watch history: bolus still being delivered")
+        case .delivered:
+            let start = date.formatted(date: .omitted, time: .shortened)
+            guard let endsAt else { return start }
+            return String(
+                localized: "\(start) to \(endsAt.formatted(date: .omitted, time: .shortened))",
+                comment: "Watch history: temp basal start and end times"
+            )
+        }
+    }
+
+    var tint: Color {
+        switch kind {
+        case .carbs: return .orange
+        case .suspend: return .orange
+        default: return .insulin
         }
     }
 }
 
-/// A meal's carbs and time. The crown turns the grams, as on the carbs entry (no ScrollView, which took the crown);
-/// the time is the system's picker, which presents from the sheet's own NavigationStack.
-private struct CarbEditView: View {
-    let entry: CarbsEntry
-    let save: (Decimal, Date) -> Void
-    @State private var grams: Double
-    @State private var date: Date
-    @FocusState private var crownFocused: Bool
+/// Everything the watch holds of the last 6 hours, newest first and grouped by hour. A running temp basal or a
+/// suspension is pinned on top. Read-only: doses can't be changed.
+struct TrioOnWatchHistoryView: View {
+    let status: TrioOnWatchStatus
+    let now: Date
 
-    private var maxGrams: Double { max(1, NSDecimalNumber(decimal: WatchState.shared.maxCarbs).doubleValue) }
+    private struct HourGroup: Identifiable {
+        let hour: Date
+        let fromPhone: Bool
+        var entries: [TrioOnWatchHistoryEntry]
+        /// The first group from the iPhone: its header marks where the watch's own entries end.
+        var startsPhone = false
+        var id: String { "\(fromPhone)-\(hour.timeIntervalSince1970)" }
+    }
 
-    init(entry: CarbsEntry, save: @escaping (Decimal, Date) -> Void) {
-        self.entry = entry
-        self.save = save
-        _grams = State(initialValue: NSDecimalNumber(decimal: entry.carbs).doubleValue)
-        _date = State(initialValue: entry.actualDate ?? entry.createdAt)
+    private var groups: [HourGroup] {
+        var groups: [HourGroup] = []
+        for entry in status.history {
+            let hour = Calendar.current.dateInterval(of: .hour, for: entry.date)?.start ?? entry.date
+            if let last = groups.last, last.hour == hour, last.fromPhone == entry.fromPhone {
+                groups[groups.count - 1].entries.append(entry)
+            } else {
+                groups.append(HourGroup(
+                    hour: hour,
+                    fromPhone: entry.fromPhone,
+                    entries: [entry],
+                    startsPhone: entry.fromPhone && !groups.contains { $0.fromPhone }
+                ))
+            }
+        }
+        return groups
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                stepButton("minus.circle.fill") { grams = max(1, grams - 5) }
-                Spacer()
-                Text("\(Int(grams)) g")
-                    .font(.system(.title2, design: .rounded).bold())
-                    .foregroundStyle(.orange)
-                    .focusable(true)
-                    .focused($crownFocused)
-                    .digitalCrownRotation(
-                        $grams,
-                        from: 1,
-                        through: maxGrams,
-                        by: 1,
-                        sensitivity: .medium,
-                        isContinuous: false,
-                        isHapticFeedbackEnabled: true
-                    )
-                Spacer()
-                stepButton("plus.circle.fill") { grams = min(maxGrams, grams + 5) }
+        List {
+            pinned
+            if status.history.isEmpty {
+                Text(String(localized: "No doses or carbs in the last 6 hours.", comment: "Watch history, empty"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            DatePicker(
-                String(localized: "Time", comment: "Watch history: meal time"),
-                selection: $date,
-                displayedComponents: .hourAndMinute
-            )
-            Button(String(localized: "Save", comment: "Watch history: save the edited meal")) {
-                save(Decimal(Int(grams)), date)
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.entries) { entry in
+                        NavigationLink {
+                            TrioOnWatchHistoryDetail(entry: entry, carbs: carbs(with: entry))
+                        } label: {
+                            TrioOnWatchHistoryRow(entry: entry)
+                        }
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if group.startsPhone {
+                            Label(
+                                String(localized: "From your iPhone, before Start", comment: "Watch history: divider"),
+                                systemImage: "iphone"
+                            )
+                        }
+                        Text(group.hour.formatted(date: .omitted, time: .shortened))
+                    }
+                }
             }
-            .buttonStyle(.bordered)
-            .tint(.orange)
         }
-        .padding(.horizontal)
-        .onAppear { crownFocused = true }
-        .navigationTitle(String(localized: "Edit Meal", comment: "Watch history: edit meal title"))
+        .navigationTitle(String(localized: "History", comment: "Watch: link to the recorded history"))
     }
 
-    private func stepButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(.orange)
+    @ViewBuilder private var pinned: some View {
+        if status.insulinSuspended {
+            pinnedRow(
+                symbol: "pause.fill",
+                title: String(localized: "Insulin suspended", comment: "Watch history: insulin suspended"),
+                detail: nil,
+                value: nil,
+                tint: .orange
+            )
+        } else if let rate = status.tempBasalRate, let endsAt = status.tempBasalEndsAt, endsAt > now {
+            pinnedRow(
+                symbol: nil,
+                title: String(localized: "Temp basal", comment: "Watch loop page tile"),
+                detail: String(
+                    localized: "to \(endsAt.formatted(date: .omitted, time: .shortened))",
+                    comment: "Watch history: running temp basal end time"
+                ),
+                value: TrioOnWatchHistoryEntry.rate(rate),
+                tint: .insulin
+            )
         }
-        .buttonStyle(.borderless)
+    }
+
+    private func pinnedRow(symbol: String?, title: String, detail: String?, value: String?, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Group {
+                if let symbol {
+                    Image(systemName: symbol).font(.footnote)
+                } else {
+                    TrioOnWatchHistoryMark.TempBasalStep().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                        .frame(width: 14, height: 12)
+                }
+            }
+            .foregroundStyle(tint)
+            .frame(width: 16)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.footnote.weight(.semibold))
+                if let detail { Text(detail).font(.caption2).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 4)
+            if let value { Text(value).font(.footnote.weight(.semibold)).foregroundStyle(tint) }
+        }
+        .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(tint.opacity(0.18)))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The carbs entered with a bolus: the nearest entry within 15 minutes.
+    func carbs(with entry: TrioOnWatchHistoryEntry) -> TrioOnWatchHistoryEntry? {
+        guard entry.kind == .bolus else { return nil }
+        return status.history
+            .filter { $0.kind == .carbs && abs($0.date.timeIntervalSince(entry.date)) <= 15 * 60 }
+            .min { abs($0.date.timeIntervalSince(entry.date)) < abs($1.date.timeIntervalSince(entry.date)) }
+    }
+}
+
+struct TrioOnWatchHistoryRow: View {
+    let entry: TrioOnWatchHistoryEntry
+
+    var body: some View {
+        HStack(spacing: 6) {
+            TrioOnWatchHistoryMark(entry: entry)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(entry.title).font(.footnote.weight(.semibold)).lineLimit(2)
+                Text(entry.timeLine)
+                    .font(.caption2)
+                    .foregroundStyle(entry.delivery == .unconfirmed ? Color.orange : Color.secondary)
+            }
+            Spacer(minLength: 4)
+            Text(entry.amountText)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(entry.delivery == .unconfirmed ? Color.primary : entry.tint)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The chart's marks: insulin points down, carbs up, an SMB smaller than a bolus. An unconfirmed dose is drawn dashed.
+/// The row's words carry the meaning too, never the mark or its colour alone.
+struct TrioOnWatchHistoryMark: View {
+    let entry: TrioOnWatchHistoryEntry
+
+    var body: some View {
+        switch entry.kind {
+        case .bolus,
+             .smb:
+            let size: CGFloat = entry.kind == .bolus ? 12 : 7
+            if entry.delivery == .unconfirmed {
+                Triangle(pointsDown: true)
+                    .stroke(Color.orange, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round, dash: [3, 2]))
+                    .frame(width: size, height: size * 0.85)
+            } else {
+                Triangle(pointsDown: true).fill(Color.insulin).frame(width: size, height: size * 0.85)
+            }
+        case .carbs:
+            Triangle(pointsDown: false).fill(Color.orange).frame(width: 12, height: 10)
+        case .tempBasal:
+            TempBasalStep().stroke(Color.insulin, style: StrokeStyle(lineWidth: 2, lineJoin: .round)).frame(width: 14, height: 12)
+        case .suspend:
+            Image(systemName: "pause.fill").font(.caption2).foregroundStyle(.orange)
+        case .resume:
+            Image(systemName: "play.fill").font(.caption2).foregroundStyle(Color.insulin)
+        }
+    }
+
+    struct Triangle: Shape {
+        let pointsDown: Bool
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            if pointsDown {
+                path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            } else {
+                path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            }
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    struct TempBasalStep: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.25, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.25, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.65, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.65, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
+        }
+    }
+}
+
+/// One entry: amount, time, where it came from and what the pump said.
+struct TrioOnWatchHistoryDetail: View {
+    let entry: TrioOnWatchHistoryEntry
+    var carbs: TrioOnWatchHistoryEntry?
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !entry.amountText.isEmpty {
+                        Text(entry.amountText)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(entry.delivery == .unconfirmed ? Color.primary : entry.tint)
+                    }
+                    Text("\(entry.title) · \(entry.date.formatted(date: .omitted, time: .shortened))")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                LabeledContent(
+                    String(localized: "From", comment: "Watch history detail: device the entry came from"),
+                    value: entry.fromPhone
+                        ? String(localized: "iPhone", comment: "Watch history detail: entry from the iPhone")
+                        : String(localized: "Apple Watch", comment: "Watch history detail: entry from the watch")
+                )
+                if let endsAt = entry.endsAt {
+                    LabeledContent(
+                        String(localized: "Until", comment: "Watch history detail: temp basal end"),
+                        value: endsAt.formatted(date: .omitted, time: .shortened)
+                    )
+                }
+                if let carbs {
+                    LabeledContent(
+                        String(localized: "With carbs", comment: "Watch history detail: carbs entered with the bolus"),
+                        value: "\(carbs.amountText) · \(carbs.date.formatted(date: .omitted, time: .shortened))"
+                    )
+                }
+                if entry.isInsulin {
+                    LabeledContent(String(localized: "Pump", comment: "Watch history detail: pump's answer"), value: deliveryText)
+                        .foregroundStyle(entry.delivery == .unconfirmed ? Color.orange : Color.primary)
+                }
+            } footer: {
+                Text(footer).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle(entry.title)
+    }
+
+    private var deliveryText: String {
+        switch entry.delivery {
+        case .delivered: return String(localized: "Delivered", comment: "Watch history detail: pump confirmed the dose")
+        case .delivering: return String(localized: "Delivering", comment: "Watch history detail: bolus still running")
+        case .unconfirmed: return String(localized: "Not confirmed", comment: "Watch history detail: pump didn't answer")
+        }
+    }
+
+    private var footer: String {
+        if entry.delivery == .unconfirmed {
+            let counted = entry.kind == .smb
+                ? String(
+                    localized: "The pump did not answer. Trio counts this SMB as given, so it is not given twice.",
+                    comment: "Watch history detail: unconfirmed SMB"
+                )
+                : String(
+                    localized: "The pump did not answer. Trio counts this bolus as given, so it is not given twice.",
+                    comment: "Watch history detail: unconfirmed bolus"
+                )
+            return counted + " " + String(
+                localized: "This row updates when the pump's own record comes in.",
+                comment: "Watch history detail: unconfirmed dose"
+            )
+        }
+        if entry.fromPhone {
+            return String(
+                localized: "From your iPhone, before Trio on Watch started.",
+                comment: "Watch history detail: entry from the iPhone"
+            )
+        }
+        return entry.kind == .carbs
+            ? String(
+                localized: "Carbs cannot be changed here. Your iPhone gets them when it connects.",
+                comment: "Watch history detail: watch carbs"
+            )
+            : String(
+                localized: "Doses cannot be changed. Your iPhone gets them when it connects.",
+                comment: "Watch history detail: watch doses"
+            )
     }
 }

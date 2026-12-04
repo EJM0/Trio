@@ -55,8 +55,8 @@ extension WatchLoanHost {
         }
     }
 
-    /// A manual bolus, with optional carbs recorded first. Checked against max bolus, max IOB (recomputed now),
-    /// then written down before it is sent. An unconfirmed bolus is never retried.
+    /// A manual bolus, with optional carbs recorded first. Checked against max bolus and max IOB (recomputed now),
+    /// as on the phone's bolus screen, then written down before it is sent. An unconfirmed bolus is never retried.
     func requestBolus(units: Decimal, carbs: Decimal = 0) async {
         var accepted: LoanPump?
         await serially { accepted = await self.bolusNow(units: units, carbs: carbs) }
@@ -64,8 +64,10 @@ extension WatchLoanHost {
             await followDelivery(accepted)
             if cycleSkippedForBolus, accepted.status.bolusState == .noBolus {
                 await runCycle(trigger: .bolusFinished)
+                return
             }
         }
+        await serially { await self.sendRecordsIfReachable() }
     }
 
     /// The pump when it accepted the bolus.
@@ -96,15 +98,11 @@ extension WatchLoanHost {
         )
         inputs.autosens = inputs.autosens ?? lastOutputs?.autosens
         let currentIOB = try? await Self.runOref(inputs).iob.first?.iob
-        let safety = BolusSafetyEvaluator.evaluate(
+        let safety = BolusSafetyEvaluator.evaluateLimits(
             bolusAmount: units,
-            inputs: BolusSafetyInputs(
-                maxBolus: snapshot.oref.pumpSettings.maxBolus,
-                maxIOB: preferences.maxIOB,
-                currentIOB: currentIOB,
-                // no recent-bolus check: it guards remote commands sent twice, and refused after the loop's SMBs
-                totalRecentBolus: 0
-            )
+            maxBolus: snapshot.oref.pumpSettings.maxBolus,
+            maxIOB: preferences.maxIOB,
+            currentIOB: currentIOB
         )
         if case let .rejected(reason) = safety {
             WatchLogger.shared.warning(.bolus, "Watch bolus of \(units) U refused: \(reason)")
@@ -191,6 +189,7 @@ extension WatchLoanHost {
         await serially {
             let outcome = await self.command(.suspend)
             WatchLogger.shared.info(.treatments, "Insulin suspend from the watch: \(outcome)")
+            await self.sendRecordsIfReachable()
         }
     }
 

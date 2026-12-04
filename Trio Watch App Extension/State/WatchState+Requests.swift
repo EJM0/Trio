@@ -6,7 +6,7 @@ import WatchConnectivity
 extension WatchState {
     /// Sends the entry confirmed with the crown: its carbs, if any, then the bolus.
     /// Refuses an entry older than `entryLifetime` and clears it instead.
-    func sendConfirmedEntry(bolusAmount amount: Double, at now: Date = Date()) {
+    func sendConfirmedEntry(bolusAmount amount: Decimal, at now: Date = Date()) {
         guard refuseIfExpired(at: now) == false else { return }
 
         let carbs = carbsAmount
@@ -14,7 +14,7 @@ extension WatchState {
         if carbs > 0 {
             sendCarbsRequest(carbs, now)
         }
-        sendBolusRequest(Decimal(amount))
+        sendBolusRequest(amount)
     }
 
     /// Sends a carbs-only entry ("Log Carbs"). Refuses an entry older than `entryLifetime` and clears it instead.

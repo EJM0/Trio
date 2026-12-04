@@ -40,6 +40,25 @@ import Testing
         #expect(make(.unreadable).phase == .unreadable)
     }
 
+    @Test("The Live Activity takes the watch's fresh loop: its time, COB and forecast") func liveActivityFromWatch() {
+        let mode = LiveActivityAttributes.WatchMode(since: now.addingTimeInterval(-3600), lastLoop: now.addingTimeInterval(-60))
+        var status = WatchLoanLoopStatus(at: now.addingTimeInterval(-60), iob: 1.5, cob: 12)
+        status.forecastLines = ["iob": [120, 118, 116], "cob": [120, 125, 130], "zt": [120, 110, 100]]
+        let data = DeterminationData.watch(mode, status: status, phone: nil, now: now)
+        #expect(data.date == mode.lastLoop)
+        #expect(data.cob == 12)
+        // iob is hidden while cob predicts, as on the phone
+        #expect(data.forecastLines.map(\.type) == ["cob", "zt"])
+        #expect(data.minForecast == [120, 110, 100])
+        #expect(data.maxForecast == [120, 125, 130])
+
+        status.at = now.addingTimeInterval(-16 * 60)
+        let old = DeterminationData.watch(mode, status: status, phone: nil, now: now)
+        #expect(old.cob == 0)
+        #expect(old.forecastLines.isEmpty)
+        #expect(old.date == mode.lastLoop)
+    }
+
     @Test("Home shows the watch's values while it has the pump, and none once they're stale") func mirrored() {
         var status = TrioOnWatchPhoneStatus()
         status.watchLoopStatus = WatchLoanLoopStatus(at: now.addingTimeInterval(-14 * 60), iob: 1.2, cob: 10)
@@ -62,18 +81,30 @@ import Testing
         }
     }
 
-    @Test("The wide banner only where the chart keeps its floor with it") func bannerFits() {
-        let fixed = HomeLayout.headerHeight + HomeLayout.mealSlotHeight + HomeLayout.bottomZoneHeight
-        #expect(
-            HomeLayout
-                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot)
-        )
-        #expect(
-            !HomeLayout
-                .fitsTrioOnWatchBanner(dashboardHeight: fixed + HomeLayout.chartMinHeight + HomeLayout.trioOnWatchBannerSlot - 1)
-        )
-        // the smallest phones (~140 for the chart) keep the pill
-        #expect(!HomeLayout.fitsTrioOnWatchBanner(dashboardHeight: fixed + 140))
+    @Test("Banner ranks below Notifications Disabled and a meal-time reminder, above everything else (DD-4)") func panelRank() {
+        let reminder = PendingMealTimeReminder(fireDate: now.addingTimeInterval(10 * 60), carbs: 45, bolusAmount: 2.5)
+        func resolve(
+            notifications: Bool,
+            trioOnWatch: Bool,
+            reminder: PendingMealTimeReminder? = nil
+        ) -> MultiUsePanelState {
+            MultiUsePanelState.resolve(
+                notificationsDisabled: notifications,
+                pumpTimeMismatch: true,
+                lastGlucoseDate: nil,
+                maxIOB: 0,
+                pendingMealTimeReminder: reminder,
+                tidepoolLoginRequired: true,
+                hasUnacknowledgedReleaseNotes: true,
+                dosingMode: .closed,
+                trioOnWatch: trioOnWatch,
+                now: now
+            )
+        }
+        #expect(resolve(notifications: true, trioOnWatch: true) == .notificationsDisabled)
+        #expect(resolve(notifications: false, trioOnWatch: true, reminder: reminder) == .mealTimeReminderCountdown(reminder))
+        #expect(resolve(notifications: false, trioOnWatch: true) == .trioOnWatch)
+        #expect(resolve(notifications: false, trioOnWatch: false) == .pumpTimeMismatch)
     }
 
     static let shown: [TrioOnWatchPhoneStatus.Phase] = [
