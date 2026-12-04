@@ -336,6 +336,7 @@ actor WatchLoanCoordinator {
            ledger.watchLoopStatus.map({ ($0.epoch, $0.status.at) < (batch.epoch, status.at) }) ?? true
         {
             ledger.watchLoopStatus = WatchLoanLedger.WatchLoopStatus(epoch: batch.epoch, status: status)
+            announceWatchMode()
         }
         saveLedger()
         acknowledge(batch)
@@ -423,12 +424,12 @@ actor WatchLoanCoordinator {
     }
 
     private func announceWatchMode() {
-        let mode = watchMode
+        let (mode, loopStatus) = (watchMode, watchLoopStatus)
         Task { @MainActor in
             Foundation.NotificationCenter.default.post(
                 name: .trioOnWatchModeDidChange,
                 object: nil,
-                userInfo: ["mode": mode as Any]
+                userInfo: ["mode": mode as Any, "loopStatus": loopStatus as Any]
             )
         }
     }

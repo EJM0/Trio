@@ -16,7 +16,9 @@ struct LiveActivityUpdatedLabelView: View {
     }
 
     var body: some View {
-        let dateText = Text("\((context.state.date != nil) ? dateFormatter.string(from: context.state.date!) : "--")")
+        let time = Text("\((context.state.date != nil) ? dateFormatter.string(from: context.state.date!) : "--")")
+        // while Apple Watch has the pump, the time is the watch's last loop
+        let dateText = context.state.watchMode != nil ? Text(Image(systemName: "applewatch")) + Text(" ") + time : time
 
         if isWatchOS, isDetailedLayout {
             dateText

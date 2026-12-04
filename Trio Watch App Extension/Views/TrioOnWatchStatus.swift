@@ -95,6 +95,8 @@ struct TrioOnWatchStatus: Equatable {
     var overridePresets: [Preset] = []
     var tempTargetPresets: [Preset] = []
     var recentDoses: [Dose] = []
+    /// The History page: the last 6 hours, newest first.
+    var history: [TrioOnWatchHistoryEntry] = []
     /// The watch's own boluses, SMBs and carbs since Start, for the chart's markers.
     var treatmentMarkers: [WatchTreatmentMarker] = []
     var iobCobHistory: [WatchIobCobPoint] = []

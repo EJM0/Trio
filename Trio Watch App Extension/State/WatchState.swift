@@ -953,7 +953,9 @@ import WidgetKit
         }
 
         if let snoozeTimestamp = message[WatchMessageKeys.snoozeUntilDate] as? TimeInterval {
-            snoozeUntilDate = Date(timeIntervalSince1970: snoozeTimestamp)
+            let until = Date(timeIntervalSince1970: snoozeTimestamp)
+            snoozeUntilDate = until
+            Task { @MainActor in WatchLoanRuntime.host?.adoptPhoneSnooze(until: until) }
         }
 
         // the newer forecast wins: during a loan the phone's last one is older than the watch's own loop's

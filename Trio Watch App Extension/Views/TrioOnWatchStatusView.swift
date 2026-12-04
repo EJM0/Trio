@@ -283,6 +283,17 @@ struct TrioOnWatchStatusView: View {
                     insulinControls
                 }
 
+                if status.showsTiles {
+                    NavigationLink {
+                        TrioOnWatchHistoryView(status: status, now: now)
+                    } label: {
+                        Label(
+                            String(localized: "History", comment: "Watch: link to the recorded history"),
+                            systemImage: "list.bullet"
+                        )
+                    }
+                }
+
                 Section {
                     primaryButton.id("actions")
                 } footer: {
@@ -406,11 +417,11 @@ struct TrioOnWatchStatusView: View {
 
     @ViewBuilder private var historyLink: some View {
         NavigationLink {
-            TrioOnWatchHistoryView()
+            TrioOnWatchEntriesView()
         } label: {
             Label(
-                String(localized: "History", comment: "Watch: link to the recorded history"),
-                systemImage: "list.bullet"
+                String(localized: "Edit Entries", comment: "Watch: link to the editable glucose, carbs and insulin entries"),
+                systemImage: "pencil"
             )
         }
     }

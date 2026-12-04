@@ -337,8 +337,8 @@ struct GlucoseChartView: View {
         .focused($crownFocused)
         .digitalCrownRotation(
             $scrubSteps,
-            // one step past now ends scrubbing
-            from: -1,
+            // stops at now: the rest of a turn must not page away from the chart
+            from: 0,
             through: Self.maxScrubSteps(glucoseValues),
             by: 1,
             sensitivity: .medium,
@@ -379,7 +379,10 @@ struct GlucoseChartView: View {
             if let point = scrubIobCob {
                 HStack {
                     Label {
-                        Text(TrioOnWatchRules.insulin(Decimal(point.iob)))
+                        Text(
+                            (Formatter.decimalFormatterWithTwoFractionDigits.string(from: point.iob as NSNumber) ?? "--") + " " +
+                                String(localized: "U", comment: "Insulin unit")
+                        )
                     } icon: {
                         Image(systemName: "syringe.fill")
                     }

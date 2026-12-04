@@ -499,6 +499,12 @@ struct TrioMainWatchView: View {
                 ))
             case .doses:
                 return AnyView(NavigationStack { RecentDosesView(doses: status.recentDoses) })
+            case .history:
+                return AnyView(NavigationStack { TrioOnWatchHistoryView(status: status, now: Date()) })
+            case let .historyDetail(index):
+                let history = TrioOnWatchHistoryView(status: status, now: Date())
+                let entry = status.history[index]
+                return AnyView(NavigationStack { TrioOnWatchHistoryDetail(entry: entry, carbs: history.carbs(with: entry)) })
             case .carbsSaved:
                 return AnyView(LoanCarbsSavedView(navigationPath: .constant(NavigationPath()), saved: LoanCarbsSaved(grams: 30)))
             case .adjustment:
@@ -563,8 +569,8 @@ struct TrioMainWatchView: View {
     TrioMainWatchView()
 }
 
-/// Ends the chart's scrubbing (GlucoseChartView), which then hands the crown back to the pages: by turning the
-/// crown back past now, after 10 seconds without a turn, or on leaving the chart page. A tap on the chart ends it too.
+/// Ends the chart's scrubbing, which hands the crown back to the pages: 10 seconds without a turn or leaving the chart
+/// page. A tap on the chart ends it too.
 /// From Kristin Kandschur's feature/untethered-plus.
 struct ChartScrubEnd: ViewModifier {
     @Binding var isScrubbing: Bool
@@ -574,9 +580,6 @@ struct ChartScrubEnd: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: scrubSteps) { _, steps in
-                if isScrubbing, steps < 0 { stop() }
-            }
             .onChange(of: currentPage) { _, page in
                 if page != chartPage, isScrubbing { stop() }
             }

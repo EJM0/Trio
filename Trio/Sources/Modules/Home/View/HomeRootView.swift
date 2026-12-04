@@ -101,8 +101,7 @@ extension Home {
         @ViewBuilder func mainChart(geo: GeometryProxy) -> some View {
             // the chart is the only flexible zone: it takes what the fixed slots leave over
             let chartHeight = max(
-                HomeLayout.naturalChartHeight(dashboardHeight: geo.size.height)
-                    - (showsTrioOnWatchBanner(geo) ? HomeLayout.trioOnWatchBannerSlot : 0),
+                geo.size.height - HomeLayout.headerHeight - HomeLayout.mealSlotHeight - HomeLayout.bottomZoneHeight,
                 HomeLayout.chartMinHeight
             )
             ZStack {
@@ -243,20 +242,8 @@ extension Home {
             )
         }
 
-        /// Never the wide banner over the header here: Trio on Watch takes the multi-use panel's place instead of the
-        /// stats, as before dnzxy moved it up (b322303b3), and the header shows the pill. Keeps the chart its height.
-        func showsTrioOnWatchBanner(_: GeometryProxy) -> Bool { false }
-
         @ViewBuilder private func dashboardContent(_ geo: GeometryProxy) -> some View {
-            let showsBanner = showsTrioOnWatchBanner(geo)
             VStack(spacing: 0) {
-                if showsBanner {
-                    TrioOnWatchHomeBanner(banner: trioOnWatch.status.banner(now: state.timerDate)) {
-                        showTrioOnWatch = true
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, HomeLayout.trioOnWatchBannerSlot - HomeLayout.trioOnWatchBannerHeight)
-                }
                 ZStack {
                     if let apsManager = state.apsManager, let bluetoothManager = apsManager.bluetoothManager,
                        bluetoothManager.bluetoothAuthorization != .authorized
@@ -270,7 +257,7 @@ extension Home {
                             glucoseView
                                 .frame(width: 130)
 
-                            rightHeaderPanel(showsBanner: showsBanner)
+                            rightHeaderPanel()
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         .padding(.horizontal, 20)

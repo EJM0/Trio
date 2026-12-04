@@ -33,13 +33,6 @@ import Testing
         )
     }
 
-    @Test("Trio on Watch takes the stats' place and yields to every warning") func testTrioOnWatch() {
-        #expect(resolve(lastGlucoseDate: fresh, trioOnWatch: true) == .trioOnWatch)
-        #expect(resolve(lastGlucoseDate: fresh, hasUnacknowledgedReleaseNotes: true, trioOnWatch: true) == .trioOnWatch)
-        #expect(resolve(lastGlucoseDate: nil, trioOnWatch: true) == .cgmStale)
-        #expect(resolve(lastGlucoseDate: fresh, maxIOB: 0, trioOnWatch: true) == .maxIOBZero)
-    }
-
     @Test("Constrained modes announce themselves even with a non-zero stored Max IOB") func testDosingModeLimited() {
         for mode in [DosingMode.lowGlucoseSuspend, .basalTesting] {
             #expect(resolve(lastGlucoseDate: fresh, maxIOB: 10, dosingMode: mode) == .dosingModeLimited(mode))

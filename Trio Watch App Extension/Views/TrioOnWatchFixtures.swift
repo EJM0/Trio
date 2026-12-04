@@ -12,6 +12,8 @@
             case endConfirmation
             case bolus(Decimal, carbsSaved: Bool)
             case doses
+            case history
+            case historyDetail(Int)
             case carbsSaved
             case adjustment
         }
@@ -57,6 +59,18 @@
                 .init(date: ago(4), units: 1, isAutomatic: false, isUnconfirmed: true),
                 .init(date: ago(35), units: 0.3, isAutomatic: true),
                 .init(date: ago(95), units: 2.5, isAutomatic: false)
+            ]
+
+            holding.history = [
+                .init(id: "w1", kind: .bolus, date: ago(9), amount: 3.5),
+                .init(id: "w2", kind: .carbs, date: ago(10), amount: 45),
+                .init(id: "w3", kind: .smb, date: ago(25), amount: 0.3),
+                .init(id: "w4", kind: .tempBasal, date: ago(40), amount: 0.6, endsAt: ago(20)),
+                .init(id: "w5", kind: .bolus, date: ago(70), amount: 1, delivery: .unconfirmed),
+                .init(id: "p1", kind: .smb, date: ago(150), amount: 0.4, fromPhone: true),
+                .init(id: "p2", kind: .tempBasal, date: ago(165), amount: 1.1, endsAt: ago(135), fromPhone: true),
+                .init(id: "p3", kind: .bolus, date: ago(200), amount: 2, fromPhone: true),
+                .init(id: "p4", kind: .carbs, date: ago(201), amount: 20, fromPhone: true)
             ]
 
             var idle = TrioOnWatchStatus()
@@ -195,6 +209,12 @@
                 holding.bolus = .uncertain
                 return .init(screen: .bolus(1, carbsSaved: true), status: holding)
             case "recent-doses": return .init(screen: .doses, status: holding)
+            case "history":
+                holding.tempBasalRate = 0.8
+                holding.tempBasalEndsAt = ahead(0.3)
+                return .init(screen: .history, status: holding)
+            case "history-detail": return .init(screen: .historyDetail(0), status: holding)
+            case "history-unconfirmed": return .init(screen: .historyDetail(4), status: holding)
             case "carbs-saved": return .init(screen: .carbsSaved, status: holding)
             case "override-sheet": return .init(screen: .adjustment, status: holding)
             default: return nil

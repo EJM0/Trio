@@ -72,6 +72,10 @@ final class WatchNotificationHandler: NSObject, UNUserNotificationCenterDelegate
         defer { completionHandler() }
 
         guard let action = NotificationResponseAction(rawValue: response.actionIdentifier) else { return }
+        // the watch's own alarms too, while Trio on Watch reads the sensor
+        Task { @MainActor in
+            if let host = WatchLoanRuntime.host, host.ownsGlucoseAlarms { host.snoozeAlarms(minutes: action.minutes) }
+        }
         sendSnoozeRequest(minutes: action.minutes)
     }
 

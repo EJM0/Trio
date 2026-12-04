@@ -33,6 +33,8 @@ enum MultiUsePanelState: Equatable {
         // A pending meal-time reminder was just armed by the user and lasts at most an hour, and its banner
         // holds the only in-app stop button, so it outranks the standing warnings below; they return once it ends.
         if let pendingMealTimeReminder { return .mealTimeReminderCountdown(pendingMealTimeReminder) }
+        // below notifications and a meal-time reminder: the header pill carries control when this is displaced (DD-4)
+        if trioOnWatch { return .trioOnWatch }
         if pumpTimeMismatch { return .pumpTimeMismatch }
         if now.timeIntervalSince(lastGlucoseDate ?? .distantPast) > cgmStaleAfter { return .cgmStale }
         // constrained modes clamp Max IOB to 0 without touching the stored value
@@ -42,9 +44,6 @@ enum MultiUsePanelState: Equatable {
         if maxIOB <= 0 { return .maxIOBZero }
         // Uploads only, so it yields to every dosing-related warning above.
         if tidepoolLoginRequired { return .tidepoolLoginRequired }
-        // In place of the stats while Apple Watch has the pump; every warning above still comes first, the header pill
-        // carrying control meanwhile.
-        if trioOnWatch { return .trioOnWatch }
         // Informational, so it yields to every warning above but still displaces the stats.
         if hasUnacknowledgedReleaseNotes { return .whatsNew }
         return .stats
