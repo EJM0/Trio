@@ -250,15 +250,14 @@ extension Home {
                     {
                         BluetoothRequiredView()
                     } else {
-                        HStack(alignment: .center, spacing: 0) {
-                            pumpView
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
+                        // the bar's pill starts right of the glucose, clear of its trend arrow when it points right
+                        HStack(alignment: .center, spacing: 30) {
                             glucoseView
-                                .frame(width: 130)
+                                .frame(width: 112)
+                                .zIndex(1)
 
-                            rightHeaderPanel()
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            trioBar
+                                .frame(maxWidth: .infinity)
                         }
                         .padding(.horizontal, 20)
                     }

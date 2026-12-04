@@ -23,19 +23,12 @@ struct CurrentGlucoseView: View {
     var cgmWarmupEndsAt: Date?
 
     @State private var rotationDegrees: Double = 0.0
-    @State private var angularGradient = AngularGradient(colors: [
-        Color(red: 0.7215686275, green: 0.3411764706, blue: 1),
-        Color(red: 0.6235294118, green: 0.4235294118, blue: 0.9803921569),
-        Color(red: 0.4862745098, green: 0.5450980392, blue: 0.9529411765),
-        Color(red: 0.3411764706, green: 0.6666666667, blue: 0.9254901961),
-        Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902),
-        Color(red: 0.7215686275, green: 0.3411764706, blue: 1)
-    ], center: .center, startAngle: .degrees(270), endAngle: .degrees(-90))
 
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        let triangleColor = Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902)
+        // rim and arrow in the tab bar's colour alone
+        let triangleColor = Color.tabBar
 
         if cgmAvailable {
             if let stale = stalenessState {
@@ -57,11 +50,10 @@ struct CurrentGlucoseView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(stale.label))
             } else {
-                // Bobble renders at 0.9 to leave breathing room for the right
-                // panel + pump view siblings; the compact and empty-state
-                // branches above and below already fit at 1.0.
+                // Bobble renders at 0.85 beside the Trio Bar; the compact and
+                // empty-state branches above and below already fit at 1.0.
                 bobbleAndTag(triangleColor: triangleColor)
-                    .scaleEffect(0.9)
+                    .scaleEffect(0.85)
             }
         } else {
             VStack(alignment: .center, spacing: 12) {
@@ -98,7 +90,7 @@ struct CurrentGlucoseView: View {
                 )
             }
 
-            TrendShape(gradient: angularGradient, color: triangleColor, showArrow: true)
+            TrendShape(rim: triangleColor, color: triangleColor, showArrow: true, double: isFastTrend)
                 .rotationEffect(.degrees(rotationDegrees))
 
             VStack(alignment: .center) {
@@ -253,6 +245,17 @@ struct CurrentGlucoseView: View {
 
     private var trendIsDownward: Bool { rotationDegrees >= 90 }
 
+    /// Two arrows for a fast rise or fall, as a CGM's double arrow.
+    private var isFastTrend: Bool {
+        switch glucose.last?.directionEnum {
+        case .doubleDown,
+             .doubleUp,
+             .tripleDown,
+             .tripleUp: true
+        default: false
+        }
+    }
+
     /// Error/transition states (sensor expired, sensor failure, signal loss,
     /// stabilizing, etc.) collapse the bobble to a compact symbol-over-label
     /// view — the bobble's purpose is to show glucose, so a fresh-reading-less
@@ -398,20 +401,22 @@ struct Triangle: Shape {
 struct TrendShape: View {
     @Environment(\.colorScheme) var colorScheme
 
-    let gradient: AngularGradient
+    let rim: Color
     let color: Color
     var showArrow: Bool = true
+    var double: Bool = false
 
     var body: some View {
         HStack(alignment: .center) {
             ZStack {
                 Group {
-                    CircleShape(gradient: gradient)
+                    CircleShape(rim: rim)
                     if showArrow {
-                        TriangleShape(color: color)
+                        TriangleShape(color: color, double: double)
                     }
                 }.shadow(color: Color.black.opacity(colorScheme == .dark ? 0.75 : 0.33), radius: colorScheme == .dark ? 5 : 3)
-                CircleShape(gradient: gradient)
+                // the ring again, filled, over the arrow's base and the shadows inside it
+                CircleShape(rim: rim)
             }
         }
     }
@@ -420,11 +425,12 @@ struct TrendShape: View {
 struct CircleShape: View {
     @Environment(\.colorScheme) var colorScheme
 
-    let gradient: AngularGradient
+    let rim: Color
 
+    /// Filled with the background of Trio's list rows, as the Trio Bar's pill beside it.
     var body: some View {
         Circle()
-            .stroke(gradient, lineWidth: 6)
+            .stroke(rim, lineWidth: 6)
             .background(Circle().fill(Color.chart))
             .frame(width: 130, height: 130)
     }
@@ -432,12 +438,38 @@ struct CircleShape: View {
 
 struct TriangleShape: View {
     let color: Color
+    /// A fast rise or fall: the arrow with two smaller arrows cut out of it.
+    var double = false
 
     var body: some View {
-        Triangle()
-            .fill(color)
-            .frame(width: 35, height: 35)
-            .rotationEffect(.degrees(90))
-            .offset(x: 85)
+        Group {
+            if double {
+                DoubleTriangle().fill(color, style: FillStyle(eoFill: true))
+            } else {
+                Triangle().fill(color)
+            }
+        }
+        .frame(width: 35, height: 35)
+        .rotationEffect(.degrees(90))
+        .offset(x: 85)
+    }
+}
+
+/// `Triangle` with two small arrows cut out along its axis, a narrow one under the tip and a wider one at the base, so
+/// what's behind shows through them. Drawn pointing up, in `Triangle`'s geometry.
+struct DoubleTriangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Triangle().path(in: rect)
+        let x = rect.midX
+        // fractions of the 35 pt frame, where the tip sits at 15 and the base's middle near 31
+        func hole(tip: CGFloat, base: CGFloat, halfWidth: CGFloat) {
+            path.move(to: CGPoint(x: x, y: rect.minY + rect.height * tip))
+            path.addLine(to: CGPoint(x: x + rect.width * halfWidth, y: rect.minY + rect.height * base))
+            path.addLine(to: CGPoint(x: x - rect.width * halfWidth, y: rect.minY + rect.height * base))
+            path.closeSubpath()
+        }
+        hole(tip: 19.5 / 35, base: 23.5 / 35, halfWidth: 3.5 / 35)
+        hole(tip: 25 / 35, base: 29.5 / 35, halfWidth: 5.5 / 35)
+        return path
     }
 }

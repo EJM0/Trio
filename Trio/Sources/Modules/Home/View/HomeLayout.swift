@@ -2,10 +2,9 @@ import CoreGraphics
 
 /// Fixed zone heights for the non-scrolling Home dashboard; the chart takes the remainder.
 enum HomeLayout {
-    /// header slot: pump panel / glucose bobble / loop status; includes room
-    /// for the sensor arc/tag overhanging the bobble
-    static let headerHeight: CGFloat = 172
-    /// meal panel slot (IOB / COB / delivery rate)
+    /// header slot: glucose bobble and the Trio Bar; the bobble's trend arrow and sensor tag may overhang it
+    static let headerHeight: CGFloat = 116
+    /// meal panel slot (alarms bell; the chart readout while scrubbing)
     static let mealSlotHeight: CGFloat = 44
     /// shared slot for adjustment panel and bolus progress (was 8% of screen height)
     static let bottomPanelHeight: CGFloat = 60

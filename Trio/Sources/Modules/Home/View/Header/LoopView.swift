@@ -1,4 +1,5 @@
 import CoreData
+import LoopKit
 import SwiftDate
 import SwiftUI
 import UIKit
@@ -250,5 +251,140 @@ struct LoopView: View {
             hasEnactedDetermination: hasEnactedLoop,
             secondsSinceLastLoop: timerDate.timeIntervalSince(lastLoopDate)
         )
+    }
+}
+
+/// The Trio Bar's loop ring: Trio's thin ring (open, with gaps at 3 and 9 o'clock, short of full automation) with
+/// Loop's rules from LoopKitUI's `LoopCircleView`: a closed loop ages fresh/aging/stale at 6 and 16 minutes and pulses
+/// once it isn't fresh; any other mode is fresh unless a device has an issue. The loop's age sits inside the ring.
+struct LoopRing: View {
+    let dosingMode: DosingMode
+    let manualTempBasal: Bool
+    let isLooping: Bool
+    /// nil before the first enacted loop
+    let lastLoopDate: Date?
+    let lastDeviceDate: Date?
+    let hasDeviceIssue: Bool
+    let timerDate: Date
+    /// Apple Watch runs the loop: its symbol sits on the ring.
+    var onWatch = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let ringSize: CGFloat = 42
+    private static let lineWidth: CGFloat = 3.5
+
+    /// `isLooping`, but never shown for less than 2 seconds: a loop often ends in under one, and a spin that blinks
+    /// reads as a glitch.
+    @State private var showLooping = false
+    @State private var spinStart: Date?
+    @State private var isPulsing = false
+
+    private var closedLoop: Bool { dosingMode == .closed && !manualTempBasal }
+
+    private var freshness: LoopCompletionFreshness {
+        dosingMode.automation == .off ? .fresh : LoopCompletionFreshness(lastCompletion: lastLoopDate, at: timerDate)
+    }
+
+    /// As `LoopCircleView`: only a closed loop pulses, while it isn't fresh or a device has an issue.
+    private var shouldPulse: Bool { closedLoop && !reduceMotion && (hasDeviceIssue || freshness != .fresh) }
+
+    /// Trio's loop colours, for the ring and what's inside it alike.
+    private var color: Color {
+        if hasDeviceIssue { return .loopRed }
+        switch freshness {
+        case .fresh: return .loopGreen
+        case .aging: return .loopYellow
+        case .stale: return .loopRed
+        }
+    }
+
+    private var caption: String {
+        if manualTempBasal { return String(localized: "Manual") }
+        let date = dosingMode.automation == .off ? lastDeviceDate : lastLoopDate
+        guard let date, timerDate.timeIntervalSince(date) < 24 * 60 * 60 else { return "--" }
+        return date.formattedTimeAgo()
+    }
+
+    private var gap: CGFloat { LoopView.ringGap(automation: dosingMode.automation, manualTempBasal: manualTempBasal) }
+
+    var body: some View {
+        ZStack {
+            ring
+                .scaleEffect(isPulsing ? 0.88 : 1)
+                .animation(
+                    shouldPulse ? .easeInOut(duration: 1).repeatForever(autoreverses: true) : .easeInOut(duration: 1),
+                    value: isPulsing
+                )
+            inside
+        }
+        .frame(width: Self.ringSize, height: Self.ringSize)
+        .overlay(alignment: .bottomTrailing) {
+            if onWatch {
+                Image(systemName: "applewatch")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(color)
+                    .offset(x: 4, y: 2)
+            }
+        }
+        .onAppear { isPulsing = shouldPulse }
+        .onChange(of: shouldPulse) { _, pulse in isPulsing = pulse }
+        .task(id: isLooping) {
+            if isLooping {
+                spinStart = Date()
+                showLooping = true
+            } else if let spinStart {
+                let remaining = 2 - Date().timeIntervalSince(spinStart)
+                if remaining > 0 {
+                    try? await Task.sleep(for: .seconds(remaining))
+                    guard !Task.isCancelled else { return }
+                }
+                showLooping = false
+                self.spinStart = nil
+            } else {
+                showLooping = false
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Loop"))
+        .accessibilityValue(Text(
+            showLooping ? String(localized: "in progress", comment: "Accessibility: loop currently running")
+                : [dosingMode.displayName, caption].joined(separator: ", ")
+        ))
+    }
+
+    /// Trio's ring: whole in full automation, otherwise a top and a bottom arc. The whole ring is the capsule spinner,
+    /// a circle on this square frame: solid at rest, its gap travelling round while a loop runs, in any mode. The open
+    /// ring crossfades into the spinner and back with the spinner's own 0.3 s, as the capsule's borders do.
+    private var ring: some View {
+        let style = StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round)
+        return ZStack {
+            if gap > 0 {
+                ZStack {
+                    Circle().trim(from: gap / 2, to: 0.5 - gap / 2).stroke(color, style: style)
+                    Circle().trim(from: 0.5 + gap / 2, to: 1 - gap / 2).stroke(color, style: style)
+                }
+                .opacity(showLooping ? 0 : 1)
+            }
+            Color.clear
+                .capsuleSpinner(isActive: showLooping, color: color, lineWidth: Self.lineWidth, opacity: 1)
+                .opacity(gap == 0 || showLooping ? 1 : 0)
+        }
+        // scoped to the swap alone, as in the spinner
+        .animation(.easeInOut(duration: 0.3), value: showLooping)
+    }
+
+    /// The constrained modes' symbol, else the loop's age.
+    @ViewBuilder private var inside: some View {
+        if let symbol = manualTempBasal ? nil : LoopView.centerSymbol(automation: dosingMode.automation) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(color)
+        } else {
+            Text(caption)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 6)
+        }
     }
 }

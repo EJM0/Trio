@@ -157,11 +157,10 @@ extension Home.RootView {
             }
     }
 
-    var pumpView: some View {
-        Group {
+    /// The pump's readings; while Apple Watch doses, its last ones, else this phone's from the hand-off (G-M9).
+    func pumpView(_ part: PumpView.Part) -> some View {
+        Button(action: openPump) {
             if trioOnWatch.status.replacesLoopRing {
-                // this phone's pod readings stop at the hand-off (G-M9): the watch's last ones are shown, else this
-                // phone's from the hand-off, approximate like any pod reading
                 let watch = trioOnWatch.status.watchLoopStatus
                 PumpView(
                     reservoir: watch.flatMap { $0.reservoirAboveReadingLimit ? 0xDEAD_BEEF : $0.reservoir.map { Decimal($0) } }
@@ -171,7 +170,9 @@ extension Home.RootView {
                     activatedAtDate: state.pumpActivatedAtDate,
                     timerDate: state.timerDate,
                     pumpStatusHighlightMessage: nil,
-                    battery: []
+                    battery: [],
+                    part: part,
+                    reservoirKind: state.reservoirKind
                 )
             } else {
                 PumpView(
@@ -181,121 +182,146 @@ extension Home.RootView {
                     activatedAtDate: state.pumpActivatedAtDate,
                     timerDate: state.timerDate,
                     pumpStatusHighlightMessage: state.pumpStatusHighlightMessage,
-                    battery: state.batteryFromPersistence
+                    battery: state.batteryFromPersistence,
+                    part: part,
+                    reservoirKind: state.reservoirKind
                 )
             }
         }
-        .onTapGesture {
-            if trioOnWatch.status.replacesLoopRing {
-                // the kit's screens offer commands the gate refuses while the watch has the pump
-                showTrioOnWatch = true
-            } else if state.pumpDisplayState == nil {
-                // shows user confirmation dialog with pump model choices, then proceeds to setup
-                showPumpSelection.toggle()
-            } else {
-                // sends user to pump settings
-                state.shouldDisplayPumpSetupSheet.toggle()
-            }
-        }
-        // group reservoir/battery/pod into one button so VO reads it as a single control
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .buttonStyle(PressFeedbackButtonStyle())
         .accessibilityHint(Text(
             state.pumpDisplayState == nil
                 ? String(localized: "Opens pump setup", comment: "Accessibility hint")
                 : String(localized: "Opens pump settings", comment: "Accessibility hint")
         ))
-        .accessibilityAction {
-            if trioOnWatch.status.replacesLoopRing {
-                showTrioOnWatch = true
-            } else if state.pumpDisplayState == nil {
-                showPumpSelection.toggle()
-            } else {
-                state.shouldDisplayPumpSetupSheet.toggle()
-            }
+    }
+
+    func openPump() {
+        if trioOnWatch.status.replacesLoopRing {
+            // the kit's screens offer commands the gate refuses while the watch has the pump
+            showTrioOnWatch = true
+        } else if state.pumpDisplayState == nil {
+            // shows user confirmation dialog with pump model choices, then proceeds to setup
+            showPumpSelection.toggle()
+        } else {
+            // sends user to pump settings
+            state.shouldDisplayPumpSetupSheet.toggle()
         }
     }
 
-    @ViewBuilder func rightHeaderPanel() -> some View {
-        VStack(alignment: .center, spacing: 20) {
+    /// The header beside the glucose, on a pill in Trio's list-row colour: IOB, COB, reservoir and the loop ring, and under them the
+    /// pump's battery or message where there is one.
+    var trioBar: some View {
+        VStack(spacing: 4) {
+            HStack(alignment: .center, spacing: 6) {
+                // icons only, stacked beside the glucose
+                VStack(alignment: .leading, spacing: 6) {
+                    barValue(icon: "syringe.fill", tint: .insulin, value: iobText)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("Insulin on board"))
+                        .accessibilityValue(Text(shownIOB.map { $0.formattedIOB() + " " + UnitSpelling.spoken("U") } ?? "--"))
+                    barValue(icon: "fork.knife", tint: .loopYellow, value: cobText)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("Carbs on board"))
+                        .accessibilityValue(Text(cobText))
+                }
+                // the values get their full width first; the icons beside them only need their own
+                .layoutPriority(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                pumpView(.reservoir)
+                loopRing
+                    .padding(.horizontal, 4)
+            }
+
             if trioOnWatch.status.showsPill, multiUsePanelState != .trioOnWatch {
                 // the panel shows who controls the pump; when a higher warning displaces it, the pill does (DD-4)
                 TrioOnWatchPill(pill: trioOnWatch.status.pill(now: state.timerDate))
                     .onTapGesture { showTrioOnWatch = true }
                     .accessibilityAction { showTrioOnWatch = true }
-            } else if trioOnWatch.status.replacesLoopRing {
-                // the watch's last loop; before its first, this phone's last loop before the hand-off
-                LoopView(
-                    dosingMode: state.dosingMode,
-                    timerDate: state.timerDate,
-                    isLooping: false,
-                    lastLoopDate: max(trioOnWatch.status.loopStatusDate ?? .distantPast, state.lastLoopDate),
-                    manualTempBasal: false,
-                    lastGlucoseDate: state.lastGlucoseDate,
-                    lastPumpCommsDate: trioOnWatch.status.watchLoopStatus?.at,
-                    hasDeviceIssue: false,
-                    determination: state.determinationsFromPersistence,
-                    watchLoopDate: trioOnWatch.status.loopStatusDate
-                )
-                .onTapGesture { showTrioOnWatch = true }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(Text(String(localized: "Opens Trio on Watch details", comment: "Accessibility hint")))
-                .accessibilityAction { showTrioOnWatch = true }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
-                /// Loop view at bottomLeading
-                LoopView(
-                    dosingMode: state.dosingMode,
-                    timerDate: state.timerDate,
-                    isLooping: state.isLooping,
-                    lastLoopDate: state.lastLoopDate,
-                    manualTempBasal: state.manualTempBasal,
-                    lastGlucoseDate: state.lastGlucoseDate,
-                    lastPumpCommsDate: state.lastPumpCommsDate,
-                    hasDeviceIssue: state.hasDeviceIssue,
-                    determination: state.determinationsFromPersistence
-                )
-                .onTapGesture {
-                    state.isLoopStatusPresented = true
-                }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(Text(String(localized: "Opens loop status", comment: "Accessibility hint")))
-                .accessibilityAction { state.isLoopStatusPresented = true }
-            }
-            /// eventualBG string at bottomTrailing
-
-            // while the watch doses: its forecast, else this phone's from the hand-off while as fresh
-            if let eventualGlucose = trioOnWatch.status.replacesLoopRing
-                ? trioOnWatch.status.mirrored(now: state.timerDate)?.eventualGlucose.map({ Decimal($0) })
-                ?? phoneValueFromHandOff(state.enactedAndNonEnactedDeterminations.first?.eventualBG.map({ $0 as Decimal }))
-                : state.enactedAndNonEnactedDeterminations.first?.eventualBG.map({ $0 as Decimal })
-            {
-                HStack {
-                    Image(systemName: "arrow.right.circle")
-                        .font(.callout)
-                        .fontWeight(.bold)
-
-                    Text(eventualGlucose.formatted(for: state.units))
-                        .font(.callout)
-                        .fontWeight(.bold)
-                        .fontDesign(.rounded)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Eventual glucose"))
-                .accessibilityValue(Text(
-                    eventualGlucose.formatted(for: state.units)
-                        + " " + state.units.spokenValue
-                ))
-            } else {
-                HStack {
-                    Image(systemName: "arrow.right.circle")
-                        .font(.callout).fontWeight(.bold)
-                    Text("--")
-                        .font(.callout).fontWeight(.bold).fontDesign(.rounded)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Eventual glucose"))
-                .accessibilityValue(Text(verbatim: "--"))
+                pumpView(.life)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+        // room under the reservoir for its pod-life bar, clear of the pill's edge
+        .padding(.vertical, 15)
+        .padding(.leading, 16)
+        .padding(.trailing, 14)
+        // the background of Trio's list rows, as in Settings, over the same glow as behind the glucose
+        .background {
+            ZStack {
+                // as the bobble's: a little smaller than the shape (124 in 130 pt there, scaled by 0.85), so only
+                // the blur's edge shows around it
+                Capsule()
+                    .fill(Color.tabBar)
+                    .padding(2.5)
+                    .blur(radius: 30)
+                    .opacity(0.15)
+                // the bobble's own shadow, at its 0.85 scale and half as strong: the pill's long edges carry more
+                Capsule()
+                    .fill(Color.chart)
+                    .shadow(
+                        color: Color.black.opacity((colorScheme == .dark ? 0.75 : 0.33) * 0.5),
+                        radius: (colorScheme == .dark ? 5 : 3) * 0.85
+                    )
+            }
+        }
+    }
+
+    private func barValue(icon: String, tint: Color, value: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.callout).foregroundStyle(tint).frame(width: 18)
+            Text(value).font(.body).fontWeight(.bold).fontDesign(.rounded)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    @ViewBuilder private var loopRing: some View {
+        if trioOnWatch.status.replacesLoopRing {
+            // the watch's last loop; before its first, this phone's last loop before the hand-off
+            Button { showTrioOnWatch = true } label: { LoopRing(
+                dosingMode: state.dosingMode,
+                manualTempBasal: false,
+                isLooping: false,
+                lastLoopDate: max(trioOnWatch.status.loopStatusDate ?? .distantPast, state.lastLoopDate),
+                lastDeviceDate: trioOnWatch.status.watchLoopStatus?.at,
+                hasDeviceIssue: false,
+                timerDate: state.timerDate,
+                onWatch: true
+            ) }
+                .buttonStyle(PressFeedbackButtonStyle())
+                .accessibilityHint(Text(String(localized: "Opens Trio on Watch details", comment: "Accessibility hint")))
+        } else {
+            Button { state.isLoopStatusPresented = true } label: { LoopRing(
+                dosingMode: state.dosingMode,
+                manualTempBasal: state.manualTempBasal,
+                isLooping: state.isLooping,
+                // .timestamp is set only when a determination is enacted
+                lastLoopDate: state.determinationsFromPersistence.first?.timestamp == nil ? nil : state.lastLoopDate,
+                lastDeviceDate: [state.lastGlucoseDate, state.lastPumpCommsDate].compactMap { $0 }.max(),
+                hasDeviceIssue: state.hasDeviceIssue,
+                timerDate: state.timerDate
+            ) }
+                .buttonStyle(PressFeedbackButtonStyle())
+                .accessibilityHint(Text(String(localized: "Opens loop status", comment: "Accessibility hint")))
+        }
+    }
+}
+
+/// The Trio Bar's tappable icons: they shrink and dim a little while pressed, and spring back.
+private struct PressFeedbackButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            // a Button would tint its plain text with the accent colour
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.9 : 1)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }

@@ -29,6 +29,7 @@ struct CapsuleSpinnerBorder: ViewModifier {
     var idleLineWidth: CGFloat = 2
     var spinDuration: Double = 1.333
     var crossfadeDuration: Double = 0.3
+    var opacity: Double = 0.4
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -47,7 +48,7 @@ struct CapsuleSpinnerBorder: ViewModifier {
                     if isSpinning {
                         DashedCapsuleBorder(progress: spinProgress)
                             .stroke(
-                                color.opacity(0.4),
+                                color.opacity(opacity),
                                 style: StrokeStyle(lineWidth: activeLineWidth, lineCap: .round)
                             )
                             .animation(spinAnimation, value: spinProgress)
@@ -58,7 +59,7 @@ struct CapsuleSpinnerBorder: ViewModifier {
                     } else {
                         Capsule()
                             .stroke(
-                                color.opacity(0.4),
+                                color.opacity(opacity),
                                 style: StrokeStyle(lineWidth: idleLineWidth, lineCap: .round)
                             )
                             .transition(.opacity)
@@ -115,9 +116,15 @@ struct CapsuleSpinnerBorder: ViewModifier {
 }
 
 extension View {
-    /// Adds a capsule border that spins while `isActive` and is solid otherwise.
-    func capsuleSpinner(isActive: Bool, color: Color) -> some View {
-        modifier(CapsuleSpinnerBorder(isActive: isActive, color: color))
+    /// Adds a capsule border that spins while `isActive` and is solid otherwise. On a square frame it is a circle.
+    func capsuleSpinner(isActive: Bool, color: Color, lineWidth: CGFloat? = nil, opacity: Double = 0.4) -> some View {
+        modifier(CapsuleSpinnerBorder(
+            isActive: isActive,
+            color: color,
+            activeLineWidth: lineWidth ?? 2.25,
+            idleLineWidth: lineWidth ?? 2,
+            opacity: opacity
+        ))
     }
 }
 

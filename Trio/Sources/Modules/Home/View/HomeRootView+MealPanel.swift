@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-// MARK: - Zone C: meal panel (IOB / COB / delivery rate)
+// MARK: - Zone C: meal panel (alarms bell, chart readout)
 
 extension Home.RootView {
     /// Rate pill: what the pump delivers, and whether the temp is the user's own.
@@ -153,7 +153,7 @@ extension Home.RootView {
             ?? phoneValueFromHandOff(phoneCOB)
     }
 
-    private var shownIOB: Decimal? {
+    var shownIOB: Decimal? {
         guard trioOnWatch.status.replacesLoopRing else { return state.currentIOB }
         return trioOnWatch.status.mirrored(now: state.timerDate)?.iob ?? phoneValueFromHandOff(state.currentIOB)
     }
@@ -163,56 +163,24 @@ extension Home.RootView {
         state.timerDate.timeIntervalSince(state.lastLoopDate) <= TrioOnWatchPhoneStatus.mirrorMaxAge ? value : nil
     }
 
-    private var cobText: String {
+    var cobText: String {
         guard let cob = shownCOB else { return "--" }
         return (Formatter.decimalFormatterWithTwoFractionDigits.string(from: NSNumber(value: cob)) ?? "0")
             + String(localized: " g", comment: "gram of carbs")
     }
 
-    private var iobText: String {
+    var iobText: String {
         guard let iob = shownIOB else { return "--" }
         return iob.formattedIOB() + String(localized: " U", comment: "Insulin unit")
     }
 
+    /// IOB and COB are in the Trio Bar above; the row keeps the alarms bell.
     @ViewBuilder private var liveMealPanel: some View {
-        ZStack {
-            // the carb value itself sits on the panel's midline; the icon hangs off it
-            Text(
-                cobText
-            )
-            .font(.callout).fontWeight(.bold).fontDesign(.rounded)
-            .overlay(alignment: .leading) {
-                Image(systemName: "fork.knife")
-                    .font(.callout)
-                    .foregroundColor(.loopYellow)
-                    .alignmentGuide(.leading) { $0.width + 5 }
-                    .accessibilityHidden(true)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Carbs on board"))
-            .accessibilityValue(Text(
-                cobText
-            ))
-
-            HStack {
-                HStack {
-                    Image(systemName: "syringe.fill")
-                        .font(.callout)
-                        .foregroundColor(Color.insulin)
-                    Text(iobText)
-                        .font(.callout).fontWeight(.bold).fontDesign(.rounded)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Insulin on board"))
-                .accessibilityValue(Text(
-                    shownIOB.map { $0.formattedIOB() + " " + UnitSpelling.spoken("U") } ?? "--"
-                ))
-
-                Spacer()
-
-                alarmsPill
-            }
-        }.padding(.horizontal)
+        HStack {
+            Spacer()
+            alarmsPill
+        }
+        .padding(.horizontal)
     }
 
     /// Bell pill matching the header pills; countdown replaces the label while snoozed.

@@ -11,137 +11,60 @@ struct PumpView: View {
     let battery: [OpenAPS_Battery]
     @Environment(\.colorScheme) var colorScheme
 
-    let NORMAL_PATCH_AGE = TimeInterval.hours(80)
-
-    private var hourglassIcon: String {
-        if activatedAtDate != nil { return "hourglass.badge.plus" }
-        guard let expiration = expiresAtDate else { return "hourglass" }
-
-        let hoursRemaining = expiration.timeIntervalSince(timerDate) / 3600
-
-        switch hoursRemaining {
-        case 60 ... 72:
-            return "hourglass.bottomhalf.filled"
-        case 12 ..< 60:
-            return "hourglass"
-        case -8 ..< 12:
-            return "hourglass.tophalf.filled"
-        default:
-            return "hourglass"
-        }
+    /// The Trio Bar shows the reservoir (with the pod-life bar) in its top row and the battery in its bottom row.
+    enum Part {
+        case reservoir
+        case life
     }
+
+    var part: Part = .reservoir
+    var reservoirKind: ReservoirGraphic.Kind = .tube(capacity: 300)
 
     var body: some View {
-        if let pumpStatusHighlightMessage = pumpStatusHighlightMessage { // display message instead pump info
-            VStack(alignment: .center) {
-                Text(pumpStatusHighlightMessage).font(.footnote).fontWeight(.bold)
-                    .multilineTextAlignment(.center).frame(maxWidth: /*@START_MENU_TOKEN@*/ .infinity/*@END_MENU_TOKEN@*/)
-            }.frame(width: 100)
-        } else {
-            VStack(alignment: .leading, spacing: 20) {
-                if reservoir == nil && battery.isEmpty {
-                    VStack(alignment: .center, spacing: 12) {
-                        HStack {
-                            Image(systemName: "keyboard.onehanded.left")
-                                .font(.body)
-                                .imageScale(.large)
-                        }
-                        HStack {
-                            Text("Add pump")
-                                .font(.caption)
-                                .bold()
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: 100)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .frame(alignment: .top)
-                }
-                if let reservoir = reservoir {
-                    HStack {
-                        Image(systemName: "cross.vial.fill")
-                            .font(.callout)
+        switch part {
+        case .reservoir: reservoirStat
+        case .life: life
+        }
+    }
 
-                        if reservoir == 0xDEAD_BEEF {
-                            Text("50+ " + String(localized: "U", comment: "Insulin unit"))
-                                .font(.callout)
-                                .fontWeight(.bold)
-                                .fontDesign(.rounded)
-                        } else {
-                            Text(
-                                Formatter.integerFormatter
-                                    .string(from: reservoir as NSNumber)! + String(localized: " U", comment: "Insulin unit")
-                            )
-                            .font(.callout)
-                            .fontWeight(.bold)
-                            .fontDesign(.rounded)
-                        }
-                    }
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 10)
-                    .foregroundStyle(reservoirColor)
-                    .overlay(
-                        Capsule()
-                            .stroke(reservoirColor.opacity(0.4), lineWidth: 2)
-                    )
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("Reservoir"))
-                    .accessibilityValue(Text(reservoirAccessibilityValue))
-                }
-
-                if (battery.first?.display) != nil, let shouldBatteryDisplay = battery.first?.display, shouldBatteryDisplay {
-                    HStack {
-                        Image(systemName: "battery.100")
-                            .font(.callout)
-                            .foregroundStyle(batteryColor)
-                        Text(((battery.first?.percent ?? 100) / 100).formatted(.wholePercent))
-                            .font(.callout).fontWeight(.bold).fontDesign(.rounded)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("Pump battery"))
-                    .accessibilityValue(Text(batteryAccessibilityValue))
-                }
-
-                if let date = expiresAtDate {
-                    PatchTimer(forDate: date)
+    /// Loop's reservoir graphic, per pump as in Loop's status bar, with Loop's pod-life bar under it in the last day.
+    private var reservoirStat: some View {
+        ReservoirGraphic(units: reservoir, kind: reservoirKind, tint: reservoirColor)
+            .overlay(alignment: .bottom) {
+                // an overlay, so the bar's coming and going never moves the row
+                if let expiresAtDate, LifecycleBar.shows(expiresAt: expiresAtDate, now: timerDate) {
+                    LifecycleBar(expiresAt: expiresAtDate, now: timerDate)
+                        .frame(width: 36)
+                        .offset(y: 7)
                 }
             }
-        }
+            .padding(.horizontal, 6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Reservoir"))
+            .accessibilityValue(Text(reservoirAccessibilityText))
     }
 
-    @ViewBuilder private func PatchTimer(forDate date: Date) -> some View {
-        HStack {
-            Image(systemName: hourglassIcon)
-                .font(.callout)
-                .foregroundStyle(timerColor, timerColorSecondary)
-                .symbolRenderingMode(.palette)
+    private var reservoirAccessibilityText: String {
+        let amount = reservoir == nil ? "--" : reservoirAccessibilityValue
+        guard let expiresAtDate else { return amount }
+        return amount + ", " + String(localized: "Pod expiration") + " "
+            + remainingTimeStringAccessible(time: expiresAtDate.timeIntervalSince(timerDate))
+    }
 
-            let remainingTimeString = remainingTimeString(time: date.timeIntervalSince(timerDate))
-
-            Text(remainingTimeString)
-                .font(date.timeIntervalSince(timerDate) > 0 ? .callout : .subheadline)
-                .fontWeight(.bold)
-                .fontDesign(.rounded)
+    /// A message from the pump wins; otherwise Loop's battery where the pump reports one.
+    @ViewBuilder private var life: some View {
+        if let pumpStatusHighlightMessage {
+            Text(pumpStatusHighlightMessage.replacingOccurrences(of: "\n", with: " "))
+                .font(.footnote).fontWeight(.bold)
                 .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(
-                    // Narrow frame so "Replace pod" wraps to 2 lines.
-                    maxWidth: date.timeIntervalSince(timerDate) > 0 ? .infinity : 80,
-                    alignment: .leading
-                )
+                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.trailing)
+        } else if let battery = battery.first, battery.display {
+            BatteryGraphic(level: battery.percent / 100, tint: batteryColor)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Pump battery"))
+                .accessibilityValue(Text(batteryAccessibilityValue))
         }
-        // aligns the stopwatch icon exactly with the first pixel of the reservoir icon
-        .padding(.leading, date.timeIntervalSince(timerDate) > 0 || activatedAtDate != nil ? 12 : 0)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Pod expiration"))
-        .accessibilityValue(Text(remainingTimeStringAccessible(time: date.timeIntervalSince(timerDate))))
-    }
-
-    private func remainingTimeString(time: TimeInterval) -> String {
-        guard time > 0 else {
-            return String(localized: "Replace pod", comment: "View/Header when pod expired")
-        }
-        return Duration.seconds(time).formattedTimeSpan(.largestTwoUnits)
     }
 
     /// Spoken remaining pod time, so VoiceOver doesn't read the compact "m" as "meters".
@@ -211,77 +134,4 @@ struct PumpView: View {
             return Color.insulin
         }
     }
-
-    private var timerColor: Color {
-        if let activatedAt = activatedAtDate {
-            return abs(activatedAt.timeIntervalSinceNow) > NORMAL_PATCH_AGE ? Color.yellow : Color.loopGreen
-        }
-
-        guard let expiresAt = expiresAtDate else {
-            return .gray
-        }
-
-        let time = expiresAt.timeIntervalSince(timerDate)
-
-        switch time {
-        case ...8.hours.timeInterval:
-            return Color.loopRed
-        case ...1.days.timeInterval:
-            return Color.orange
-        default:
-            return Color.loopGreen
-        }
-    }
-
-    private var timerColorSecondary: Color {
-        if activatedAtDate != nil {
-            return Color.gray
-        }
-
-        return Color.yellow
-    }
 }
-
-// #Preview("message") {
-//    PumpView(
-//        reservoir: .constant(Decimal(10.0)),
-//        battery: .constant(nil),
-//        name: .constant("Pump test"),
-//        expiresAtDate: .constant(Date().addingTimeInterval(24.hours)),
-//        timerDate: .constant(Date()),
-//        pumpStatusHighlightMessage: .constant("⚠️\n Insulin suspended")
-//    )
-// }
-//
-// #Preview("pump reservoir") {
-//    PumpView(
-//        reservoir: .constant(Decimal(40.0)),
-//        battery: .constant(Battery(percent: 50, voltage: 2.0, string: BatteryState.normal, display: true)),
-//        name: .constant("Pump test"),
-//        expiresAtDate: .constant(nil),
-//        timerDate: .constant(Date().addingTimeInterval(-24.hours)),
-//        pumpStatusHighlightMessage: .constant(nil)
-//    )
-// }
-//
-// #Preview("pump expiration") {
-//    PumpView(
-//        reservoir: .constant(Decimal(10.0)),
-//        battery: .constant(Battery(percent: 50, voltage: 2.0, string: BatteryState.normal, display: false)),
-//        name: .constant("Pump test"),
-//        expiresAtDate: .constant(Date().addingTimeInterval(2.hours)),
-//        timerDate: .constant(Date().addingTimeInterval(2.hours)),
-//        pumpStatusHighlightMessage: .constant(nil)
-//    )
-// }
-//
-// #Preview("no pump") {
-//    PumpView(
-//        reservoir: .constant(nil),
-//        name: .constant(nil),
-//        expiresAtDate: .constant(""),
-//        timerDate: .constant(nil),
-//        timeZone: .constant(Date()),
-//        pumpStatusHighlightMessage: .constant(nil)
-//    )
-// }

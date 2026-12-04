@@ -1,9 +1,11 @@
 import Combine
 import CoreData
+import DanaKit
 import EversenseKit
 import Foundation
 import LoopKit
 import LoopKitUI
+import MedtrumKit
 import Observation
 import OmnipodKit
 import SwiftDate
@@ -957,6 +959,18 @@ extension Home {
                     // The target is one of the dynamic colour's inputs.
                     self.rebuildGlucoseDots()
                 }
+            }
+        }
+
+        /// Which reservoir the header draws, from the pump's type, so a pump between pods keeps its own graphic.
+        /// `provider` is nil until the view is configured, and the header draws before that.
+        var reservoirKind: ReservoirGraphic.Kind {
+            switch provider?.deviceManager.pumpManager {
+            case is OmniPumpManager: .pod
+            case let medtrum as MedtrumPumpManager: .medtrum(capacity: medtrum.pumpReservoirCapacity)
+            case is DanaKitPumpManager: .dana
+            case let pump?: .tube(capacity: pump.pumpReservoirCapacity)
+            case nil: .tube(capacity: 300)
             }
         }
 
