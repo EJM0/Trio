@@ -51,8 +51,6 @@ extension WatchLoanHost {
         status.iobCobHistory = loop.iobCobHistory
         status.lastCycleResult = cycleInfo.lastResult
         status.watchModeSince = cycleInfo.holdingSince
-        status.confirmedLoops = cycleInfo.confirmedLoops ?? 0
-        status.phoneReadings = cycleInfo.phoneReadings ?? 0
         status.insulinSuspended = loop.pumpSuspended
         status.bolus = bolus
         status.lastAlert = lastAlert
@@ -66,15 +64,6 @@ extension WatchLoanHost {
             var byDate: [Date: TrioOnWatchStatus.Reading] = [:]
             for reading in shown { byDate[reading.date] = reading }
             status.chartReadings = byDate.values.sorted { $0.date < $1.date }
-            if let since = cycleInfo.holdingSince {
-                var counted: Date?
-                status.watchReadings = records.snapshot.glucose.map(\.dateString).filter { $0 >= since }.sorted()
-                    .reduce(0) { count, date in
-                        guard date.timeIntervalSince(counted ?? .distantPast) >= Self.countedSpacing else { return count }
-                        counted = date
-                        return count + 1
-                    }
-            }
             status.sensorEndsAt = snapshot.sensorEndsAt
             status.sensorNeedsPairing = env.cgm?.needsPairing ?? false
             status.podEndsAt = snapshot.podEndsAt

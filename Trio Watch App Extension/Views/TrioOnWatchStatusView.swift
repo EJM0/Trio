@@ -578,13 +578,7 @@ struct TrioOnWatchTiles: View {
             value: status.lastLoopAt.map {
                 String(localized: "\($0.formattedTimeAgo()) ago", comment: "Watch loop page: age")
             } ?? String(localized: "No loop yet", comment: "Watch loop page: no loop yet"),
-            detail: status.count(status.confirmedLoops, now: now).map {
-                let text = String(
-                    localized: "\($0.done) of \($0.possible) loops ran since Start",
-                    comment: "Watch loop page: loops done of possible since watch mode started"
-                )
-                return .init(text: text, spoken: text)
-            },
+            detail: nil,
             tint: TrioOnWatchRules.loopTier(lastLoopAt: status.lastLoopAt, now: now).color,
             notes: notes["loop"],
             showsChevron: showsChevron
@@ -599,27 +593,10 @@ struct TrioOnWatchTiles: View {
                 "\(Decimal($0.mgdl).formatted(for: status.units)) · " +
                     String(localized: "\($0.date.formattedTimeAgo()) ago", comment: "Watch loop page: age")
             } ?? String(localized: "No reading yet", comment: "Watch loop page: no reading yet"),
-            detail: readingCountText,
+            detail: nil,
             tint: TrioOnWatchRules.readingTier(lastReadingAt: latest?.date, now: now).color,
             notes: notes["sensor"]
         )
-    }
-
-    /// The watch's own readings out of possible, and the ones the phone filled in.
-    private var readingCountText: Tile.Detail? {
-        guard let count = status.count(status.watchReadings, now: now) else { return nil }
-        let phone = min(status.phoneReadings, count.done)
-        let own = count.done - phone
-        let text = phone > 0
-            ? String(
-                localized: "\(own) of \(count.possible) readings on this watch, \(phone) more from iPhone",
-                comment: "Watch loop page: readings the watch got itself of possible, and the ones the iPhone filled in"
-            )
-            : String(
-                localized: "\(own) of \(count.possible) readings on this watch",
-                comment: "Watch loop page: readings the watch got itself of possible"
-            )
-        return .init(text: text, spoken: text)
     }
 
     /// When the watch last heard the pump.
@@ -683,15 +660,17 @@ struct TrioOnWatchTiles: View {
         var body: some View {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label {
-                        Text(title).foregroundStyle(.secondary)
-                    } icon: {
-                        Image(systemName: symbol).foregroundStyle(tint)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            titleLabel
+                            Spacer(minLength: 4)
+                            valueText
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            titleLabel
+                            valueText
+                        }
                     }
-                    .font(.caption2)
-                    Text(value)
-                        .font(.headline)
-                        .foregroundStyle(tint == .secondary ? .primary : tint)
                     if let detail {
                         Text(detail.text)
                             .font(.caption2)
@@ -717,6 +696,23 @@ struct TrioOnWatchTiles: View {
                 }
             }
             .accessibilityElement(children: .combine)
+        }
+
+        private var titleLabel: some View {
+            Label {
+                Text(title).foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(tint)
+            }
+            .font(.caption2)
+            .lineLimit(1)
+        }
+
+        private var valueText: some View {
+            Text(value)
+                .font(.headline)
+                .foregroundStyle(tint == .secondary ? .primary : tint)
+                .lineLimit(1)
         }
     }
 

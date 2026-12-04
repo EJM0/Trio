@@ -228,23 +228,6 @@ import Testing
         #expect(watch.chartForecast(cone: false).lines["iob"] == [100, 110])
     }
 
-    @Test("Loop page counts: done out of one possible every 5 minutes since watch mode started") func loopPageCounts() {
-        var watch = status(.inControl)
-        #expect(watch.count(2, now: now) == nil)
-        watch.watchModeSince = ago(17)
-        #expect(watch.count(2, now: now)! == (2, 3))
-        #expect(watch.count(4, now: now)! == (4, 4))
-    }
-
-    @Test("Loop page: the phone's readings count as readings, shown apart") func phoneReadingCount() {
-        var watch = status(.inControl)
-        watch.watchModeSince = ago(50)
-        watch.watchReadings = 9
-        watch.phoneReadings = 2
-        let count = watch.count(watch.watchReadings, now: now)!
-        #expect(count == (9, 10))
-    }
-
     @Test("Loop page: what the last cycle did") func cycleResult() {
         typealias Result = TrioOnWatchStatus.CycleResult
         #expect(Result.enacted(.init(), tempConfirmed: nil, bolusConfirmed: nil) == "No change needed.")

@@ -1375,7 +1375,6 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.host.usePhoneReadings()
         #expect(world.host.cycleInfo.phoneReadings == 1)
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
-        #expect(world.host.uiStatus().phoneReadings == 1)
     }
 
     @Test("End keeps asking the phone: it waits for reach and retries a silent one, within the window") func endAsksPhone(

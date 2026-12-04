@@ -67,11 +67,6 @@ struct TrioOnWatchStatus: Equatable {
     /// What the last cycle did.
     var lastCycleResult: String?
     var watchModeSince: Date?
-    /// Confirmed loops and the watch's own readings since `watchModeSince`, at most one per 4 minutes.
-    var confirmedLoops = 0
-    var watchReadings = 0
-    /// Of `watchReadings`, the ones that came from the phone because the watch's sensor missed them.
-    var phoneReadings = 0
     var pumpLastContact: Date?
     var reservoir: Double?
     /// An Omnipod reports its reservoir only below 50 U; above that it is shown as 50+, as on the phone.
@@ -425,7 +420,7 @@ extension TrioOnWatchStatus {
             return (
                 "applewatch",
                 String(
-                    localized: "Your watch has been in control since \(since.formatted(date: .omitted, time: .shortened))",
+                    localized: "In control since \(since.formatted(date: .omitted, time: .shortened))",
                     comment: "Watch status header; the value is the time watch mode started"
                 ),
                 .primary
@@ -998,12 +993,6 @@ extension TrioOnWatchStatus {
 }
 
 extension TrioOnWatchStatus {
-    /// Done out of possible since watch mode started, one possible every 5 minutes.
-    func count(_ done: Int, now: Date) -> (done: Int, possible: Int)? {
-        guard let since = watchModeSince else { return nil }
-        return (done, max(done, Int(now.timeIntervalSince(since) / (5 * 60))))
-    }
-
     /// What a cycle did, in the words of the status page.
     enum CycleResult {
         static func noPumpStatus(patch: Bool) -> String {
