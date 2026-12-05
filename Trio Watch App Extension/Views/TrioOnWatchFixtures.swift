@@ -12,7 +12,7 @@
             case endConfirmation
             case bolus(Decimal, carbsSaved: Bool)
             case doses
-            case history
+            case history(TrioOnWatchHistoryView.Filter)
             case historyDetail(Int)
             case carbsSaved
             case adjustment
@@ -63,7 +63,7 @@
 
             holding.history = [
                 .init(id: "w1", kind: .bolus, date: ago(9), amount: 3.5),
-                .init(id: "w2", kind: .carbs, date: ago(10), amount: 45),
+                .init(id: "w2", kind: .carbs, date: ago(10), amount: 45, fat: 12, protein: 20),
                 .init(id: "w3", kind: .smb, date: ago(25), amount: 0.3),
                 .init(id: "w4", kind: .tempBasal, date: ago(40), amount: 0.6, endsAt: ago(20)),
                 .init(id: "w5", kind: .bolus, date: ago(70), amount: 1, delivery: .unconfirmed),
@@ -141,7 +141,11 @@
                 holding.phase = .waitingForReading
                 holding.lastLoopAt = nil
                 return .init(screen: .status, status: holding)
-            case "status-in-control": return .init(screen: .status, status: holding)
+            case "status-in-control":
+                holding.watchModeSince = ago(540)
+                holding.tempBasalRate = 0.8
+                holding.tempBasalEndsAt = ahead(0.3)
+                return .init(screen: .status, status: holding)
             case "status-phone-away":
                 holding.phoneReachable = false
                 holding.battery = 0.22
@@ -205,6 +209,12 @@
                     comment: "Watch bolus refusal; the value is an amount of insulin with its unit"
                 ))
                 return .init(screen: .bolus(2, carbsSaved: false), status: holding)
+            case "bolus-confirm":
+                holding.bolus = .needsConfirmation(String(
+                    localized: "This would go over your max IOB of \(TrioOnWatchRules.insulin(5)).",
+                    comment: "Watch bolus refusal; the value is an amount of insulin with its unit"
+                ))
+                return .init(screen: .bolus(2, carbsSaved: false), status: holding)
             case "bolus-uncertain":
                 holding.bolus = .uncertain
                 return .init(screen: .bolus(1, carbsSaved: true), status: holding)
@@ -212,7 +222,13 @@
             case "history":
                 holding.tempBasalRate = 0.8
                 holding.tempBasalEndsAt = ahead(0.3)
-                return .init(screen: .history, status: holding)
+                return .init(screen: .history(.all), status: holding)
+            case "history-insulin":
+                holding.tempBasalRate = 0.8
+                holding.tempBasalEndsAt = ahead(0.3)
+                return .init(screen: .history(.insulin), status: holding)
+            case "history-meals": return .init(screen: .history(.meals), status: holding)
+            case "history-meal-detail": return .init(screen: .historyDetail(1), status: holding)
             case "history-detail": return .init(screen: .historyDetail(0), status: holding)
             case "history-unconfirmed": return .init(screen: .historyDetail(4), status: holding)
             case "carbs-saved": return .init(screen: .carbsSaved, status: holding)

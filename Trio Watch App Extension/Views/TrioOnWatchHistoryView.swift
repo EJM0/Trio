@@ -25,6 +25,9 @@ struct TrioOnWatchHistoryEntry: Identifiable, Equatable {
     /// Units, grams or units per hour, by kind.
     var amount: Decimal?
     var endsAt: Date?
+    /// Grams, for carbs entered with fat or protein.
+    var fat: Decimal?
+    var protein: Decimal?
     var delivery: Delivery = .delivered
     /// From the iPhone's history at Start.
     var fromPhone = false
@@ -108,6 +111,8 @@ struct TrioOnWatchHistoryEntry: Identifiable, Equatable {
                     kind: .carbs,
                     date: date,
                     amount: $0.carbs,
+                    fat: $0.fat,
+                    protein: $0.protein,
                     fromPhone: fromPhone
                 )
             }
@@ -119,6 +124,11 @@ struct TrioOnWatchHistoryEntry: Identifiable, Equatable {
     }
 
     var isInsulin: Bool { kind == .bolus || kind == .smb }
+
+    static func grams(_ amount: Decimal) -> String {
+        let grams = Int(Double(truncating: amount as NSNumber).rounded())
+        return String(localized: "\(grams) g", comment: "Watch history: carbs in grams")
+    }
 
     var title: String {
         switch kind {
@@ -138,8 +148,7 @@ struct TrioOnWatchHistoryEntry: Identifiable, Equatable {
              .smb:
             return TrioOnWatchRules.insulin(amount)
         case .carbs:
-            let grams = Int(Double(truncating: amount as NSNumber).rounded())
-            return String(localized: "\(grams) g", comment: "Watch history: carbs in grams")
+            return TrioOnWatchHistoryEntry.grams(amount)
         case .tempBasal:
             return TrioOnWatchHistoryEntry.rate(amount)
         case .resume,
@@ -179,11 +188,35 @@ struct TrioOnWatchHistoryEntry: Identifiable, Equatable {
     }
 }
 
-/// Everything the watch holds of the last 6 hours, newest first and grouped by hour. A running temp basal or a
-/// suspension is pinned on top. Doses can't be changed; carbs can while the watch has the pump.
+/// Everything the watch holds of the last 6 hours, newest first and grouped by hour, all of it or only insulin or
+/// meals, as the iPhone's history splits them. A running temp basal or a suspension is pinned on top. Doses can't be
+/// changed; meals can while the watch has the pump.
 struct TrioOnWatchHistoryView: View {
+    enum Filter: Hashable, CaseIterable {
+        case all
+        case insulin
+        case meals
+
+        var title: String {
+            switch self {
+            case .all: return String(localized: "All", comment: "Watch history filter: every entry")
+            case .insulin: return String(localized: "Insulin", comment: "Watch history filter: doses, temp basals, suspends")
+            case .meals: return String(localized: "Meals", comment: "Watch history filter: carb entries")
+            }
+        }
+
+        func includes(_ entry: TrioOnWatchHistoryEntry) -> Bool {
+            switch self {
+            case .all: return true
+            case .insulin: return entry.kind != .carbs
+            case .meals: return entry.kind == .carbs
+            }
+        }
+    }
+
     let status: TrioOnWatchStatus
     let now: Date
+    @State var filter: Filter = .all
 
     private struct HourGroup: Identifiable {
         let hour: Date
@@ -196,7 +229,7 @@ struct TrioOnWatchHistoryView: View {
 
     private var groups: [HourGroup] {
         var groups: [HourGroup] = []
-        for entry in status.history {
+        for entry in status.history where filter.includes(entry) {
             let hour = Calendar.current.dateInterval(of: .hour, for: entry.date)?.start ?? entry.date
             if let last = groups.last, last.hour == hour, last.fromPhone == entry.fromPhone {
                 groups[groups.count - 1].entries.append(entry)
@@ -214,9 +247,10 @@ struct TrioOnWatchHistoryView: View {
 
     var body: some View {
         List {
-            pinned
-            if status.history.isEmpty {
-                Text(String(localized: "No doses or carbs in the last 6 hours.", comment: "Watch history, empty"))
+            filterPicker
+            if filter != .meals { pinned }
+            if !status.history.contains(where: filter.includes) {
+                Text(emptyText)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -243,6 +277,36 @@ struct TrioOnWatchHistoryView: View {
             }
         }
         .navigationTitle(String(localized: "History", comment: "Watch: link to the recorded history"))
+    }
+
+    private var filterPicker: some View {
+        HStack(spacing: 4) {
+            ForEach(Filter.allCases, id: \.self) { option in
+                Button {
+                    filter = option
+                } label: {
+                    Text(option.title)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(filter == option ? Color.insulin : Color.secondary.opacity(0.25)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(filter == option ? .isSelected : [])
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+    }
+
+    private var emptyText: String {
+        switch filter {
+        case .all: return String(localized: "No doses or carbs in the last 6 hours.", comment: "Watch history, empty")
+        case .insulin: return String(localized: "No doses in the last 6 hours.", comment: "Watch history, no insulin entries")
+        case .meals: return String(localized: "No carbs in the last 6 hours.", comment: "Watch history, no carb entries")
+        }
     }
 
     @ViewBuilder private var pinned: some View {
@@ -428,6 +492,18 @@ struct TrioOnWatchHistoryDetail: View {
                     LabeledContent(
                         String(localized: "Until", comment: "Watch history detail: temp basal end"),
                         value: endsAt.formatted(date: .omitted, time: .shortened)
+                    )
+                }
+                if let fat = entry.fat, fat > 0 {
+                    LabeledContent(
+                        String(localized: "Fat", comment: "Watch history detail: fat entered with the carbs"),
+                        value: TrioOnWatchHistoryEntry.grams(fat)
+                    )
+                }
+                if let protein = entry.protein, protein > 0 {
+                    LabeledContent(
+                        String(localized: "Protein", comment: "Watch history detail: protein entered with the carbs"),
+                        value: TrioOnWatchHistoryEntry.grams(protein)
                     )
                 }
                 if let carbs {

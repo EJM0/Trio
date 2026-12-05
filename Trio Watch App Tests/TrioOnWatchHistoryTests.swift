@@ -118,4 +118,33 @@ import Testing
         #expect(abs(Double(truncating: (entries[2].amount ?? 0) as NSNumber) - 0.3) < 0.001)
         #expect(entries[1].timeLine == "not confirmed")
     }
+
+    @Test("Insulin shows doses, temps and suspends; meals show carbs with their fat and protein") func filters() {
+        let meal = CarbsEntry(
+            id: "meal",
+            createdAt: ago(15),
+            actualDate: ago(15),
+            carbs: 40,
+            fat: 12,
+            protein: 20,
+            note: nil,
+            enteredBy: "Trio",
+            isFPU: false,
+            fpuID: nil
+        )
+        let entries = TrioOnWatchHistoryEntry.entries(
+            phoneHistory: [PumpHistoryEvent(id: "p-suspend", type: .pumpSuspend, timestamp: ago(35))],
+            phoneCarbs: [meal],
+            watchEvents: [stored(bolus(2, at: ago(10), automatic: false, id: "w-bolus"))],
+            watchCarbs: [],
+            now: now
+        )
+
+        typealias Filter = TrioOnWatchHistoryView.Filter
+        #expect(entries.filter(Filter.all.includes).map(\.id) == ["w-bolus", "meal", "p-suspend"])
+        #expect(entries.filter(Filter.insulin.includes).map(\.id) == ["w-bolus", "p-suspend"])
+        #expect(entries.filter(Filter.meals.includes).map(\.id) == ["meal"])
+        #expect(entries[1].fat == 12)
+        #expect(entries[1].protein == 20)
+    }
 }

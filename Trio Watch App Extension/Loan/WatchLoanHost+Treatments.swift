@@ -57,9 +57,10 @@ extension WatchLoanHost {
 
     /// A manual bolus, with optional carbs recorded first. Checked against max bolus and max IOB (recomputed now),
     /// as on the phone's bolus screen, then written down before it is sent. An unconfirmed bolus is never retried.
-    func requestBolus(units: Decimal, carbs: Decimal = 0) async {
+    /// - Parameter overriding: checks the user dialed the crown to bolus through; max bolus always runs.
+    func requestBolus(units: Decimal, carbs: Decimal = 0, overriding: Set<BolusSafetyCheck> = []) async {
         var accepted: LoanPump?
-        await serially { accepted = await self.bolusNow(units: units, carbs: carbs) }
+        await serially { accepted = await self.bolusNow(units: units, carbs: carbs, overriding: overriding) }
         if let accepted {
             await followDelivery(accepted)
             if cycleSkippedForBolus, accepted.status.bolusState == .noBolus {
@@ -70,9 +71,23 @@ extension WatchLoanHost {
         await serially { await self.sendRecordsIfReachable() }
     }
 
+    /// Sends the bolus waiting for confirmation. After `BolusSafetyCheck.overrideLifetimeMinutes` every check runs
+    /// again on current IOB and asks again if one still fails.
+    func confirmBolus() async {
+        guard let pending = pendingBolus else { return }
+        pendingBolus = nil
+        let overriding = BolusSafetyCheck.overridden(
+            pending.checks.map(\.rawValue),
+            issuedAt: pending.issuedAt.timeIntervalSince1970,
+            now: env.now()
+        )
+        await requestBolus(units: pending.units, overriding: overriding)
+    }
+
     /// The pump when it accepted the bolus.
-    private func bolusNow(units: Decimal, carbs: Decimal) async -> LoanPump? {
+    private func bolusNow(units: Decimal, carbs: Decimal, overriding: Set<BolusSafetyCheck>) async -> LoanPump? {
         bolus = .requested
+        pendingBolus = nil
         guard case .holding = state, let pump, let snapshot, units > 0 else {
             bolus = .failed(String(localized: "Trio on Watch doesn't control the pump.", comment: "Watch bolus failure"))
             return nil
@@ -86,6 +101,20 @@ extension WatchLoanHost {
             return nil
         }
         let now = env.now()
+        // the carbs stay saved if the bolus is refused or waits for confirmation, as on the phone
+        if carbs > 0 {
+            do {
+                let (records, entry) = (records, Self.carbsEntry(carbs, at: now))
+                try await WatchLoanFiles.io { try records.storeCarbs(entry) }
+            } catch {
+                WatchLogger.shared.error(.treatments, "Storing carbs failed; no bolus sent", error: error)
+                alerts.postNotSaved()
+                bolus =
+                    .failed(String(localized: "Trio on Watch couldn't save. Nothing was sent.", comment: "Watch bolus failure"))
+                return nil
+            }
+        }
+
         let preferences = snapshot.oref.preferences ?? Preferences()
         let bolusIncrement = preferences.bolusIncrement
         var inputs = WatchLoopInputs.orefInputs(
@@ -102,25 +131,25 @@ extension WatchLoanHost {
             bolusAmount: units,
             maxBolus: snapshot.oref.pumpSettings.maxBolus,
             maxIOB: preferences.maxIOB,
-            currentIOB: currentIOB
+            currentIOB: currentIOB,
+            overriding: overriding
         )
         if case let .rejected(reason) = safety {
-            WatchLogger.shared.warning(.bolus, "Watch bolus of \(units) U refused: \(reason)")
-            bolus = .failed(Self.text(for: reason))
-            return nil
-        }
-
-        if carbs > 0 {
-            do {
-                let (records, entry) = (records, Self.carbsEntry(carbs, at: now))
-                try await WatchLoanFiles.io { try records.storeCarbs(entry) }
-            } catch {
-                WatchLogger.shared.error(.treatments, "Storing carbs failed; no bolus sent", error: error)
-                alerts.postNotSaved()
-                bolus =
-                    .failed(String(localized: "Trio on Watch couldn't save. Nothing was sent.", comment: "Watch bolus failure"))
+            guard reason.check.canBeOverridden else {
+                WatchLogger.shared.warning(.bolus, "Watch bolus of \(units) U refused: \(reason)")
+                bolus = .failed(Self.text(for: reason))
                 return nil
             }
+            WatchLogger.shared.info(
+                .bolus,
+                "Watch bolus of \(units) U needs confirmation past the \(reason.check.rawValue) check"
+            )
+            pendingBolus = (units, overriding.union([reason.check]), now)
+            bolus = .needsConfirmation(Self.text(for: reason))
+            return nil
+        }
+        if !overriding.isEmpty {
+            WatchLogger.shared.info(.bolus, "Watch bolus of \(units) U confirmed past \(overriding.map(\.rawValue).sorted())")
         }
 
         WatchLogger.shared.info(.bolus, "Watch bolus of \(units) U requested, IOB \(currentIOB.map { "\($0) U" } ?? "unknown")")

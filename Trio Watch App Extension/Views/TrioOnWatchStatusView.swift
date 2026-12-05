@@ -24,6 +24,7 @@ struct TrioOnWatchActions {
     var readPod: () async -> Void = {}
     /// True once the faulted pod was deactivated.
     var deactivatePod: () async -> Bool = { true }
+    var confirmBolus: () async -> Void = {}
     /// The phone answered a live query; End is tried, not blocked on a flag.
     var phoneAnswers: () async -> Bool = { true }
     /// Forgets the last notice, so an old refusal doesn't show as the next hand-off's outcome.
@@ -47,6 +48,7 @@ struct TrioOnWatchActions {
             acknowledgePodAlert: { await host.acknowledgePodAlert(notificationID: $0) },
             readPod: { await host.readPodForStatusPage() },
             deactivatePod: { await host.deactivateFaultedPod() },
+            confirmBolus: { await host.confirmBolus() },
             phoneAnswers: { await host.phoneAnswers() },
             clearNotice: { host.lastAlert = nil }
         )
@@ -696,7 +698,7 @@ struct TrioOnWatchTiles: View {
         }
         sensorTile.id("sensor")
         Tile(
-            symbol: "drop.fill",
+            symbol: "keyboard.onehanded.left",
             title: String(localized: "Pump", comment: "Watch loop page tile: reservoir and last contact"),
             value: status.reservoirText,
             detail: pumpContactDetail,
@@ -706,7 +708,7 @@ struct TrioOnWatchTiles: View {
         .id("pump")
         Tile(
             symbol: "waveform.path.ecg",
-            title: String(localized: "Temp basal", comment: "Watch loop page tile"),
+            title: String(localized: "Basal", comment: "Watch loop page tile: the basal rate running now"),
             value: tempBasalValue,
             detail: tempBasalDetail,
             tint: status.insulinSuspended ? .orange : .secondary
@@ -759,9 +761,7 @@ struct TrioOnWatchTiles: View {
             value: status.lastLoopAt.map {
                 String(localized: "\($0.formattedTimeAgo()) ago", comment: "Watch loop page: age")
             } ?? String(localized: "No loop yet", comment: "Watch loop page: no loop yet"),
-            detail: countText(status.count(status.confirmedLoops, now: now), accessibility: { done, possible in
-                String(localized: "\(done) of \(possible) loops", comment: "Watch loop page: loops done of possible")
-            }),
+            detail: nil,
             tint: TrioOnWatchRules.loopTier(lastLoopAt: status.lastLoopAt, now: now).color,
             notes: notes["loop"],
             showsChevron: showsChevron
@@ -776,49 +776,16 @@ struct TrioOnWatchTiles: View {
                 "\(Decimal($0.mgdl).formatted(for: status.units)) · " +
                     String(localized: "\($0.date.formattedTimeAgo()) ago", comment: "Watch loop page: age")
             } ?? String(localized: "No reading yet", comment: "Watch loop page: no reading yet"),
-            detail: readingCountText,
+            detail: nil,
             tint: TrioOnWatchRules.readingTier(lastReadingAt: latest?.date, now: now).color,
             notes: notes["sensor"]
         )
     }
 
-    /// The watch's own readings out of possible, and the ones the phone filled in.
-    private var readingCountText: Tile.Detail? {
-        guard let count = status.count(status.watchReadings, now: now) else { return nil }
-        let phone = min(status.phoneReadings, count.done)
-        let own = count.done - phone
-        guard phone > 0 else {
-            return .init(
-                text: "\(own)/\(count.possible)",
-                spoken: String(
-                    localized: "\(own) of \(count.possible) readings",
-                    comment: "Watch loop page: readings received of possible"
-                )
-            )
-        }
-        return .init(
-            text: String(
-                localized: "\(own)/\(count.possible) +\(phone) iPhone",
-                comment: "Watch loop page: the watch sensor's readings of possible, and the ones from iPhone"
-            ),
-            spoken: String(
-                localized: "\(own) of \(count.possible) readings from the watch's sensor, \(phone) more from iPhone",
-                comment: "Watch loop page: readings from the watch's sensor and from iPhone"
-            )
-        )
-    }
-
-    private func countText(
-        _ count: (done: Int, possible: Int)?,
-        accessibility: (Int, Int) -> String
-    ) -> Tile.Detail? {
-        count.map { .init(text: "\($0.done)/\($0.possible)", spoken: accessibility($0.done, $0.possible)) }
-    }
-
     /// When the watch last heard the pump.
     private var pumpContactDetail: Tile.Detail? {
         let text = status.pumpLastContact.map {
-            String(localized: "Last contact \($0.formattedTimeAgo()) ago", comment: "Watch status: pump contact age")
+            String(localized: "Heard \($0.formattedTimeAgo()) ago", comment: "Watch status: when the watch last heard the pump")
         } ?? String(localized: "No pump contact yet", comment: "Watch status: no pump contact yet")
         return .init(text: text, spoken: text)
     }
@@ -846,7 +813,7 @@ struct TrioOnWatchTiles: View {
     private var tempBasalDetail: Tile.Detail? {
         guard !status.insulinSuspended, runningTempBasalRate != nil, let endsAt = status.tempBasalEndsAt else { return nil }
         let text = String(
-            localized: "until \(endsAt.formatted(date: .omitted, time: .shortened))",
+            localized: "Temp basal until \(endsAt.formatted(date: .omitted, time: .shortened))",
             comment: "Watch loop page: when the temp basal ends"
         )
         return .init(text: text, spoken: text)
@@ -876,15 +843,17 @@ struct TrioOnWatchTiles: View {
         var body: some View {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label {
-                        Text(title).foregroundStyle(.secondary)
-                    } icon: {
-                        Image(systemName: symbol).foregroundStyle(tint)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            titleLabel
+                            Spacer(minLength: 4)
+                            valueText
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            titleLabel
+                            valueText
+                        }
                     }
-                    .font(.caption2)
-                    Text(value)
-                        .font(.headline)
-                        .foregroundStyle(tint == .secondary ? .primary : tint)
                     if let detail {
                         Text(detail.text)
                             .font(.caption2)
@@ -910,6 +879,23 @@ struct TrioOnWatchTiles: View {
                 }
             }
             .accessibilityElement(children: .combine)
+        }
+
+        private var titleLabel: some View {
+            Label {
+                Text(title).foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(tint)
+            }
+            .font(.caption2)
+            .lineLimit(1)
+        }
+
+        private var valueText: some View {
+            Text(value)
+                .font(.headline)
+                .foregroundStyle(tint == .secondary ? .primary : tint)
+                .lineLimit(1)
         }
     }
 

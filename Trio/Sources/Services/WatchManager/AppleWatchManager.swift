@@ -1224,12 +1224,12 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
         let message = reason.localizedMessage(requestedAmount: amount)
         guard reason.check.canBeOverridden else {
-            info(.bolus, "Watch bolus of \(amount) U blocked by the \(reason.check.rawValue) check")
+            info(.bolus, "Watch bolus of \(amount) U blocked: \(message)")
             sendAcknowledgment(toWatch: false, message: message, ackCode: .genericFailure)
             return false
         }
 
-        info(.bolus, "Watch bolus of \(amount) U needs confirmation past the \(reason.check.rawValue) check")
+        info(.bolus, "Watch bolus of \(amount) U needs confirmation past safety check: \(message)")
         sendAcknowledgment(
             toWatch: false,
             message: message,
@@ -1254,7 +1254,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             issuedAt: message[WatchMessageKeys.bolusOverrideIssuedAt] as? TimeInterval
         )
         if overriding.isEmpty {
-            info(.bolus, "Watch bolus confirmation expired, running every check again")
+            info(.bolus, "Watch bolus confirmation past \(rawValues) expired, running every safety check again")
         }
         return overriding
     }
