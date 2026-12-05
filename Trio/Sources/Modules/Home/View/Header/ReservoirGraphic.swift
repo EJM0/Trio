@@ -5,7 +5,8 @@ import OmnipodKit
 import SwiftUI
 
 /// The reservoir as Loop's status bar draws it, with each pump kit's own images, filled from the bottom.
-/// Loop's rules per pump: a pod is half full at 50 U (OmnipodKit's `ReservoirLevel`), Medtrum and Dana fill against
+/// Loop's rules per pump, but a pod stays full above 50 U, then drops to half as in Loop (`ReservoirLevel`, 50 U at
+/// the halfway mark), so its units stay clear of the fill; Medtrum and Dana fill against
 /// their capacity and always show the units, a tube pump shows them from a quarter full down. Unlike Loop the pod always
 /// shows its units: this OmnipodKit estimates them above 50 U.
 struct ReservoirGraphic: View {
@@ -36,6 +37,7 @@ struct ReservoirGraphic: View {
 
     private var fill: Double {
         if isAboveReading { return 1 }
+        if kind == .pod, (value ?? 0) > 50 { return 1 }
         return min(1, max(0, (value ?? 0) / capacity))
     }
 
@@ -49,11 +51,8 @@ struct ReservoirGraphic: View {
 
     private var images: (outline: String, mask: String, bundle: Bundle) {
         switch kind {
-        // as Loop's pod HUD: OmnipodKit's thin-walled pod around the units, LoopKitUI's bolder one without them
-        case .pod:
-            label == nil
-                ? ("pod_reservoir", "pod_reservoir_mask", Bundle(for: ReservoirVolumeHUDView.self))
-                : ("pod_reservoir", "pod_reservoir_mask", Bundle(for: OmniPumpManager.self))
+        // as Loop's pod HUD: OmnipodKit's own pod, always
+        case .pod: ("pod_reservoir", "pod_reservoir_mask", Bundle(for: OmniPumpManager.self))
         case let .medtrum(capacity):
             capacity >= 300
                 ? ("reservoir_300u", "reservoir_300u_mask", Bundle(for: MedtrumReservoirView.self))
@@ -78,7 +77,7 @@ struct ReservoirGraphic: View {
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
-    private static let size = CGSize(width: 34, height: 47)
+    static let size = CGSize(width: 34, height: 47)
 
     /// In the upper part, as in Loop's HUD, over the whole graphic so the two copies line up.
     private func labelText(_ label: String) -> some View {

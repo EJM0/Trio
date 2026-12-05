@@ -169,7 +169,7 @@ extension Home.RootView {
                     expiresAtDate: watch?.podEndsAt ?? state.pumpExpiresAtDate,
                     activatedAtDate: state.pumpActivatedAtDate,
                     timerDate: state.timerDate,
-                    pumpStatusHighlightMessage: nil,
+                    pumpStatusHighlight: nil,
                     battery: [],
                     part: part,
                     reservoirKind: state.reservoirKind
@@ -181,7 +181,7 @@ extension Home.RootView {
                     expiresAtDate: state.pumpExpiresAtDate,
                     activatedAtDate: state.pumpActivatedAtDate,
                     timerDate: state.timerDate,
-                    pumpStatusHighlightMessage: state.pumpStatusHighlightMessage,
+                    pumpStatusHighlight: state.pumpStatusHighlight,
                     battery: state.batteryFromPersistence,
                     part: part,
                     reservoirKind: state.reservoirKind
@@ -225,10 +225,11 @@ extension Home.RootView {
                         .accessibilityLabel(Text("Carbs on board"))
                         .accessibilityValue(Text(cobText))
                 }
-                // the values get their full width first; the icons beside them only need their own
-                .layoutPriority(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 pumpView(.reservoir)
+                    .padding(.leading, 8)
+                    // where the divider goes; it is drawn over the whole pill below
+                    .anchorPreference(key: DividerAnchor.self, value: .leading) { $0 }
                 loopRing
                     .padding(.horizontal, 4)
             }
@@ -248,6 +249,16 @@ extension Home.RootView {
         .padding(.vertical, 15)
         .padding(.leading, 16)
         .padding(.trailing, 14)
+        // the divider at the reservoir's edge, centred in the pill with the same margin to its top and bottom
+        .overlayPreferenceValue(DividerAnchor.self) { anchor in
+            GeometryReader { geo in
+                if let anchor {
+                    DashedDivider()
+                        .frame(height: geo.size.height - 12)
+                        .position(x: geo[anchor].x, y: geo.size.height / 2)
+                }
+            }
+        }
         // the background of Trio's list rows, as in Settings, over the same glow as behind the glucose
         .background {
             ZStack {
@@ -269,13 +280,14 @@ extension Home.RootView {
         }
     }
 
+    /// IOB and COB alike: the same icon column and the same type, never shrunk or cut short; a long value widens the
+    /// group instead.
     private func barValue(icon: String, tint: Color, value: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.callout).foregroundStyle(tint).frame(width: 18)
-            Text(value).font(.body).fontWeight(.bold).fontDesign(.rounded)
+            Text(value).font(.body).fontWeight(.bold).fontDesign(.rounded).monospacedDigit()
+                .fixedSize()
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
     }
 
     @ViewBuilder private var loopRing: some View {
@@ -323,5 +335,29 @@ private struct PressFeedbackButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}
+
+/// Where the Trio Bar's divider sits: the reservoir's leading edge.
+private struct DividerAnchor: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) { value = value ?? nextValue() }
+}
+
+/// A thin dashed vertical line between the Trio Bar's groups.
+private struct DashedDivider: View {
+    var body: some View {
+        VerticalLine()
+            .stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 3]))
+            .frame(width: 1)
+    }
+
+    private struct VerticalLine: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            return path
+        }
     }
 }

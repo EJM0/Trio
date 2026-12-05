@@ -7,9 +7,17 @@ struct PumpView: View {
     let expiresAtDate: Date?
     let activatedAtDate: Date?
     let timerDate: Date
-    let pumpStatusHighlightMessage: String?
+    /// A warning or critical message from the pump, shown as its symbol on the reservoir.
+    let pumpStatusHighlight: Highlight?
     let battery: [OpenAPS_Battery]
     @Environment(\.colorScheme) var colorScheme
+
+    struct Highlight: Equatable {
+        /// The pump's SF Symbol for the message.
+        let symbol: String
+        let message: String
+        let isCritical: Bool
+    }
 
     /// The Trio Bar shows the reservoir (with the pod-life bar) in its top row and the battery in its bottom row.
     enum Part {
@@ -18,7 +26,8 @@ struct PumpView: View {
     }
 
     var part: Part = .reservoir
-    var reservoirKind: ReservoirGraphic.Kind = .tube(capacity: 300)
+    /// nil until the pump's type is known: nothing is drawn rather than a stand-in that then swaps.
+    var reservoirKind: ReservoirGraphic.Kind?
 
     var body: some View {
         switch part {
@@ -27,39 +36,55 @@ struct PumpView: View {
         }
     }
 
-    /// Loop's reservoir graphic, per pump as in Loop's status bar, with Loop's pod-life bar under it in the last day.
+    /// Loop's reservoir graphic, per pump as in Loop's status bar, with Loop's pod-life bar under it in the last day
+    /// and, as Loop badges a device, the symbol of a message from the pump at its corner.
     private var reservoirStat: some View {
-        ReservoirGraphic(units: reservoir, kind: reservoirKind, tint: reservoirColor)
-            .overlay(alignment: .bottom) {
-                // an overlay, so the bar's coming and going never moves the row
-                if let expiresAtDate, LifecycleBar.shows(expiresAt: expiresAtDate, now: timerDate) {
-                    LifecycleBar(expiresAt: expiresAtDate, now: timerDate)
-                        .frame(width: 36)
-                        .offset(y: 7)
-                }
+        Group {
+            if let reservoirKind {
+                ReservoirGraphic(units: reservoir, kind: reservoirKind, tint: reservoirColor)
+            } else {
+                Color.clear.frame(width: ReservoirGraphic.size.width, height: ReservoirGraphic.size.height)
             }
-            .padding(.horizontal, 6)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Reservoir"))
-            .accessibilityValue(Text(reservoirAccessibilityText))
+        }
+        .overlay(alignment: .topTrailing) {
+            if let pumpStatusHighlight {
+                Image(systemName: pumpStatusHighlight.symbol)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(pumpStatusHighlight.isCritical ? Color.loopRed : Color.orange)
+                    // a disc in the pill's colour parts it from the reservoir's outline and shows through its cut-out
+                    .background(Circle().fill(Color.chart).padding(-2))
+                    .offset(x: 8, y: -6)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            // an overlay, so the bar's coming and going never moves the row
+            if let expiresAtDate, LifecycleBar.shows(expiresAt: expiresAtDate, now: timerDate) {
+                LifecycleBar(expiresAt: expiresAtDate, now: timerDate)
+                    .frame(width: 36)
+                    .offset(y: 7)
+            }
+        }
+        .padding(.horizontal, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Reservoir"))
+        .accessibilityValue(Text(reservoirAccessibilityText))
     }
 
     private var reservoirAccessibilityText: String {
-        let amount = reservoir == nil ? "--" : reservoirAccessibilityValue
-        guard let expiresAtDate else { return amount }
-        return amount + ", " + String(localized: "Pod expiration") + " "
-            + remainingTimeStringAccessible(time: expiresAtDate.timeIntervalSince(timerDate))
+        var parts = [reservoir == nil ? "--" : reservoirAccessibilityValue]
+        if let expiresAtDate {
+            parts.append(
+                String(localized: "Pod expiration") + " "
+                    + remainingTimeStringAccessible(time: expiresAtDate.timeIntervalSince(timerDate))
+            )
+        }
+        if let pumpStatusHighlight { parts.append(pumpStatusHighlight.message) }
+        return parts.joined(separator: ", ")
     }
 
-    /// A message from the pump wins; otherwise Loop's battery where the pump reports one.
+    /// Loop's battery, where the pump reports one.
     @ViewBuilder private var life: some View {
-        if let pumpStatusHighlightMessage {
-            Text(pumpStatusHighlightMessage.replacingOccurrences(of: "\n", with: " "))
-                .font(.footnote).fontWeight(.bold)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .multilineTextAlignment(.trailing)
-        } else if let battery = battery.first, battery.display {
+        if let battery = battery.first, battery.display {
             BatteryGraphic(level: battery.percent / 100, tint: batteryColor)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("Pump battery"))

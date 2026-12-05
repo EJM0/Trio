@@ -164,6 +164,8 @@ extension Home {
         var isOverrideCancelled: Bool = false
         var preprocessedData: [(id: UUID, forecast: Forecast, forecastValue: ForecastValue)] = []
         var pumpStatusHighlightMessage: String?
+        /// The same highlight for the Trio Bar's badge: the pump's own symbol and plain message.
+        var pumpStatusHighlight: PumpView.Highlight?
         var pumpStatusBadgeImage: UIImage?
         var pumpStatusBadgeColor: Color?
         var tidepoolLoginRequired = false
@@ -750,6 +752,7 @@ extension Home {
                     guard let self = self else { return }
                     self.pumpDisplayState = state
                     if state == nil {
+                        self.reservoirKind = nil
                         self.reservoir = nil
                         self.battery = nil
                         self.pumpName = ""
@@ -880,8 +883,14 @@ extension Home {
                 {
                     pumpStatusHighlightMessage = (statusHighlight.state == .warning ? "⚠️\n" : "‼️\n") + statusHighlight
                         .localizedMessage
+                    pumpStatusHighlight = PumpView.Highlight(
+                        symbol: statusHighlight.imageName,
+                        message: statusHighlight.localizedMessage,
+                        isCritical: statusHighlight.state == .critical
+                    )
                 } else {
                     pumpStatusHighlightMessage = nil
+                    pumpStatusHighlight = nil
                 }
             }
         }
@@ -962,15 +971,17 @@ extension Home {
             }
         }
 
-        /// Which reservoir the header draws, from the pump's type, so a pump between pods keeps its own graphic.
-        /// `provider` is nil until the view is configured, and the header draws before that.
-        var reservoirKind: ReservoirGraphic.Kind {
-            switch provider?.deviceManager.pumpManager {
+        /// Which reservoir the header draws, from the pump's type, so a pump between pods keeps its own graphic. nil
+        /// until the pump manager is known (the header draws before the view is configured) or without a pump.
+        var reservoirKind: ReservoirGraphic.Kind?
+
+        private func updateReservoirKind() {
+            reservoirKind = switch provider?.deviceManager.pumpManager {
             case is OmniPumpManager: .pod
             case let medtrum as MedtrumPumpManager: .medtrum(capacity: medtrum.pumpReservoirCapacity)
             case is DanaKitPumpManager: .dana
             case let pump?: .tube(capacity: pump.pumpReservoirCapacity)
-            case nil: .tube(capacity: 300)
+            case nil: nil
             }
         }
 
@@ -978,6 +989,7 @@ extension Home {
             Task {
                 let reservoir = await provider.pumpReservoir()
                 await MainActor.run {
+                    self.updateReservoirKind()
                     // UI only: the stored value stays "50+", so nothing estimated gets uploaded
                     if reservoir == 0xDEAD_BEEF,
                        let estimate = (self.provider.deviceManager.pumpManager as? OmniPumpManager)?.state.estimatedReservoirLevel

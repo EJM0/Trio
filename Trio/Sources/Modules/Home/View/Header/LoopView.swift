@@ -266,7 +266,7 @@ struct LoopRing: View {
     let lastDeviceDate: Date?
     let hasDeviceIssue: Bool
     let timerDate: Date
-    /// Apple Watch runs the loop: its symbol sits on the ring.
+    /// Apple Watch runs the loop: its symbol sits in the ring.
     var onWatch = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -308,25 +308,31 @@ struct LoopRing: View {
 
     private var gap: CGFloat { LoopView.ringGap(automation: dosingMode.automation, manualTempBasal: manualTempBasal) }
 
+    /// What sits in the ring when it isn't the loop's age: the watch running the loop, or a constrained mode.
+    private var symbol: String? {
+        if onWatch { return "applewatch" }
+        return manualTempBasal ? nil : LoopView.centerSymbol(automation: dosingMode.automation)
+    }
+
     var body: some View {
-        ZStack {
-            ring
-                .scaleEffect(isPulsing ? 0.88 : 1)
-                .animation(
-                    shouldPulse ? .easeInOut(duration: 1).repeatForever(autoreverses: true) : .easeInOut(duration: 1),
-                    value: isPulsing
-                )
-            inside
-        }
-        .frame(width: Self.ringSize, height: Self.ringSize)
-        .overlay(alignment: .bottomTrailing) {
-            if onWatch {
-                Image(systemName: "applewatch")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(color)
-                    .offset(x: 4, y: 2)
+        VStack(spacing: 3) {
+            ZStack {
+                ring
+                    .scaleEffect(isPulsing ? 0.88 : 1)
+                    .animation(
+                        shouldPulse ? .easeInOut(duration: 1).repeatForever(autoreverses: true) : .easeInOut(duration: 1),
+                        value: isPulsing
+                    )
+                inside
+            }
+            .frame(width: Self.ringSize, height: Self.ringSize)
+            // with a symbol in the ring the loop still runs, so its age goes under it
+            if symbol != nil {
+                captionText
             }
         }
+        // centred in the row on the ring, not ring and caption, so it lines up with the reservoir beside it
+        .alignmentGuide(VerticalAlignment.center) { _ in Self.ringSize / 2 }
         .onAppear { isPulsing = shouldPulse }
         .onChange(of: shouldPulse) { _, pulse in isPulsing = pulse }
         .task(id: isLooping) {
@@ -374,17 +380,20 @@ struct LoopRing: View {
         .animation(.easeInOut(duration: 0.3), value: showLooping)
     }
 
-    /// The constrained modes' symbol, else the loop's age.
+    /// The watch's or a constrained mode's symbol, else the loop's age.
     @ViewBuilder private var inside: some View {
-        if let symbol = manualTempBasal ? nil : LoopView.centerSymbol(automation: dosingMode.automation) {
+        if let symbol {
             Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(color)
         } else {
-            Text(caption)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 6)
+            captionText.padding(.horizontal, 6)
         }
+    }
+
+    private var captionText: some View {
+        Text(caption)
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 }
