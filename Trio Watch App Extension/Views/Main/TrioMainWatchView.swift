@@ -269,6 +269,10 @@ struct TrioMainWatchView: View {
                                         localized: "Insulin on board, \(loan.mainValues(now: Date()).iob)",
                                         comment: "Watch accessibility: insulin on board with unit"
                                     )))
+                                    .accessibilityHint(Text(String(
+                                        localized: "Opens the insulin history",
+                                        comment: "Watch accessibility hint: insulin on board opens the history"
+                                    )))
                             } else {
                                 Text(isWatchStateDated || isSessionUnreachable ? "--" : state.iob ?? "--")
                                     .foregroundStyle(isWatchStateDated ? Color.secondary : Color.white)
@@ -276,6 +280,8 @@ struct TrioMainWatchView: View {
                                     .minimumScaleFactor(0.5)
                             }
                         }.font(.caption2)
+                            .contentShape(Rectangle())
+                            .onTapGesture { if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.insulin) } }
                     }
 
                     ToolbarItem(placement: .topBarTrailing) {
@@ -289,6 +295,10 @@ struct TrioMainWatchView: View {
                                         localized: "Carbs on board, \(loan.mainValues(now: Date()).cob)",
                                         comment: "Watch accessibility: carbs on board with unit"
                                     )))
+                                    .accessibilityHint(Text(String(
+                                        localized: "Opens the meal history",
+                                        comment: "Watch accessibility hint: carbs on board opens the history"
+                                    )))
                             } else {
                                 Text(isWatchStateDated || isSessionUnreachable ? "--" : state.cob ?? "--")
                                     .foregroundStyle(isWatchStateDated || isSessionUnreachable ? Color.secondary : Color.white)
@@ -296,6 +306,8 @@ struct TrioMainWatchView: View {
                                     .minimumScaleFactor(0.5)
                             }
                         }.font(.caption2)
+                            .contentShape(Rectangle())
+                            .onTapGesture { if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.meals) } }
                     }
 
                     ToolbarItemGroup(placement: .bottomBar) {
@@ -455,6 +467,9 @@ struct TrioMainWatchView: View {
             .navigationDestination(for: LoanCarbsSaved.self) { saved in
                 LoanCarbsSavedView(navigationPath: $navigationPath, saved: saved)
             }
+            .navigationDestination(for: TrioOnWatchHistoryView.Filter.self) { filter in
+                TrioOnWatchHistoryView(status: TrioOnWatchSource.status ?? TrioOnWatchStatus(), now: Date(), filter: filter)
+            }
             .onChange(of: navigationPath) { _, newPath in
                 if newPath.isEmpty {
                     // Reset conditional view navigation when returning to root view
@@ -513,8 +528,8 @@ struct TrioMainWatchView: View {
                 ))
             case .doses:
                 return AnyView(NavigationStack { RecentDosesView(doses: status.recentDoses) })
-            case .history:
-                return AnyView(NavigationStack { TrioOnWatchHistoryView(status: status, now: Date()) })
+            case let .history(filter):
+                return AnyView(NavigationStack { TrioOnWatchHistoryView(status: status, now: Date(), filter: filter) })
             case let .historyDetail(index):
                 let history = TrioOnWatchHistoryView(status: status, now: Date())
                 let entry = status.history[index]

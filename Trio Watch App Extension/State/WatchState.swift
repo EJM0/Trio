@@ -105,7 +105,6 @@ import WidgetKit
     var acknowledgmentMessage: String = ""
     var shouldNavigateToRoot: Bool = true
     var pendingBolusOverride: PendingBolusOverride?
-
     @ObservationIgnored private var acknowledgmentTimeoutWorkItem: DispatchWorkItem?
 
     /// Long enough for a pump to accept a bolus, short enough that the user isn't left guessing
@@ -691,6 +690,9 @@ import WidgetKit
                        let overriddenChecks = message[WatchMessageKeys.overriddenBolusChecks] as? [String],
                        let issuedAt = message[WatchMessageKeys.bolusOverrideIssuedAt] as? TimeInterval
                     {
+                        // The phone answered, so stop waiting for an answer while the user decides
+                        self.acknowledgmentTimeoutWorkItem?.cancel()
+                        self.acknowledgmentTimeoutWorkItem = nil
                         self.showCommsAnimation = false
                         self.pendingBolusOverride = PendingBolusOverride(
                             amount: amount.decimalValue,

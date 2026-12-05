@@ -91,6 +91,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         case done
         case cancelled
         case failed(String)
+        /// Over max IOB, or IOB unknown: the user may dial the crown again to bolus anyway, as on the phone.
+        case needsConfirmation(String)
         /// The pump didn't confirm. Never retried; the recent doses tell what happened.
         case uncertain
     }
@@ -121,6 +123,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
 
     var loop = LoopStatus()
     var bolus: BolusProgress = .idle
+    /// The bolus waiting for `confirmBolus()` while `bolus` is `.needsConfirmation`.
+    @ObservationIgnored var pendingBolus: (units: Decimal, checks: Set<BolusSafetyCheck>, issuedAt: Date)?
     var isCycleRunning = false
     /// A cycle came during a bolus and sent nothing: loop again once the watch's bolus is delivered.
     var cycleSkippedForBolus = false

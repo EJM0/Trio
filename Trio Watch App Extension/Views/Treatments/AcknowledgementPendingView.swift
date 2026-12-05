@@ -27,9 +27,16 @@ struct AcknowledgementPendingView: View {
         Group {
             if let pendingBolusOverride = state.pendingBolusOverride {
                 BolusOverrideConfirmationView(
-                    navigationPath: $navigationPath,
-                    state: state,
-                    pendingBolusOverride: pendingBolusOverride
+                    amount: pendingBolusOverride.amount,
+                    reason: pendingBolusOverride.reason,
+                    confirm: {
+                        // Shows "Processing…" and the phone's answer, or a banner if nothing could be sent
+                        state.sendBolusRequest(pendingBolusOverride.amount, confirming: pendingBolusOverride)
+                    },
+                    cancel: {
+                        state.pendingBolusOverride = nil
+                        navigationPath.removeLast(navigationPath.count)
+                    }
                 )
             } else {
                 VStack {
@@ -55,7 +62,9 @@ struct AcknowledgementPendingView: View {
         // WatchState times out a missing answer by showing a banner (beginAwaitingAcknowledgment), so every
         // request ends here. A timer in this view never started: the flag is already true when the view appears.
         .onChange(of: state.showAcknowledgmentBanner) { _, newValue in
-            if !newValue {
+            // The carbs of an entry are acknowledged on their own, so their banner can end while the user
+            // is being asked to confirm the bolus
+            if !newValue, state.pendingBolusOverride == nil {
                 // Navigate back to the root when acknowledgment banner disappears
                 navigationPath.removeLast(navigationPath.count)
             }
@@ -67,24 +76,25 @@ struct AcknowledgementPendingView: View {
     }
 }
 
-/// Shown when the phone blocked a bolus on a safety check the user may bolus through, as on the main bolus screen.
-/// The user confirms with the digital crown again, always at the slower step, before the bolus is sent back.
-private struct BolusOverrideConfirmationView: View {
-    @Binding var navigationPath: NavigationPath
-    let state: WatchState
-    let pendingBolusOverride: PendingBolusOverride
+/// Shown when a bolus failed a safety check the user may bolus through, as on the main bolus screen.
+/// The user confirms with the digital crown again, always at the slower step, before the bolus is sent.
+struct BolusOverrideConfirmationView: View {
+    let amount: Decimal
+    let reason: String
+    let confirm: () -> Void
+    let cancel: () -> Void
 
     @State private var confirmationProgress: Double = 0
     @FocusState private var isCrownFocused: Bool
 
     var body: some View {
-        let bolusAmount = Double(truncating: pendingBolusOverride.amount as NSNumber)
+        let bolusAmount = Double(truncating: amount as NSNumber)
 
         VStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(Color.orange)
 
-            Text(pendingBolusOverride.reason)
+            Text(reason)
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.7)
@@ -103,11 +113,8 @@ private struct BolusOverrideConfirmationView: View {
 
             Text("To bolus anyway, dial crown.").font(.footnote)
 
-            Button("Cancel") {
-                state.pendingBolusOverride = nil
-                navigationPath.removeLast(navigationPath.count)
-            }
-            .buttonStyle(.bordered)
+            Button("Cancel", action: cancel)
+                .buttonStyle(.bordered)
         }
         .padding(.horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -130,9 +137,7 @@ private struct BolusOverrideConfirmationView: View {
             if newValue >= 1.0 {
                 WKInterfaceDevice.current().play(.success)
 
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    state.sendBolusRequest(pendingBolusOverride.amount, confirming: pendingBolusOverride)
-                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: confirm)
             } else if newValue > 0 {
                 WKInterfaceDevice.current().play(.click)
             }

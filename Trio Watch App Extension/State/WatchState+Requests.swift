@@ -48,21 +48,18 @@ extension WatchState {
 
         guard let session = reachableSession(.bolus, notSentLog: "Bolus request not sent, phone unreachable") else { return }
 
-        if let pendingOverride {
-            WatchLogger.shared.info(
-                .bolus,
-                "Bolus of \(amount) U requested, confirmed past \(pendingOverride.overriddenChecks.joined(separator: ", "))"
-            )
-        } else {
-            WatchLogger.shared.info(.bolus, "Bolus of \(amount) U requested")
-        }
-
         var message: [String: Any] = [
             WatchMessageKeys.bolus: amount
         ]
         if let pendingOverride {
+            WatchLogger.shared.info(
+                .bolus,
+                "Bolus of \(amount) U requested, confirmed past \(pendingOverride.overriddenChecks)"
+            )
             message[WatchMessageKeys.overriddenBolusChecks] = pendingOverride.overriddenChecks
             message[WatchMessageKeys.bolusOverrideIssuedAt] = pendingOverride.issuedAt
+        } else {
+            WatchLogger.shared.info(.bolus, "Bolus of \(amount) U requested")
         }
 
         send(message, on: session, .bolus, failureLog: "Sending bolus request failed")
