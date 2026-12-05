@@ -40,7 +40,7 @@ import WatchKit
     @objc private func appBecameActive() {
         guard let manager else { return }
         manager.pairingAllowed = true
-        if needsPairing { manager.recheckAcquisition() }
+        if needsPairing { manager.fetchNewDataIfNeeded { _ in } }
     }
 
     @objc private func appWillResignActive() {
@@ -99,7 +99,7 @@ import WatchKit
 
     /// Any wake the sensor didn't cause.
     func recheckAcquisition() {
-        manager?.recheckAcquisition()
+        manager?.fetchNewDataIfNeeded { _ in }
     }
 
     func retire() async {

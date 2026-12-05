@@ -13,7 +13,6 @@ import WatchKit
     private static let localStateKey = "WatchCGMHostLocalState"
 
     @ObservationIgnored private(set) var cgmManager: (any WatchReadableCGM)?
-    @ObservationIgnored private var statusObserver: NSObjectProtocol?
     /// The export's `state` the manager was built from; a different one builds a new manager.
     @ObservationIgnored private var builtFrom: [String: Any]?
     /// Replacing or dropping the manager, until the old one has let go of the sensor.
@@ -143,22 +142,17 @@ import WatchKit
         save(manager)
     }
 
-    /// Any wake that is not the sensor's own.
+    /// Any wake that is not the sensor's own. The G7 resumes scanning from here, which is the
+    /// same check its own launch and power-on run.
     func recheckAcquisition() {
-        cgmManager?.recheckAcquisition()
+        cgmManager?.fetchNewDataIfNeeded { _ in }
     }
 
     private func install(_ manager: any WatchReadableCGM) {
         manager.delegateQueue = .main
         manager.cgmManagerDelegate = self
         cgmManager = manager
-        statusObserver = NotificationCenter.default.addObserver(
-            forName: type(of: manager).statusDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateStatus() }
-        }
+        manager.addStatusObserver(self, queue: .main)
         updateStatus()
     }
 
@@ -171,8 +165,7 @@ import WatchKit
     private func detach() -> (any WatchReadableCGM)? {
         guard let previous = cgmManager else { return nil }
         previous.cgmManagerDelegate = nil
-        statusObserver.map(NotificationCenter.default.removeObserver)
-        statusObserver = nil
+        previous.removeStatusObserver(self)
         cgmManager = nil
         builtFrom = nil
         pairingUnfinished = false
