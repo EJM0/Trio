@@ -40,6 +40,20 @@ struct PumpView: View {
                 Color.clear.frame(width: ReservoirGraphic.size.width, height: ReservoirGraphic.size.height)
             }
         }
+        // the badge's place and a margin cut out of the graphic: it parts the badge from the reservoir's outline, and
+        // the pill shows through it and through the badge's own cut-out, whatever the pill's surface
+        .mask {
+            ZStack {
+                Rectangle().padding(-8)
+                if pumpStatusHighlight != nil {
+                    Circle()
+                        .frame(width: Self.badgeSize + 4, height: Self.badgeSize + 4)
+                        .position(Self.badgeCentre)
+                        .blendMode(.destinationOut)
+                }
+            }
+            .compositingGroup()
+        }
         .overlay(alignment: .topTrailing) {
             if let pumpStatusHighlight {
                 let color = pumpStatusHighlight.isCritical ? Color.loopRed : Color.orange
@@ -53,31 +67,63 @@ struct PumpView: View {
                         Image(systemName: pumpStatusHighlight.symbol)
                             .font(.system(size: 8.5, weight: .heavy))
                             .foregroundStyle(.white)
-                            .frame(width: 15.5, height: 15.5)
-                            .background(Circle().fill(color))
+                            .background(Circle().fill(color).frame(width: Self.badgeSize, height: Self.badgeSize))
                     }
                 }
-                // a disc in the pill's colour parts it from the reservoir's outline and shows through its cut-out
-                .background(Circle().fill(Color.chart).padding(-2))
-                .offset(x: 8, y: -6)
+                .frame(width: Self.badgeSize, height: Self.badgeSize)
+                .offset(x: Self.badgeOffset.width, y: Self.badgeOffset.height)
             }
         }
         .overlay(alignment: .bottom) {
-            // overlays 3 pt under the graphic, so their coming and going never moves the row; patches report no battery
-            // and tube pumps no pod life, so the two never meet
-            if let expiresAtDate, LifecycleBar.shows(expiresAt: expiresAtDate, now: timerDate) {
-                LifecycleBar(expiresAt: expiresAtDate, now: timerDate)
+            // overlays 3 pt under the graphic, so their coming and going never moves the row's other items
+            switch bar {
+            case let .life(expiresAt):
+                LifecycleBar(expiresAt: expiresAt, now: timerDate)
                     .frame(width: 36)
                     .offset(y: 7)
-            } else if let battery = battery.first, battery.display {
-                BatteryBar(level: battery.percent / 100, tint: batteryColor)
+            case let .battery(level):
+                BatteryBar(level: level, tint: batteryColor)
                     .offset(y: BatteryBar.height - BatteryBar.margin + 3)
+            case nil:
+                EmptyView()
             }
         }
         .padding(.horizontal, 6)
+        // the graphic and the bar under it centred together, not the graphic alone with the bar hanging below
+        .offset(y: -(bar?.extent ?? 0) / 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(noPump ? Text("Add pump") : Text("Reservoir"))
         .accessibilityValue(Text(noPump ? "" : reservoirAccessibilityText))
+    }
+
+    private static let badgeSize: CGFloat = 15.5
+    /// From the graphic's top right corner, so the badge sits on it
+    private static let badgeOffset = CGSize(width: 8, height: -6)
+    private static let badgeCentre = CGPoint(
+        x: ReservoirGraphic.size.width - badgeSize / 2 + badgeOffset.width,
+        y: badgeSize / 2 + badgeOffset.height
+    )
+
+    /// What hangs under the graphic. Patches report no battery and tube pumps no pod life, so the two never meet.
+    private enum Bar {
+        case life(expiresAt: Date)
+        case battery(level: Double)
+
+        /// How far it reaches below the graphic: its 3 pt gap and itself, the battery without its empty margin.
+        var extent: CGFloat {
+            switch self {
+            case .life: 7
+            case .battery: BatteryBar.height - 2 * BatteryBar.margin + 3
+            }
+        }
+    }
+
+    private var bar: Bar? {
+        if let expiresAtDate, LifecycleBar.shows(expiresAt: expiresAtDate, now: timerDate) {
+            return .life(expiresAt: expiresAtDate)
+        }
+        if let battery = battery.first, battery.display { return .battery(level: battery.percent / 100) }
+        return nil
     }
 
     private var reservoirAccessibilityText: String {
