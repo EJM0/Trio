@@ -3891,7 +3891,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " IE"
+            "value" : " U"
           }
         },
         "es" : {
@@ -4021,7 +4021,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " IE) - Aktueller IOB ("
+            "value" : " U) - Aktueller IOB ("
           }
         },
         "es" : {
@@ -4151,7 +4151,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " IE) = "
+            "value" : " U) = "
           }
         },
         "es" : {
@@ -4282,7 +4282,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IE/h"
+            "value" : " U/h"
           }
         },
         "es" : {
@@ -12014,7 +12014,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@/IE"
+            "value" : "%@/U"
           }
         },
         "es" : {
@@ -15526,7 +15526,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Verhältnis von 10 g/IE bedeutet, dass 1 Einheit Insulin 10 g Kohlenhydrate abdeckt"
+            "value" : "Ein Verhältnis von 10 g/U bedeutet, dass 1 Einheit Insulin 10 g Kohlenhydrate abdeckt"
           }
         },
         "es" : {
@@ -15781,7 +15781,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein ISF von %1$@ %2$@/IE bedeutet, dass 1 IE Insulin deinen Blutzucker um %3$@ %4$@ senkt"
+            "value" : "Ein ISF von %1$@ %2$@/U bedeutet, dass 1 U Insulin deinen Blutzucker um %3$@ %4$@ senkt"
           }
         },
         "en" : {
@@ -21458,7 +21458,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "• Medtrum nano (200IE/300IE)"
+            "value" : "• Medtrum nano (200U/300U)"
           }
         },
         "es" : {
@@ -25989,7 +25989,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0 IE/h"
+            "value" : "0 U/h"
           }
         },
         "en" : {
@@ -26126,7 +26126,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0,1 IE und höher"
+            "value" : "0,1 U und höher"
           }
         },
         "es" : {
@@ -26257,7 +26257,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0,5 IE und höher"
+            "value" : "0,5 U und höher"
           }
         },
         "es" : {
@@ -26526,7 +26526,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1 IE und höher"
+            "value" : "1 U und höher"
           }
         },
         "es" : {
@@ -26923,7 +26923,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "2 IE"
+            "value" : "2 U"
           }
         },
         "es" : {
@@ -29946,7 +29946,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "43,21 IE"
+            "value" : "43,21 U"
           }
         },
         "es" : {
@@ -31119,7 +31119,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Bolusbefehl von %@ IE Insulin wurde gesendet."
+            "value" : "Ein Bolusbefehl von %@ U Insulin wurde gesendet."
           }
         },
         "es" : {
@@ -54381,7 +54381,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein externer Bolus von %@ IE Insulin wurde protokolliert."
+            "value" : "Ein externer Bolus von %@ U Insulin wurde protokolliert."
           }
         },
         "es" : {
@@ -57695,7 +57695,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nutzung von ${bolusQuantity} IE"
+            "value" : "Nutzung von ${bolusQuantity} U"
           }
         },
         "es" : {
@@ -71608,7 +71608,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolusmenge in IE"
+            "value" : "Bolusmenge in U"
           }
         },
         "es" : {
@@ -73591,7 +73591,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolus Insulin (IE)"
+            "value" : "Bolus Insulin (U)"
           }
         },
         "es" : {
@@ -158454,7 +158454,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "g/IE"
+            "value" : "g/U"
           }
         },
         "es" : {
@@ -179176,7 +179176,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn Deine aktuelle Basalrate 0,8 IE/Std. beträgt und „Superbolus-Prozentsatz“ auf 200 % eingestellt ist: 0,8 IE × (200 / 100) = 1,6 IE werden zu Deiner Bolusempfehlung hinzugefügt."
+            "value" : "Wenn Deine aktuelle Basalrate 0,8 U/Std. beträgt und „Superbolus-Prozentsatz“ auf 200 % eingestellt ist: 0,8 U × (200 / 100) = 1,6 U werden zu Deiner Bolusempfehlung hinzugefügt."
           }
         },
         "es" : {
@@ -179572,7 +179572,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unmittelbare Abgabe von ${bolusQuantity} IE"
+            "value" : "Unmittelbare Abgabe von ${bolusQuantity} U"
           }
         },
         "es" : {
@@ -198304,7 +198304,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Externe Insulin ${bolusQuantity} IE protokollieren"
+            "value" : "Externe Insulin ${bolusQuantity} U protokollieren"
           }
         },
         "es" : {
@@ -208058,7 +208058,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Max Bolus = %@ IE"
+            "value" : "Max Bolus = %@ U"
           }
         },
         "es" : {
@@ -209385,7 +209385,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Max externer Bolus von %@ IE überschritten"
+            "value" : "Max externer Bolus von %@ U überschritten"
           }
         },
         "es" : {
@@ -213066,7 +213066,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MaxIOB: 0 IE"
+            "value" : "MaxIOB: 0 U"
           }
         },
         "es" : {
@@ -215984,7 +215984,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "mg/dL/IE"
+            "value" : "mg/dL/U"
           }
         },
         "es" : {
@@ -220086,7 +220086,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "mmol/L/IE"
+            "value" : "mmol/L/U"
           }
         },
         "es" : {
@@ -291722,7 +291722,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kleinste verordnete SMB-Menge. Die Mindestmenge für Omnipod-Pumpen beträgt 0,05 IE, während sie bei Medtronic-Pumpen je nach Modell von 0,025 IE bis 0,10 IE variiert. Bitte prüfe die minimale Bolusmenge, die von Deiner Pumpe abgegeben werden kann. Der Standardwert ist 0,1 IE."
+            "value" : "Kleinste verordnete SMB-Menge. Die Mindestmenge für Omnipod-Pumpen beträgt 0,05 U, während sie bei Medtronic-Pumpen je nach Modell von 0,025 U bis 0,10 U variiert. Bitte prüfe die minimale Bolusmenge, die von Deiner Pumpe abgegeben werden kann. Der Standardwert ist 0,1 U."
           }
         },
         "en" : {
@@ -327560,7 +327560,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Einstellung bestimmt, welche \"bolus amount label\" in Trios Hauptdiagramm angezeigt werden. Bolusvorlagen erscheinen als blaue umrandete Dreiecke, wobei eine Zahl den Wert anzeigt. Abhängig von der Option, die du wählst, werden nur Boluse neben oder über einem Label angezeigt. Wenn Du zum Beispiel '0.5 IE und höher' wählst, dann zeigen nur Bloses von 0.5 IE oder mehr ein Label an."
+            "value" : "Diese Einstellung bestimmt, welche \"bolus amount label\" in Trios Hauptdiagramm angezeigt werden. Bolusvorlagen erscheinen als blaue umrandete Dreiecke, wobei eine Zahl den Wert anzeigt. Abhängig von der Option, die du wählst, werden nur Boluse neben oder über einem Label angezeigt. Wenn Du zum Beispiel '0.5 U und höher' wählst, dann zeigen nur Bloses von 0.5 U oder mehr ein Label an."
           }
         },
         "es" : {
@@ -335800,7 +335800,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gesamttagesdosis (IE)"
+            "value" : "Gesamttagesdosis (U)"
           }
         },
         "es" : {
@@ -347388,7 +347388,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " IE"
+            "value" : "U"
           }
         },
         "es" : {
@@ -347518,7 +347518,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IE/d"
+            "value" : "U/d"
           }
         },
         "es" : {
@@ -347652,7 +347652,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IE/Std"
+            "value" : "U/Std"
           }
         },
         "es" : {
