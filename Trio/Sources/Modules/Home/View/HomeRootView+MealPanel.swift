@@ -163,16 +163,11 @@ extension Home.RootView {
         state.timerDate.timeIntervalSince(state.lastLoopDate) <= TrioOnWatchPhoneStatus.mirrorMaxAge ? value : nil
     }
 
-    var cobText: String {
-        guard let cob = shownCOB else { return "--" }
-        return (Formatter.decimalFormatterWithTwoFractionDigits.string(from: NSNumber(value: cob)) ?? "0")
-            + String(localized: " g", comment: "gram of carbs")
+    var cobValue: String? {
+        shownCOB.map { Formatter.decimalFormatterWithTwoFractionDigits.string(from: NSNumber(value: $0)) ?? "0" }
     }
 
-    var iobText: String {
-        guard let iob = shownIOB else { return "--" }
-        return iob.formattedIOB() + String(localized: " U", comment: "Insulin unit")
-    }
+    var iobValue: String? { shownIOB?.formattedIOB() }
 
     /// IOB and COB are in the Trio Bar above; the row keeps the alarms bell.
     @ViewBuilder private var liveMealPanel: some View {

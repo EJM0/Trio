@@ -266,7 +266,7 @@ struct LoopRing: View {
     let lastDeviceDate: Date?
     let hasDeviceIssue: Bool
     let timerDate: Date
-    /// Apple Watch runs the loop: its symbol sits in the ring.
+    /// Apple Watch runs the loop: its symbol sits on the ring.
     var onWatch = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -300,39 +300,57 @@ struct LoopRing: View {
     }
 
     private var caption: String {
-        if manualTempBasal { return String(localized: "Manual") }
         let date = dosingMode.automation == .off ? lastDeviceDate : lastLoopDate
         guard let date, timerDate.timeIntervalSince(date) < 24 * 60 * 60 else { return "--" }
+        // past an hour only the hours: the minutes no longer matter there, and "1h 15min" would shrink to fit
+        guard timerDate.timeIntervalSince(date) < 60 * 60 else {
+            return Duration.seconds(timerDate.timeIntervalSince(date))
+                .formatted(.units(allowed: [.hours], width: .narrow, fractionalPart: .hide(rounded: .down)))
+        }
         return date.formattedTimeAgo()
     }
 
     private var gap: CGFloat { LoopView.ringGap(automation: dosingMode.automation, manualTempBasal: manualTempBasal) }
 
-    /// What sits in the ring when it isn't the loop's age: the watch running the loop, or a constrained mode.
+    /// What sits on the ring at its top right, cut out of it: the watch running the loop, the user's own temp basal, or
+    /// a constrained mode. The loop's age stays inside, so the ring never takes more room than in a closed loop.
     private var symbol: String? {
         if onWatch { return "applewatch" }
-        return manualTempBasal ? nil : LoopView.centerSymbol(automation: dosingMode.automation)
+        if manualTempBasal { return "slider.horizontal.3" }
+        return LoopView.centerSymbol(automation: dosingMode.automation)
     }
 
+    /// On the ring's line, at its top right, 45° round from the top.
+    private static let symbolCentre: CGPoint = {
+        let radius = ringSize / 2
+        let offset = radius * CGFloat(0.5).squareRoot() // cos 45° = sin 45°
+        return CGPoint(x: radius + offset, y: radius - offset)
+    }()
+
+    private static let symbolSize: CGFloat = 14
+    /// The symbol and a margin round it.
+    private static let cutOutSize: CGFloat = 22
+
     var body: some View {
-        VStack(spacing: 3) {
+        ZStack {
             ZStack {
-                ring
-                    .scaleEffect(isPulsing ? 0.88 : 1)
-                    .animation(
-                        shouldPulse ? .easeInOut(duration: 1).repeatForever(autoreverses: true) : .easeInOut(duration: 1),
-                        value: isPulsing
-                    )
-                inside
+                ring.mask { ringMask }
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: Self.symbolSize, weight: .bold))
+                        .foregroundStyle(color)
+                        .position(Self.symbolCentre)
+                }
             }
-            .frame(width: Self.ringSize, height: Self.ringSize)
-            // with a symbol in the ring the loop still runs, so its age goes under it
-            if symbol != nil {
-                captionText
-            }
+            .scaleEffect(isPulsing ? 0.88 : 1)
+            .animation(
+                shouldPulse ? .easeInOut(duration: 1).repeatForever(autoreverses: true) : .easeInOut(duration: 1),
+                value: isPulsing
+            )
+            // 34 of the ring's 38.5 pt inside: "<1min" fits at full size instead of shrinking to 9 pt
+            captionText.padding(.horizontal, 4)
         }
-        // centred in the row on the ring, not ring and caption, so it lines up with the reservoir beside it
-        .alignmentGuide(VerticalAlignment.center) { _ in Self.ringSize / 2 }
+        .frame(width: Self.ringSize, height: Self.ringSize)
         .onAppear { isPulsing = shouldPulse }
         .onChange(of: shouldPulse) { _, pulse in isPulsing = pulse }
         .task(id: isLooping) {
@@ -355,7 +373,12 @@ struct LoopRing: View {
         .accessibilityLabel(Text("Loop"))
         .accessibilityValue(Text(
             showLooping ? String(localized: "in progress", comment: "Accessibility: loop currently running")
-                : [dosingMode.displayName, caption].joined(separator: ", ")
+                : [
+                    dosingMode.displayName,
+                    manualTempBasal
+                        ? String(localized: "manual temporary basal running", comment: "Accessibility: loop status") : nil,
+                    caption
+                ].compactMap { $0 }.joined(separator: ", ")
         ))
     }
 
@@ -380,13 +403,19 @@ struct LoopRing: View {
         .animation(.easeInOut(duration: 0.3), value: showLooping)
     }
 
-    /// The watch's or a constrained mode's symbol, else the loop's age.
-    @ViewBuilder private var inside: some View {
-        if let symbol {
-            Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(color)
-        } else {
-            captionText.padding(.horizontal, 6)
+    /// All of the ring but the symbol's place, so the pill shows round the symbol.
+    private var ringMask: some View {
+        ZStack {
+            // past the frame, which the stroke's outer half overhangs
+            Rectangle().padding(-Self.lineWidth)
+            if symbol != nil {
+                Circle()
+                    .frame(width: Self.cutOutSize, height: Self.cutOutSize)
+                    .position(Self.symbolCentre)
+                    .blendMode(.destinationOut)
+            }
         }
+        .compositingGroup()
     }
 
     private var captionText: some View {

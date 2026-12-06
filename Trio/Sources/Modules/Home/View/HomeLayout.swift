@@ -4,6 +4,9 @@ import CoreGraphics
 enum HomeLayout {
     /// header slot: glucose bobble and the Trio Bar; the bobble's trend arrow and sensor tag may overhang it
     static let headerHeight: CGFloat = 116
+    /// room above the header slot, taken from the chart, so the bobble's trend arrow pointing up (about 14 pt over the
+    /// slot) stays clear of the status bar
+    static let headerTopInset: CGFloat = 16
     /// meal panel slot (alarms bell; the chart readout while scrubbing)
     static let mealSlotHeight: CGFloat = 44
     /// shared slot for adjustment panel and bolus progress (was 8% of screen height)

@@ -67,31 +67,41 @@ struct ReservoirGraphic: View {
         ZStack(alignment: .top) {
             LevelGraphic(outline: images.outline, mask: images.mask, bundle: images.bundle, fill: fill, tint: tint)
             if let label {
-                // tint over the empty part, white over the fill, so it reads wherever the fill's edge runs through it
-                labelText(label).foregroundStyle(tint)
-                labelText(label)
-                    .foregroundStyle(.white)
-                    .mask(alignment: .bottom) { Rectangle().frame(height: Self.size.height * fill) }
+                // one colour, never split along the fill's edge: white once the fill reaches the digits, as it reads on
+                // the fill and on the empty part alike, else the tint
+                labelText(label).foregroundStyle(fillReachesLabel ? .white : tint)
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
     static let size = CGSize(width: 34, height: 47)
+    private static let labelSize: CGFloat = 12
+    private static let labelTop: CGFloat = 12
 
-    /// In the upper part, as in Loop's HUD, over the whole graphic so the two copies line up.
+    /// Whether the fill's edge is above the digits' baseline, so a part of them is on the fill.
+    private var fillReachesLabel: Bool {
+        let images = images
+        let mask = LevelGraphic.maskRect(in: Self.size, outline: images.outline, mask: images.mask, bundle: images.bundle)
+        let baseline = Self.labelTop + UIFont.systemFont(ofSize: Self.labelSize, weight: .heavy).ascender
+        return mask.maxY - mask.height * fill < baseline
+    }
+
+    /// In the upper part, as in Loop's HUD.
     private func labelText(_ label: String) -> some View {
         Text(label)
-            .font(.system(size: 12, weight: .heavy, design: .rounded))
+            .font(.system(size: Self.labelSize, weight: .heavy, design: .rounded))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .padding(.horizontal, 3)
-            .padding(.top, 12)
+            .padding(.top, Self.labelTop)
             .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
     }
 }
 
-/// Loop's level graphic (`LevelHUDView`): an outline filled from the bottom through its mask.
+/// Loop's level graphic (`LevelHUDView`): an outline filled from the bottom through its mask. The mask sits as in the
+/// kits' HUDs, at the outline's scale, centred on it and on its bottom edge: Dana's leaves out the cap, so fitting it
+/// to the frame on its own would fill that too. The fill rises through the mask's height, as `LevelMaskView`'s does.
 struct LevelGraphic: View {
     let outline: String
     let mask: String
@@ -100,43 +110,42 @@ struct LevelGraphic: View {
     let tint: Color
 
     var body: some View {
-        ZStack {
-            GeometryReader { geo in
+        GeometryReader { geo in
+            let rect = Self.maskRect(in: geo.size, outline: outline, mask: mask, bundle: bundle)
+            ZStack(alignment: .topLeading) {
                 Rectangle()
                     .fill(tint)
-                    .frame(height: geo.size.height * min(1, max(0, fill)))
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .frame(width: rect.width, height: rect.height * min(1, max(0, fill)))
+                    .frame(width: rect.width, height: rect.height, alignment: .bottom)
+                    .mask(Image(mask, bundle: bundle).resizable())
+                    .offset(x: rect.minX, y: rect.minY)
+                Image(outline, bundle: bundle)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(tint)
+                    .frame(width: geo.size.width, height: geo.size.height)
             }
-            .mask(Image(mask, bundle: bundle).resizable().scaledToFit())
-            Image(outline, bundle: bundle)
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(tint)
         }
         .animation(.easeInOut(duration: 1.25), value: fill)
     }
-}
 
-/// Loop's battery (`BatteryLevelHUDView`): LoopKitUI's battery filled to its level, the percentage beside it.
-struct BatteryGraphic: View {
-    /// 0…1
-    let level: Double
-    let tint: Color
-
-    var body: some View {
-        HStack(spacing: 4) {
-            LevelGraphic(
-                outline: "battery",
-                mask: "battery_mask",
-                bundle: Bundle(for: ReservoirVolumeHUDView.self),
-                fill: level,
-                tint: tint
-            )
-            .frame(width: 12, height: 20)
-            Text(level.formatted(.percent.precision(.fractionLength(0))))
-                .font(.callout).fontWeight(.bold).fontDesign(.rounded)
+    /// The mask's frame in `size`, where the outline is fitted.
+    static func maskRect(in size: CGSize, outline: String, mask: String, bundle: Bundle) -> CGRect {
+        // in pixels, so the two images compare at one scale whatever each one's was taken as
+        func pixels(_ name: String) -> CGSize? {
+            UIImage(named: name, in: bundle, compatibleWith: nil).map {
+                CGSize(width: $0.size.width * $0.scale, height: $0.size.height * $0.scale)
+            }
         }
+        let outlineSize = pixels(outline) ?? size
+        let maskSize = pixels(mask) ?? outlineSize
+        guard outlineSize.width > 0, outlineSize.height > 0 else { return CGRect(origin: .zero, size: size) }
+        let scale = min(size.width / outlineSize.width, size.height / outlineSize.height)
+        let width = maskSize.width * scale
+        let height = maskSize.height * scale
+        let outlineBottom = (size.height + outlineSize.height * scale) / 2
+        return CGRect(x: (size.width - width) / 2, y: outlineBottom - height, width: width, height: height)
     }
 }
 
@@ -162,5 +171,33 @@ struct LifecycleBar: View {
             }
         }
         .frame(height: 4)
+    }
+}
+
+/// The pump's battery on its side under the reservoir: Loop's battery (`BatteryLevelHUDView`), filled from the left,
+/// as tall as the room there allows.
+struct BatteryBar: View {
+    /// 0…1
+    let level: Double
+    let tint: Color
+
+    static let height: CGFloat = 15
+    /// LoopKitUI's battery is 26 × 44 pt upright, the battery itself 16 of the 26 with the rest an empty margin either
+    /// side, which here is the gap to the reservoir above and the pill's edge below
+    static let margin = height * 5 / 26
+    private static let length = height * 44 / 26
+
+    var body: some View {
+        LevelGraphic(
+            outline: "battery",
+            mask: "battery_mask",
+            bundle: Bundle(for: ReservoirVolumeHUDView.self),
+            fill: level,
+            tint: tint
+        )
+        .frame(width: Self.height, height: Self.length)
+        // the terminal to the right, so it fills from the left
+        .rotationEffect(.degrees(90))
+        .frame(width: Self.length, height: Self.height)
     }
 }

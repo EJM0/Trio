@@ -158,7 +158,7 @@ extension Home.RootView {
     }
 
     /// The pump's readings; while Apple Watch doses, its last ones, else this phone's from the hand-off (G-M9).
-    func pumpView(_ part: PumpView.Part) -> some View {
+    func pumpView() -> some View {
         Button(action: openPump) {
             if trioOnWatch.status.replacesLoopRing {
                 let watch = trioOnWatch.status.watchLoopStatus
@@ -171,7 +171,6 @@ extension Home.RootView {
                     timerDate: state.timerDate,
                     pumpStatusHighlight: nil,
                     battery: [],
-                    part: part,
                     reservoirKind: state.reservoirKind
                 )
             } else {
@@ -183,8 +182,9 @@ extension Home.RootView {
                     timerDate: state.timerDate,
                     pumpStatusHighlight: state.pumpStatusHighlight,
                     battery: state.batteryFromPersistence,
-                    part: part,
-                    reservoirKind: state.reservoirKind
+                    reservoirKind: state.reservoirKind,
+                    // only once the pump's state has come, so a pump's launch never shows the plus first
+                    noPump: state.isPumpStateKnown && state.pumpDisplayState == nil
                 )
             }
         }
@@ -209,29 +209,39 @@ extension Home.RootView {
         }
     }
 
-    /// The header beside the glucose, on a pill in Trio's list-row colour: IOB, COB, reservoir and the loop ring, and under them the
-    /// pump's battery or message where there is one.
+    /// The header beside the glucose, on a pill in Trio's list-row colour: IOB, COB, reservoir and the loop ring, and under them
+    /// Trio on Watch's pill while it shows.
     var trioBar: some View {
-        VStack(spacing: 4) {
+        // the pill brings its own gap
+        VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 6) {
                 // icons only, stacked beside the glucose
                 VStack(alignment: .leading, spacing: 6) {
-                    barValue(icon: "syringe.fill", tint: .insulin, value: iobText)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text("Insulin on board"))
-                        .accessibilityValue(Text(shownIOB.map { $0.formattedIOB() + " " + UnitSpelling.spoken("U") } ?? "--"))
-                    barValue(icon: "fork.knife", tint: .loopYellow, value: cobText)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text("Carbs on board"))
-                        .accessibilityValue(Text(cobText))
+                    barValue(
+                        icon: "syringe.fill",
+                        tint: .insulin,
+                        value: iobValue,
+                        unit: String(localized: " U", comment: "Insulin unit")
+                    )
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Insulin on board"))
+                    .accessibilityValue(Text(iobValue.map { $0 + " " + UnitSpelling.spoken("U") } ?? "--"))
+                    barValue(
+                        icon: "fork.knife",
+                        tint: .loopYellow,
+                        value: cobValue,
+                        unit: String(localized: " g", comment: "gram of carbs")
+                    )
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Carbs on board"))
+                    .accessibilityValue(Text(cobValue.map { $0 + String(localized: " g", comment: "gram of carbs") } ?? "--"))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                pumpView(.reservoir)
-                    .padding(.leading, 8)
-                    // where the divider goes; it is drawn over the whole pill below
-                    .anchorPreference(key: DividerAnchor.self, value: .leading) { $0 }
+                // no more room between them, so the pill keeps to its 220 pt on a 402 pt phone with an IOB like "-0.35"
+                pumpView()
                 loopRing
-                    .padding(.horizontal, 4)
+                    // about concentric with the capsule's round end
+                    .padding(.trailing, 4)
             }
 
             if trioOnWatch.status.showsPill, multiUsePanelState != .trioOnWatch {
@@ -240,37 +250,27 @@ extension Home.RootView {
                     .onTapGesture { showTrioOnWatch = true }
                     .accessibilityAction { showTrioOnWatch = true }
                     .frame(maxWidth: .infinity, alignment: .trailing)
-            } else {
-                pumpView(.life)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, 4)
             }
         }
-        // room under the reservoir for its pod-life bar, clear of the pill's edge
+        // room under the reservoir for its pod-life or battery bar, clear of the pill's edge
         .padding(.vertical, 15)
-        .padding(.leading, 16)
+        .padding(.leading, 14)
         .padding(.trailing, 14)
-        // the divider at the reservoir's edge, centred in the pill with the same margin to its top and bottom
-        .overlayPreferenceValue(DividerAnchor.self) { anchor in
-            GeometryReader { geo in
-                if let anchor {
-                    DashedDivider()
-                        .frame(height: geo.size.height - 12)
-                        .position(x: geo[anchor].x, y: geo.size.height / 2)
-                }
-            }
-        }
-        // the background of Trio's list rows, as in Settings, over the same glow as behind the glucose
+        // the background of Trio's list rows, as in Settings, over the same glow as behind the glucose; a fifth less
+        // round than a capsule, its ends a little flatter
         .background {
+            let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
             ZStack {
                 // as the bobble's: a little smaller than the shape (124 in 130 pt there, scaled by 0.85), so only
                 // the blur's edge shows around it
-                Capsule()
+                shape
                     .fill(Color.tabBar)
                     .padding(2.5)
                     .blur(radius: 30)
                     .opacity(0.15)
                 // the bobble's own shadow, at its 0.85 scale and half as strong: the pill's long edges carry more
-                Capsule()
+                shape
                     .fill(Color.chart)
                     .shadow(
                         color: Color.black.opacity((colorScheme == .dark ? 0.75 : 0.33) * 0.5),
@@ -281,12 +281,19 @@ extension Home.RootView {
     }
 
     /// IOB and COB alike: the same icon column and the same type, never shrunk or cut short; a long value widens the
-    /// group instead.
-    private func barValue(icon: String, tint: Color, value: String) -> some View {
+    /// group instead. The unit is smaller and secondary, so the eye lands on the number.
+    private func barValue(icon: String, tint: Color, value: String?, unit: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.callout).foregroundStyle(tint).frame(width: 18)
-            Text(value).font(.body).fontWeight(.bold).fontDesign(.rounded).monospacedDigit()
-                .fixedSize()
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value ?? "--").font(.body).fontWeight(.bold).monospacedDigit()
+                if value != nil {
+                    Text(unit.trimmingCharacters(in: .whitespaces))
+                        .font(.subheadline).fontWeight(.semibold).foregroundStyle(.secondary)
+                }
+            }
+            .fontDesign(.rounded)
+            .fixedSize()
         }
     }
 
@@ -335,29 +342,5 @@ private struct PressFeedbackButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
-    }
-}
-
-/// Where the Trio Bar's divider sits: the reservoir's leading edge.
-private struct DividerAnchor: PreferenceKey {
-    static let defaultValue: Anchor<CGPoint>? = nil
-    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) { value = value ?? nextValue() }
-}
-
-/// A thin dashed vertical line between the Trio Bar's groups.
-private struct DashedDivider: View {
-    var body: some View {
-        VerticalLine()
-            .stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 3]))
-            .frame(width: 1)
-    }
-
-    private struct VerticalLine: Shape {
-        func path(in rect: CGRect) -> Path {
-            var path = Path()
-            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-            return path
-        }
     }
 }

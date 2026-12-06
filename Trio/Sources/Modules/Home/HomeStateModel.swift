@@ -91,6 +91,8 @@ extension Home {
         var eventualBG: Int?
         var units: GlucoseUnits = .mgdL
         var pumpDisplayState: PumpDisplayState?
+        /// The pump's state has come at least once, so a nil `pumpDisplayState` means no pump rather than not yet known.
+        var isPumpStateKnown = false
         var alarm: GlucoseAlarm?
         var manualTempBasal = false
         /// Nil while Default is the only profile.
@@ -751,6 +753,7 @@ extension Home {
                 .sink { [weak self] state in
                     guard let self = self else { return }
                     self.pumpDisplayState = state
+                    self.isPumpStateKnown = true
                     if state == nil {
                         self.reservoirKind = nil
                         self.reservoir = nil
@@ -883,8 +886,15 @@ extension Home {
                 {
                     pumpStatusHighlightMessage = (statusHighlight.state == .warning ? "⚠️\n" : "‼️\n") + statusHighlight
                         .localizedMessage
+                    // Omnipod's lost or uncertain connection shows "!?" instead of the "!" every other critical message has;
+                    // the kit's own strings, looked up as it does, so the match holds in any language
+                    let connectionLost = self.provider.deviceManager.pumpManager is OmniPumpManager
+                        && ["Signal Loss", "Comms Issue"].contains {
+                            NSLocalizedString($0, bundle: Bundle(for: OmniPumpManager.self), comment: "")
+                                == statusHighlight.localizedMessage
+                        }
                     pumpStatusHighlight = PumpView.Highlight(
-                        symbol: statusHighlight.imageName,
+                        symbol: connectionLost ? "exclamationmark.questionmark" : statusHighlight.imageName,
                         message: statusHighlight.localizedMessage,
                         isCritical: statusHighlight.state == .critical
                     )
