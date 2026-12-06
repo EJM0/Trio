@@ -60,6 +60,9 @@ struct ForecastChart: View {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Color.blue.opacity(0.2))
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Insulin on board"))
+            .accessibilityValue(Text(totalInsulin.formatted(.insulin) + " " + UnitSpelling.spoken("U")))
 
             Spacer()
 
@@ -74,6 +77,9 @@ struct ForecastChart: View {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Color.orange.opacity(0.2))
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Carbs on board"))
+            .accessibilityValue(Text("\(Double(truncating: totalCarbs as NSNumber), specifier: "%.1f") g"))
 
             Spacer()
 
