@@ -286531,6 +286531,16 @@
         }
       }
     },
+    "Show Boost Band" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost-Band anzeigen"
+          }
+        }
+      }
+    },
     "Show carbs required as a red icon on the main graph icon." : {
       "localizations" : {
         "bg" : {

@@ -1052,6 +1052,10 @@ extension Home.StateModel:
         thresholdLines = settingsManager.settings.rulerMarks
         showGlucosePeaks = settingsManager.settings.showGlucosePeaks
         updateGlucosePeaks()
+        // the user interface settings' switch for the Boost band
+        if (settingsManager.preferences.boostMode == .active && settings.showBoostBand) != showsBoostModeBand {
+            Task { @MainActor in self.refreshBoostModeBand() }
+        }
         bolusDisplayThreshold = settingsManager.settings.bolusDisplayThreshold
         bolusDisplayThresholdMultiplier = settingsManager.settings.bolusDisplayThresholdMultiplier
         Task { @MainActor in
@@ -1100,9 +1104,10 @@ extension Home.StateModel:
         Task { @MainActor in self.refreshBoostModeBand() }
     }
 
-    /// Reloads the mode band from Boost's cycle log, off the main actor. Shown only while Boost doses (active mode).
+    /// Reloads the mode band from Boost's cycle log, off the main actor. Shown only while Boost doses (active mode), and
+    /// only if the user interface settings show it.
     @MainActor func refreshBoostModeBand() {
-        showsBoostModeBand = settingsManager.preferences.boostMode == .active
+        showsBoostModeBand = settingsManager.preferences.boostMode == .active && settingsManager.settings.showBoostBand
         guard showsBoostModeBand else {
             boostModeSpans = []
             boostMealSpans = []

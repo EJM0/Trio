@@ -191,6 +191,7 @@ extension UserInterfaceSettings {
                             Toggle("Show Y-Axis Grid Lines", isOn: $state.yGridLines).padding(.top)
                             Toggle("Show Glucose Episodes", isOn: $state.showGlucoseEpisodes).padding(.top)
                             Toggle("Show Glucose Peaks", isOn: $state.showGlucosePeaks).padding(.top)
+                            Toggle("Show Boost Band", isOn: $state.showBoostBand).padding(.top)
 
                             HStack(alignment: .center) {
                                 Text(

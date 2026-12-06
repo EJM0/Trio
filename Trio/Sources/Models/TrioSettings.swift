@@ -124,6 +124,8 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var notificationsCarb: Bool = false
     var notificationsAlgorithm: Bool = false
     var showGlucosePeaks: Bool = false
+    /// Boost's mode and meal rows under the glucose chart, while Boost doses.
+    var showBoostBand: Bool = true
     var glucoseNotificationsOption: GlucoseNotificationsOption = .enabled
     var addSourceInfoToGlucoseNotifications: Bool = false
     var lowGlucose: Decimal = 70
@@ -395,6 +397,10 @@ extension TrioSettings: Decodable {
 
         if let showGlucosePeaks = try? container.decode(Bool.self, forKey: .showGlucosePeaks) {
             settings.showGlucosePeaks = showGlucosePeaks
+        }
+
+        if let showBoostBand = try? container.decode(Bool.self, forKey: .showBoostBand) {
+            settings.showBoostBand = showBoostBand
         }
 
         if let showCobIobChart = try? container.decode(Bool.self, forKey: .showCobIobChart) {
