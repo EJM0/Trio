@@ -1,7 +1,7 @@
 [submodule "LoopKit"]
 	path = LoopKit
-	url = https://github.com/dnzxy/LoopKit.git
-	branch = feat/trio-on-watch
+	url = https://github.com/loopandlearn/LoopKit.git
+	branch = trio-next-dev
 [submodule "CGMBLEKit"]
 	path = CGMBLEKit
 	url = https://github.com/loopandlearn/CGMBLEKit.git
