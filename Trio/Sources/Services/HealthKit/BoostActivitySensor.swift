@@ -130,8 +130,8 @@ final class BoostActivitySensor: @unchecked Sendable {
         let healthRead = !stepSums.contains(nil)
         // Four step sources, blended as AAPS blends its phone and wear feeds: each window is the largest of them, so
         // a source can only add movement, and the steps count as available when any of them was read (StepFeed).
-        // shortcut: the pedometer and the Garmin face are shadow-only (logged, not used) until the device test shows
-        // what they read on a locked phone; set extraStepFeedsDose true to let them dose. The Apple Watch doses
+        // shortcut: the pedometer's windows and the Garmin face are shadow-only (logged, not used; the pedometer's
+        // day total serves the sleep detector); set extraStepFeedsDose true to let them dose. The Apple Watch doses
         // (watchFeedDoses).
         let extraFeedsDose = Self.extraStepFeedsDose
         let watchDoses = extraFeedsDose || Self.watchFeedDoses
@@ -278,15 +278,19 @@ final class BoostActivitySensor: @unchecked Sendable {
                 // The watch's own day total (AAPS passes the wear total here), else Health's.
                 stepsToday: watchSeries == "watch" ? feeds.watchToday ?? -1
                     : watchSeries == "garmin" ? feeds.garminToday ?? -1 : stepsTodayCumulative,
-                stepsTodayPhone: extraFeedsDose ? feeds.pedometerToday ?? -1 : -1,
+                // The iPhone's pedometer reads on a locked phone (2026-12-06: read all night, 0 steps), so it serves the
+                // sleep detector whatever extraStepFeedsDose says: without it a night with no watch feed and Health
+                // locked had no step source, the lie-in was off, and sleep ended at night end while still asleep.
+                // The step windows that dose keep it shadow-only.
+                stepsTodayPhone: feeds.pedometerToday ?? -1,
                 // The lie-in hold, as AAPS passes it since Boost 6.3.2.
                 sleepInStepsThreshold: Int(d(prefs.boostSleepInSteps)),
                 sleepInWindowMin: Int(d(prefs.boostSleepInHours) * 60),
                 hrFeedPresent: hrFeed,
                 // As AAPS StepFeed.availableForLieIn (bb8c3305ea): a feed counts for 30 minutes after its last read,
                 // since sleep cannot restart after night end, so one dark cycle would end the lie-in for good.
-                stepsAvailable: healthRead ||
-                    (extraFeedsDose && (feeds.pedometerRecentlyRead || feeds.garminToday != nil)) ||
+                stepsAvailable: healthRead || feeds.pedometerRecentlyRead ||
+                    (extraFeedsDose && feeds.garminToday != nil) ||
                     (watchDoses && feeds.watchToday != nil)
             ),
             prevSleep

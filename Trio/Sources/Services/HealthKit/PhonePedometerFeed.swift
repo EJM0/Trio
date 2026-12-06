@@ -3,8 +3,8 @@ import Foundation
 
 /// The iPhone's own step count from CoreMotion, the iOS counterpart of AAPS's `StepService` (the
 /// Android hardware step counter). HealthKit refuses reads while the iPhone is locked; the motion
-/// chip keeps its own seven-day history, which this queries afresh on every refresh. Whether those
-/// queries succeed while the iPhone is locked is what the device test of this branch measures.
+/// chip keeps its own seven-day history, which this queries afresh on every refresh. Those queries
+/// succeed while the iPhone is locked (device log 2026-12-06: read all night).
 ///
 /// Each window is one query for [now - minutes, now], so steps are attributed to when they were taken
 /// whatever Trio was doing in between, and a failed query reads as unavailable, never as 0 steps.
