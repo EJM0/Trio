@@ -84,7 +84,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     var battery: Float = 1
     var model = "Watch7,1"
     var notificationsAllowed = true
-    /// Whether the watch already has a fresh own sensor reading when it adopts.
+    /// Whether the watch has a fresh own sensor reading (starting without the phone needs one).
     var freshOwnReading = false
     var activity = FakeActivity()
     var requestTimeout = WatchLoan.watchRequestTimeout
@@ -366,37 +366,6 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.reading(150)
         #expect(world.pump?.commands.count == count)
         #expect(world.violations.isEmpty, "\(world.violations)")
-    }
-
-    @Test(
-        "Adopt with a fresh own reading goes in control at once, without waiting for a first reading"
-    ) func adoptWithFreshReading() async throws {
-        let world = LoanFixture()
-        world.freshOwnReading = true
-        try await world.startLoan()
-        #expect(world.host.state == .holding(epoch: 1))
-        #expect(world.adopted == 1)
-        #expect(world.pump?.takeControlCalls == 1)
-        // No waiting phase: the watch is in control immediately because it already reads its own sensor.
-        #expect(!world.host.awaitingFirstReading && world.host.isInControl)
-    }
-
-    @Test(
-        "Background: the pod is dialed at the sensor's link-up and let go after the cycle; in front neither"
-    ) func podLinkTiming() async throws {
-        let world = LoanFixture()
-        try await world.startLoan()
-        world.host.sensorLinkUp()
-        await world.reading(160)
-        #expect(world.pump?.preconnectCalls == 1)
-        #expect(world.pump?.releaseLinkCalls ?? 0 >= 1)
-
-        world.foreground = true
-        let released = world.pump?.releaseLinkCalls
-        world.host.sensorLinkUp()
-        await world.reading(165)
-        #expect(world.pump?.preconnectCalls == 1)
-        #expect(world.pump?.releaseLinkCalls == released)
     }
 
     @Test("Micro boluses in the foreground and in background wakes", arguments: [

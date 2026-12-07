@@ -48,12 +48,8 @@ struct WatchLoanEnvironment {
     var modelIdentifier: () -> String?
     var appBuild: String
     var timeZone: () -> TimeZone = { TimeZone.current }
-    /// True when the watch's own sensor link already has a fresh reading, so an adopt need not wait for a first one.
-    /// Also true when the watch already has a CGM set up and paired: the "Waiting for first reading" screen is only
-    /// meant for a watch with no sensor set up yet, so a current/connected sensor skips it even with a stale reading.
-    var hasFreshOwnReading: @MainActor() -> Bool = {
-        WatchState.shared.hasFreshOwnReading() || WatchCGMHost.shared.hasReadySensorLink
-    }
+    /// True when the watch's own sensor link has a fresh reading: starting without the phone needs one.
+    var hasFreshOwnReading: @MainActor() -> Bool = { WatchState.shared.hasFreshOwnReading() }
 
     /// Holds background time for a piece of work; the host ends it on every path.
     var beginActivity: (String) -> LoanBackgroundActivity = { _ in NoBackgroundActivity() }
@@ -604,15 +600,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         install(manager)
         adoptedAt = env.now()
         pumpAnsweredSinceAdopt = false
-        // If the watch is already reading its own sensor (fresh within 5 min), it is in control at once. Only an
-        // adopt that must still bring up the G7 link waits for that first reading, keeping Trio in front for the bond.
-        awaitingFirstReading = !env.hasFreshOwnReading()
-        WatchLogger.shared.info(
-            .loop,
-            awaitingFirstReading
-                ? "Pump adopted from the grant; taking control, waiting for the watch's first sensor reading"
-                : "Pump adopted from the grant; taking control with a fresh own reading already in hand"
-        )
+        awaitingFirstReading = true
+        WatchLogger.shared.info(.loop, "Pump adopted from the grant; taking control")
         await offMain { manager.takeControl() }
         await env.cgm?.adopt(export: snapshot.cgmExport)
         watchAdopt(manager)
