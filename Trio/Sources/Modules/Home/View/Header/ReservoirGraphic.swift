@@ -166,7 +166,7 @@ struct LifecycleBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.gray.opacity(0.35))
                 Capsule()
-                    .fill(remaining <= 0 ? Color.loopRed : Color.loopYellow)
+                    .fill(remaining <= 0 ? Color.loopRed : Color.orange)
                     .frame(width: geo.size.width * progress)
             }
         }

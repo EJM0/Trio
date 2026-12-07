@@ -255,8 +255,8 @@ struct LoopView: View {
 }
 
 /// The Trio Bar's loop ring: Trio's thin ring (open, with gaps at 3 and 9 o'clock, short of full automation) with
-/// Loop's rules from LoopKitUI's `LoopCircleView`: a closed loop ages fresh/aging/stale at 6 and 16 minutes and pulses
-/// once it isn't fresh; any other mode is fresh unless a device has an issue. The loop's age sits inside the ring.
+/// Loop's rules from LoopKitUI's `LoopCircleView`: a closed loop ages fresh/aging/stale at 6 and 16 minutes; any other
+/// mode is fresh unless a device has an issue. The loop's age sits inside the ring.
 struct LoopRing: View {
     let dosingMode: DosingMode
     let manualTempBasal: Bool
@@ -269,8 +269,6 @@ struct LoopRing: View {
     /// Apple Watch runs the loop: its symbol sits on the ring.
     var onWatch = false
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     static let ringSize: CGFloat = 42
     private static let lineWidth: CGFloat = 3.5
 
@@ -278,16 +276,10 @@ struct LoopRing: View {
     /// reads as a glitch.
     @State private var showLooping = false
     @State private var spinStart: Date?
-    @State private var isPulsing = false
-
-    private var closedLoop: Bool { dosingMode == .closed && !manualTempBasal }
 
     private var freshness: LoopCompletionFreshness {
         dosingMode.automation == .off ? .fresh : LoopCompletionFreshness(lastCompletion: lastLoopDate, at: timerDate)
     }
-
-    /// As `LoopCircleView`: only a closed loop pulses, while it isn't fresh or a device has an issue.
-    private var shouldPulse: Bool { closedLoop && !reduceMotion && (hasDeviceIssue || freshness != .fresh) }
 
     /// Trio's loop colours, for the ring and what's inside it alike.
     private var color: Color {
@@ -342,17 +334,10 @@ struct LoopRing: View {
                         .position(Self.symbolCentre)
                 }
             }
-            .scaleEffect(isPulsing ? 0.88 : 1)
-            .animation(
-                shouldPulse ? .easeInOut(duration: 1).repeatForever(autoreverses: true) : .easeInOut(duration: 1),
-                value: isPulsing
-            )
             // 34 of the ring's 38.5 pt inside: "<1min" fits at full size instead of shrinking to 9 pt
             captionText.padding(.horizontal, 4)
         }
         .frame(width: Self.ringSize, height: Self.ringSize)
-        .onAppear { isPulsing = shouldPulse }
-        .onChange(of: shouldPulse) { _, pulse in isPulsing = pulse }
         .task(id: isLooping) {
             if isLooping {
                 spinStart = Date()
