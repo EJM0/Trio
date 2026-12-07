@@ -3,6 +3,10 @@ import SwiftUI
 struct Triangle: Shape {
     /// Flag to be able to adjust size based on Apple Watch size
     let deviceType: WatchSize
+    /// Arrows laid on the triangle: one for a double, two for a triple trend arrow.
+    var cutouts = 0
+    /// Draws only those arrows, to fill them with the background over the triangle.
+    var cutoutsOnly = false
 
     private var triangleTipFactor: CGFloat {
         switch deviceType {
@@ -39,13 +43,32 @@ struct Triangle: Shape {
         var path = Path()
 
         // Draw the triangle pointing to the right
-        path.move(to: CGPoint(x: rect.maxX - triangleTipFactor, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.minX, y: rect.maxY),
-            control: CGPoint(x: rect.midX - triangleBezierFactor, y: rect.midY)
-        )
-        path.closeSubpath()
+        let tipX = rect.maxX - triangleTipFactor
+        let control = CGPoint(x: rect.midX - triangleBezierFactor, y: rect.midY)
+        if !cutoutsOnly {
+            path.move(to: CGPoint(x: tipX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+            path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.maxY), control: control)
+            path.closeSubpath()
+            return path
+        }
+
+        // holes as on the phone's arrow: start and end along the axis from the tip (0) to the back curve (1),
+        // and the hole's half width as a share of the triangle's at the hole's end
+        let holes: [(start: CGFloat, end: CGFloat, width: CGFloat)] = switch cutouts {
+        case 1: [(0.37, 0.77, 0.46)]
+        case 2: [(0.28, 0.52, 0.47), (0.62, 0.89, 0.43)]
+        default: []
+        }
+        let axis = tipX - (rect.minX + control.x) / 2
+        for hole in holes {
+            let endX = tipX - axis * hole.end
+            let halfWidth = hole.width * rect.height / 2 * (tipX - endX) / (tipX - rect.minX)
+            path.move(to: CGPoint(x: tipX - axis * hole.start, y: rect.midY))
+            path.addLine(to: CGPoint(x: endX, y: rect.midY - halfWidth))
+            path.addLine(to: CGPoint(x: endX, y: rect.midY + halfWidth))
+            path.closeSubpath()
+        }
 
         return path
     }
@@ -58,6 +81,8 @@ struct TrendShape: View {
     let rotationDegrees: Double
     /// Flag to be able to adjust size based on Apple Watch size
     let deviceType: WatchSize
+    /// 1 for a double, 2 for a triple trend arrow
+    var cutouts = 0
 
     // Angular gradient for the outer circle, transitioning through various blues and purples
     private let angularGradient = AngularGradient(
@@ -163,8 +188,10 @@ struct TrendShape: View {
                 .background(Circle().fill(Color.black))
 
             // Triangle with the color of the last gradient color
+            // the cutouts take the background's color, so the bobble's glow doesn't shine through them
             Triangle(deviceType: deviceType)
                 .fill(triangleColor)
+                .overlay { Triangle(deviceType: deviceType, cutouts: cutouts, cutoutsOnly: true).fill(Color.bgDarkBlue) }
                 .frame(width: triangleSize, height: triangleSize)
                 .offset(x: triangleOffset)
                 .opacity(isWatchStateDated ? 0 : 1)
