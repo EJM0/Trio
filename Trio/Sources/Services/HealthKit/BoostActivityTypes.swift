@@ -17,9 +17,13 @@ struct BoostStepFeeds {
     var watchToday: Int?
     /// The watch's newest step minute and heart rate, and the pedometer's last read, for the status sheet.
     var watchLastReading: Date?
+    /// The watch's newest step minute: where its windows end, for the lie-in.
+    var watchStepsEndAt: Date?
     var pedometerLastRead: Date?
     var garminWindows: [Double?] = [nil, nil, nil, nil]
     var garminUsable = false
+    /// How old the Garmin face's newest counter reading is: where its windows end, for the lie-in.
+    var garminAgeMs: Double?
     var garminHeartRates: [(endMs: Double, bpm: Double)] = []
     var garminToday: Int?
     /// For the log.

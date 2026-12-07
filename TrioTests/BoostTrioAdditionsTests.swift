@@ -91,7 +91,7 @@ import Testing
                     hrReadings: hr, restingHeartRate: 49, steps15min: 0, nowMinuteOfDay: 21 * 60 + cycle * 5,
                     nightStartMinute: 22 * 60, nightEndMinute: 7 * 60, preSleepLeadMin: 60, sleepHysteresisMin: 10,
                     wakeHrHysteresisMin: 5, freshHrWindowMin: window, mlMealLikely: nil, nowMs: now, autoBySleep: true,
-                    hrFeedPresent: true
+                    hrFeedPresent: true, stepsAvailable: true
                 ), state)
             }
             return state.state

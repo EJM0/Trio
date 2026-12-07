@@ -14,7 +14,7 @@ final class RequiredDosingInputsTests: XCTestCase {
             "public struct ActivityInputs",
             ["inNightWindow", "asleep", "sleepInActive", "raiseGateOpen", "stepsAvailable"]
         ),
-        ("SleepStateDetector.swift", "public struct SleepDetectorInputs", ["hrFeedPresent"]),
+        ("SleepStateDetector.swift", "public struct SleepDetectorInputs", ["hrFeedPresent", "stepsAvailable"]),
         ("NightMode.swift", "public struct NightModeInputs", ["sleepActive", "sleepInActive"]),
         (
             "BoostV5Engine.swift",

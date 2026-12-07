@@ -13,7 +13,6 @@ struct LoopStatusView: View {
 
     @State private var statusTitle: String = ""
     @State private var lastDetermination: OrefDetermination?
-    @State private var activity: BoostActivitySnapshot?
 
     var body: some View {
         ScrollView {
@@ -66,6 +65,34 @@ struct LoopStatusView: View {
                 }
 
                 if let determination = state.determinationsFromPersistence.first {
+                    // The readable Boost summary that leads the Nightscout reason, one part per line.
+                    let record = BoostRecordStore.shared.record(deliverAt: determination.deliverAt)
+                    if let record {
+                        Text("Boost").bold().padding(.top)
+                        ForEach(
+                            record.summary(delivered: determination.enacted, mmol: state.units == .mmolL)
+                                .components(separatedBy: " | "),
+                            id: \.self
+                        ) { line in
+                            Text(line)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+
+                    // Heart rate and steps as Boost last read them (refreshed every few minutes, stale after 30).
+                    if let snap = BoostActivityStore.shared.snapshot, Date().timeIntervalSince(snap.updatedAt) <= 1800 {
+                        Text("Heart Rate and Steps").bold().padding(.top)
+                        ForEach(
+                            snap.displayLines(activityPct: record?.isf.activityPct, dosing: record?.mode == "active"),
+                            id: \.self
+                        ) { line in
+                            Text(line)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+
                     Text("Latest Raw Algorithm Output")
                         .bold()
                         .padding(.top)
@@ -85,16 +112,12 @@ struct LoopStatusView: View {
                         tint: { boostTags.contains($0) ? .purple : nil }
                     )
 
-                    if let activity {
-                        BoostActivityStatusView(snapshot: activity, units: state.units)
-                    }
-
                     Text("Current Algorithm Reasoning").bold().padding(.top)
 
                     Text(
                         self
                             .parseReasonConclusion(
-                                determination.reasonConclusion,
+                                orefConclusion(determination),
                                 isMmolL: state.units == .mmolL
                             )
                     )
@@ -127,14 +150,12 @@ struct LoopStatusView: View {
             }
             .onAppear {
                 setStatusTitle()
-                loadActivity()
             }
             // the title is time-relative and the loop can finish while the sheet is open
             .onChange(of: state.timerDate) { _, _ in setStatusTitle() }
             .onChange(of: state.determinationsFromPersistence.first?.deliverAt) { _, _ in
                 lastDetermination = state.determinationsFromPersistence.first
                 setStatusTitle()
-                loadActivity()
             }
             .sheet(isPresented: $isHelpSheetPresented) {
                 LoopStatusHelpView(state: state, helpSheetDetent: $helpSheetDetent, isHelpSheetPresented: $isHelpSheetPresented)
@@ -153,11 +174,6 @@ struct LoopStatusView: View {
         }
         .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .scrollContentBackground(.hidden)
-    }
-
-    /// Boost's activity reading, while it is fresh enough for the loop to use (30 min, as `BoostActivityStore.flags`).
-    private func loadActivity() {
-        activity = BoostActivityStore.shared.snapshot.flatMap { Date().timeIntervalSince($0.updatedAt) <= 1800 ? $0 : nil }
     }
 
     /// What the active mode did with this determination. Closed loop needs no caveat.
@@ -328,6 +344,13 @@ struct LoopStatusView: View {
         }
 
         return updatedConclusion.capitalizingFirstLetter()
+    }
+
+    /// The algorithm's conclusion without Boost's debug tokens, which are appended after it and shown above in words.
+    private func orefConclusion(_ determination: OrefDetermination) -> String {
+        let reason = determination.reason ?? ""
+        let oref = reason.range(of: BoostRecord.boostTokenStart).map { String(reason[..<$0.lowerBound]) } ?? reason
+        return oref.components(separatedBy: "; ").last ?? ""
     }
 
     private func getComputedTags(_ determination: OrefDetermination) -> [String] {

@@ -130,9 +130,9 @@ final class BoostActivitySensor: @unchecked Sendable {
         let healthRead = !stepSums.contains(nil)
         // Four step sources, blended as AAPS blends its phone and wear feeds: each window is the largest of them, so
         // a source can only add movement, and the steps count as available when any of them was read (StepFeed).
-        // shortcut: the pedometer's windows and the Garmin face are shadow-only (logged, not used; the pedometer's
-        // day total serves the sleep detector); set extraStepFeedsDose true to let them dose. The Apple Watch doses
-        // (watchFeedDoses).
+        // The extra feeds dose since the 3 Dec 2026 device log: the pedometer read on all 53 locked refreshes
+        // and, where Health was also read, usually agreed with it (largest gaps 65 against 47 and 176 against
+        // 699, Health's coarse samples falling across the window edge). That log had no watch or Garmin data.
         let extraFeedsDose = Self.extraStepFeedsDose
         let watchDoses = extraFeedsDose || Self.watchFeedDoses
         let blend = Self.blendSteps(
@@ -279,9 +279,8 @@ final class BoostActivitySensor: @unchecked Sendable {
                 stepsToday: watchSeries == "watch" ? feeds.watchToday ?? -1
                     : watchSeries == "garmin" ? feeds.garminToday ?? -1 : stepsTodayCumulative,
                 // The iPhone's pedometer reads on a locked phone (2026-12-06: read all night, 0 steps), so it serves the
-                // sleep detector whatever extraStepFeedsDose says: without it a night with no watch feed and Health
-                // locked had no step source, the lie-in was off, and sleep ended at night end while still asleep.
-                // The step windows that dose keep it shadow-only.
+                // sleep detector: without it a night with no watch feed and Health locked had no step source, the
+                // lie-in was off, and sleep ended at night end while still asleep.
                 stepsTodayPhone: feeds.pedometerToday ?? -1,
                 // The lie-in hold, as AAPS passes it since Boost 6.3.2.
                 sleepInStepsThreshold: Int(d(prefs.boostSleepInSteps)),
@@ -328,17 +327,48 @@ final class BoostActivitySensor: @unchecked Sendable {
         )
         let inBed = sleepSignals.detectorAsleep
         // Morning lie-in, computed locally from this cycle's steps rather than from the stored
-        // snapshot (which is the previous cycle's). Window is [nightEnd, nightEnd + sleepInHours),
-        // from the detector's effective night end since Boost 6.3.0 (AAPS 290348d59a).
-        let sleepInMinutes = Int(d(prefs.boostSleepInHours) * 60)
+        // snapshot (which is the previous cycle's). The window runs from the configured night end to
+        // sleepInHours after the learned one (AAPS 6.4.1, LieIn.window). This is the step count alone, as
+        // the inactivity hold and night-mode SMB rules read it; the failsafe's wake latch is not applied here.
+        let lieInWindow = LieIn.window(
+            configuredEnd: configNightEnd, learnedEnd: effectiveNightEnd, sleepInMin: Int(d(prefs.boostSleepInHours) * 60)
+        )
         let lieIn: Bool = {
             // Unread steps are not a person in bed (AAPS StepFeed.sleepInActive).
-            guard sleepInMinutes > 0, stepsAvailable else { return false }
-            let windowEnd = (effectiveNightEnd + sleepInMinutes) % 1440
-            guard NightMode.minuteInWindow(now: nowMinute, start: effectiveNightEnd, end: windowEnd)
-            else { return false }
+            guard stepsAvailable, let w = lieInWindow,
+                  NightMode.minuteInWindow(now: nowMinute, start: w.start, end: w.end) else { return false }
             return Double(steps60) < d(prefs.boostSleepInSteps)
         }()
+        // Steps taken inside the window that reach the lie-in setting end the failsafe for the morning
+        // (AAPS 6.4.1). Each source is judged at the time its windows end: Health and the pedometer now,
+        // the Garmin face at its newest counter reading (up to 12 min old), the watch at its newest minute.
+        let pedo = feeds.pedometerWindows
+        var lieInCounts = [LieIn.StepCount(
+            endMs: nowMs,
+            steps15: max(stepSums[1] ?? 0, extraFeedsDose ? Double(pedo[1] ?? 0) : 0),
+            steps60: max(stepSums[3] ?? 0, extraFeedsDose ? Double(pedo[3] ?? 0) : 0)
+        )]
+        if extraFeedsDose, let age = feeds.garminAgeMs {
+            // The face's own clock stamps its readings, so a clock ahead of the phone can shift the windows later
+            // by up to that error (isLive bounds it at 12 min); capping at now keeps them out of the future.
+            lieInCounts.append(LieIn.StepCount(
+                endMs: min(nowMs, nowMs - age), steps15: feeds.garminWindows[1] ?? 0, steps60: feeds.garminWindows[3] ?? 0
+            ))
+        }
+        // the watch doses here with watchFeedDoses, so its steps can clear the lie-in too
+        if watchDoses, let watchEnd = feeds.watchStepsEndAt {
+            lieInCounts.append(LieIn.StepCount(
+                endMs: watchEnd.timeIntervalSince1970 * 1000,
+                steps15: Double(feeds.watchWindows[1] ?? 0),
+                steps60: Double(feeds.watchWindows[3] ?? 0)
+            ))
+        }
+        if LieIn.clearedBySteps(
+            stepsAvailable: stepsAvailable, nowMs: nowMs, nowMinuteOfDay: nowMinute, window: lieInWindow,
+            sleepInSteps: d(prefs.boostSleepInSteps), counts: lieInCounts
+        ) {
+            BoostActivityStore.lastGenuineWakeMs = nowMs
+        }
         // Frozen-HR guard (AAPS 220d747d4d). A run of bit-identical readings across the 15-minute
         // averaging window is a stuck sensor value, not a heartbeat. Trusting a stuck elevated value
         // mis-fires resistance every cycle. Pass 0, which the classifier reads as no HR signal: no
@@ -560,11 +590,11 @@ final class BoostActivitySensor: @unchecked Sendable {
         )
     }
 
-    /// Whether the phone pedometer, the watch and the Garmin face reach dosing (see the shortcut where it is read).
-    static let extraStepFeedsDose = false
+    /// Whether the phone pedometer, the Apple Watch and the Garmin face reach dosing (steps and heart rate).
+    static let extraStepFeedsDose = true
 
-    /// The Apple Watch's own feed (steps and heart rate over the watch connection) doses while the pedometer and the
-    /// Garmin face stay logged only. Health's readings come from the same watch, so on a locked iPhone it fills the
+    /// The Apple Watch's own feed (steps and heart rate over the watch connection) doses even with
+    /// `extraStepFeedsDose` off. Health's readings come from the same watch, so on a locked iPhone it fills the
     /// windows Health cannot.
     static let watchFeedDoses = true
 

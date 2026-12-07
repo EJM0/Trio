@@ -217,7 +217,7 @@ final class BoostConfigurationMatrixTests: XCTestCase {
                     nightStartMinute: nightStart % 1440, nightEndMinute: 7 * 60, preSleepLeadMin: 60,
                     sleepHysteresisMin: 10, wakeHrHysteresisMin: 5, mlMealLikely: meal,
                     nowMs: exitAt + Double(c * 5) * minute, autoBySleep: true, stepsToday: 3000,
-                    hrFeedPresent: false
+                    hrFeedPresent: false, stepsAvailable: true
                 ),
                 state
             )

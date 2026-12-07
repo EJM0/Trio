@@ -191,9 +191,11 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
             watchToday: watchActivityStorage.stepsToday(now: now, maxAge: Self.watchResolveGrace),
             watchLastReading: [watchActivityStorage.lastStepUpdate(), watchActivityStorage.latestHeartRate()?.date]
                 .compactMap { $0 }.max(),
+            watchStepsEndAt: watchActivityStorage.lastStepUpdate(),
             pedometerLastRead: PhonePedometerFeed.shared.lastLiveAt,
             garminWindows: garminWindows,
             garminUsable: !garminWindows.contains(nil),
+            garminAgeMs: garmin.ageMs(nowMs: nowMs),
             garminHeartRates: garminHr.map { ($0.endMs, $0.value) },
             garminToday: garmin.dayTotal(nowMs: nowMs, maxAgeMs: Self.watchResolveGrace * 1000),
             note: "pedometer=\(PhonePedometerFeed.authorization),\(pedometer.live ? "read" : "failed")"
