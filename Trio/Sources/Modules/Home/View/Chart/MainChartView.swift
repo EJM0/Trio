@@ -1806,19 +1806,17 @@ extension MainChartCanvas {
                 .lineStyle(.init(lineWidth: 8))
             }
 
-            // the phone's last forecast stopped at the hand-off while Apple Watch has the pump
-            if !state.watchHoldsPump {
-                ForecastView(
-                    preprocessedData: state.preprocessedData,
-                    minForecast: state.minForecast,
-                    maxForecast: state.maxForecast,
-                    units: state.units,
-                    maxValue: state.maxYAxisValue,
-                    forecastDisplayType: state.forecastDisplayType,
-                    lastDeterminationDate: state.determinationsFromPersistence.first?.deliverAt ?? .distantPast,
-                    chartEndDate: state.endMarker
-                )
-            }
+            // while Apple Watch has the pump, its determinations are stored here too, so this is the watch's forecast
+            ForecastView(
+                preprocessedData: state.preprocessedData,
+                minForecast: state.minForecast,
+                maxForecast: state.maxForecast,
+                units: state.units,
+                maxValue: state.maxYAxisValue,
+                forecastDisplayType: state.forecastDisplayType,
+                lastDeterminationDate: state.determinationsFromPersistence.first?.deliverAt ?? .distantPast,
+                chartEndDate: state.endMarker
+            )
         }
         .frame(width: canvasWidth, height: mainHeight)
         .chartXScale(domain: windowStart ... windowEnd)
