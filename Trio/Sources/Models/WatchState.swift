@@ -30,6 +30,7 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     // Pump specific dosing increment
     var bolusIncrement: Decimal = 0.05
     var confirmBolusFaster: Bool = false
+    var watchUsageMode: WatchUsageMode = .companion
 
     var complicationCornerValue: WatchComplicationValue = WatchComplicationDefaults.cornerValue
     var complicationSecondaryValue: WatchComplicationValue = WatchComplicationDefaults.secondaryValue
@@ -74,7 +75,8 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
             lhs.glucoseRangeLow == rhs.glucoseRangeLow &&
             lhs.glucoseRangeHigh == rhs.glucoseRangeHigh &&
             lhs.glucoseRangeTarget == rhs.glucoseRangeTarget &&
-            lhs.glucoseColorScheme == rhs.glucoseColorScheme
+            lhs.glucoseColorScheme == rhs.glucoseColorScheme &&
+            lhs.watchUsageMode == rhs.watchUsageMode
         guard watchSensorIsEqual else { return false }
         let chartIsEqual = lhs.chartBoluses == rhs.chartBoluses &&
             lhs.chartSMBs == rhs.chartSMBs &&
@@ -152,6 +154,7 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(maxProtein)
         hasher.combine(bolusIncrement)
         hasher.combine(confirmBolusFaster)
+        hasher.combine(watchUsageMode)
         hasher.combine(complicationCornerValue)
         hasher.combine(complicationSecondaryValue)
         hasher.combine(complicationStaleMinutes)

@@ -1089,6 +1089,69 @@
         }
       }
     },
+    "Adjustments:" : {
+
+    },
+    "Bolus, carb and meal entries, overrides and temp targets." : {
+
+    },
+    "Choose which actions can be started from the Apple Watch. Actions the selected mode does not allow are hidden on the watch and rejected by Trio." : {
+
+    },
+    "Choose which actions can be started from the Apple Watch. See hint for more details." : {
+
+    },
+    "Companion (Default):" : {
+
+    },
+    "No treatments, overrides or temp targets. Alerts can still be snoozed from the watch." : {
+
+    },
+    "Not allowed by the Watch Usage Mode in Trio settings." : {
+      "comment" : "Failure message sent to watch when the watch usage mode does not allow the requested action"
+    },
+    "Overrides and temp targets only. No bolus, carb or meal entries." : {
+
+    },
+    "View:" : {
+
+    },
+    "Watch Usage Mode" : {
+
+    },
+    "watch_usage_mode_adjustments" : {
+      "comment" : "Watch usage mode",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Adjustments"
+          }
+        }
+      }
+    },
+    "watch_usage_mode_companion" : {
+      "comment" : "Watch usage mode",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Companion"
+          }
+        }
+      }
+    },
+    "watch_usage_mode_view" : {
+      "comment" : "Watch usage mode",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "View"
+          }
+        }
+      }
+    },
     " " : {
       "localizations" : {
         "bg" : {
