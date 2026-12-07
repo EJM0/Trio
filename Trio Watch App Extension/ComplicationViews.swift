@@ -282,8 +282,6 @@ struct ComplicationCircularContent: View {
 
     private var loop: some View {
         VStack(spacing: 0) {
-            Text("Loop")
-                .font(.system(size: 9, weight: .semibold))
             Image(systemName: model.loopSymbol)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(model.loopColor)
