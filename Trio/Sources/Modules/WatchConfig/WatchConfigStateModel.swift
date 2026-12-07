@@ -12,6 +12,7 @@ extension WatchConfig {
         @Published var devices: [IQDevice] = []
         @Published var confirmBolusFaster = false
         @Published var showForecastWatch = false
+        @Published var watchUsageMode: WatchUsageMode = .companion
         @Published var useCriticalAlertsWatch = false
         @Published var trioOnWatchEnabled = false
         @Published var trioOnWatchWithoutPhone = false
@@ -39,6 +40,7 @@ extension WatchConfig {
             subscribeSetting(\.garminSettings, on: $garminSettings) { garminSettings = $0 }
             subscribeSetting(\.confirmBolusFaster, on: $confirmBolusFaster) { confirmBolusFaster = $0 }
             subscribeSetting(\.showForecastWatch, on: $showForecastWatch) { showForecastWatch = $0 }
+            subscribeSetting(\.watchUsageMode, on: $watchUsageMode) { watchUsageMode = $0 }
             subscribeSetting(\.useCriticalAlertsWatch, on: $useCriticalAlertsWatch) { useCriticalAlertsWatch = $0 }
             subscribeSetting(\.trioOnWatchEnabled, on: $trioOnWatchEnabled) { trioOnWatchEnabled = $0 }
             subscribeSetting(\.trioOnWatchWithoutPhone, on: $trioOnWatchWithoutPhone) { trioOnWatchWithoutPhone = $0 }

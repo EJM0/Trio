@@ -74,6 +74,7 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var maxProtein: Decimal = 250
     var confirmBolusFaster: Bool = false
     var showForecastWatch: Bool = false
+    var watchUsageMode: WatchUsageMode = .companion
     /// The watch’s own urgent low alarm sounds through Silent Mode.
     var useCriticalAlertsWatch: Bool = false
     /// Trio on Watch: the watch can take over the pump and loop (with the build's TRIO_ON_WATCH).
@@ -460,6 +461,10 @@ extension TrioSettings: Decodable {
 
         if let showForecastWatch = try? container.decode(Bool.self, forKey: .showForecastWatch) {
             settings.showForecastWatch = showForecastWatch
+        }
+
+        if let watchUsageMode = try? container.decode(WatchUsageMode.self, forKey: .watchUsageMode) {
+            settings.watchUsageMode = watchUsageMode
         }
 
         if let useCriticalAlertsWatch = try? container.decode(Bool.self, forKey: .useCriticalAlertsWatch) {

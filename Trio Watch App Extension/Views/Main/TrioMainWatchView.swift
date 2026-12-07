@@ -13,6 +13,8 @@ struct TrioMainWatchView: View {
     @State private var chartScrubSteps = 0.0
     /// The pages' crown focus; the chart takes focus while scrubbing and this restores it afterwards.
     @FocusState private var pagesFocused: Bool
+    /// IOB and COB buttons share one width so the top corners match.
+    @ScaledMetric(relativeTo: .footnote) private var cornerValueWidth: CGFloat = 36
     @State private var showingTempTargetSheet = false
 
     // view visbility
@@ -105,6 +107,10 @@ struct TrioMainWatchView: View {
         return isAdjustmentActive(for: state.overridePresets) { $0.isEnabled }
     }
 
+    private func insulinText(_ value: String) -> String {
+        value == "--" ? value : value + String(localized: " U", comment: "Insulin unit")
+    }
+
     private var trioBackgroundColor = LinearGradient(
         gradient: Gradient(colors: [Color.bgDarkBlue, Color.bgDarkerDarkBlue]),
         startPoint: .top,
@@ -128,6 +134,8 @@ struct TrioMainWatchView: View {
         let loanActive = loan?.isLoanActive == true
         let loanBlocksTreatments = loanActive && loan?.isInControl != true
         let isBolusRunning = loan?.bolusInProgress != nil || state.phoneBolusProgress != nil
+        // Trio on Watch allows every action until its interplay with the Watch Usage Mode is settled
+        let usageMode = loanActive ? WatchUsageMode.companion : state.watchUsageMode
         return NavigationStack(path: $navigationPath) {
             TabView(selection: $currentPage) {
                 // Page 1: Current glucose trend in "BG bobble"
@@ -259,12 +267,13 @@ struct TrioMainWatchView: View {
                 // the status page has its own actions
                 if currentPage != 3 {
                     ToolbarItem(placement: .topBarLeading) {
-                        VStack {
-                            Image(systemName: "syringe.fill")
-                                .foregroundStyle(Color.insulin)
-
+                        Button {
+                            if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.insulin) }
+                        } label: {
                             if let loan, loanActive {
-                                Text(loan.mainValues(now: Date()).iob)
+                                Text(insulinText(loan.mainValues(now: Date()).iob))
+                                    .foregroundStyle(Color.blue)
+                                    .frame(width: cornerValueWidth)
                                     .accessibilityLabel(Text(String(
                                         localized: "Insulin on board, \(loan.mainValues(now: Date()).iob)",
                                         comment: "Watch accessibility: insulin on board with unit"
@@ -274,23 +283,25 @@ struct TrioMainWatchView: View {
                                         comment: "Watch accessibility hint: insulin on board opens the history"
                                     )))
                             } else {
-                                Text(isWatchStateDated || isSessionUnreachable ? "--" : state.iob ?? "--")
-                                    .foregroundStyle(isWatchStateDated ? Color.secondary : Color.white)
-                                    .frame(alignment: .leading)
-                                    .minimumScaleFactor(0.5)
+                                Text(isWatchStateDated || isSessionUnreachable ? "--" : insulinText(state.iob ?? "--"))
+                                    .foregroundStyle(isWatchStateDated ? Color.secondary : Color.blue)
+                                    .frame(width: cornerValueWidth)
                             }
-                        }.font(.caption2)
-                            .contentShape(Rectangle())
-                            .onTapGesture { if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.insulin) } }
+                        }
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .tint(Color.blue.opacity(0.2))
                     }
 
                     ToolbarItem(placement: .topBarTrailing) {
-                        VStack {
-                            Image(systemName: "fork.knife")
-                                .foregroundStyle(Color.orange)
-
+                        Button {
+                            if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.meals) }
+                        } label: {
                             if let loan, loanActive {
                                 Text(loan.mainValues(now: Date()).cob)
+                                    .foregroundStyle(Color.orange)
+                                    .frame(width: cornerValueWidth)
                                     .accessibilityLabel(Text(String(
                                         localized: "Carbs on board, \(loan.mainValues(now: Date()).cob)",
                                         comment: "Watch accessibility: carbs on board with unit"
@@ -301,74 +312,81 @@ struct TrioMainWatchView: View {
                                     )))
                             } else {
                                 Text(isWatchStateDated || isSessionUnreachable ? "--" : state.cob ?? "--")
-                                    .foregroundStyle(isWatchStateDated || isSessionUnreachable ? Color.secondary : Color.white)
-                                    .frame(alignment: .trailing)
-                                    .minimumScaleFactor(0.5)
+                                    .foregroundStyle(isWatchStateDated || isSessionUnreachable ? Color.secondary : Color.orange)
+                                    .frame(width: cornerValueWidth)
                             }
-                        }.font(.caption2)
-                            .contentShape(Rectangle())
-                            .onTapGesture { if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.meals) } }
+                        }
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .tint(Color.orange.opacity(0.2))
                     }
 
                     ToolbarItemGroup(placement: .bottomBar) {
-                        Button {
-                            showingOverrideSheet = true
-                        } label: {
-                            Image(systemName: "clock.arrow.2.circlepath")
-                                .foregroundStyle(Color.primary, isOverrideActive ? Color.primary : Color.purple)
-                        }
-                        .tint(isOverrideActive ? Color.purple : nil)
-                        .disabled(loanActive ? loanBlocksTreatments : isWatchStateDated || isSessionUnreachable)
-                        .accessibilityLabel(Text(String(
-                            localized: "Overrides",
-                            comment: "Watch accessibility: overrides button"
-                        )))
-
-                        // while the watch's pump or the phone delivers a bolus, the button stops it (icon switches to a stop square)
-                        Button {
-                            if loan?.bolusInProgress != nil {
-                                Task { await loanActions.cancelBolus() }
-                            } else if state.phoneBolusProgress != nil {
-                                state.sendCancelBolusRequest()
-                            } else {
-                                showingTreatmentMenuSheet = true
+                        if usageMode.allowsAdjustments {
+                            Button {
+                                showingOverrideSheet = true
+                            } label: {
+                                Image(systemName: "clock.arrow.2.circlepath")
+                                    .foregroundStyle(Color.primary, isOverrideActive ? Color.primary : Color.purple)
                             }
-                        } label: {
-                            Image(systemName: isBolusRunning ? "square.fill" : "plus")
-                                .foregroundStyle(Color.bgDarkerDarkBlue)
+                            .tint(isOverrideActive ? Color.purple : nil)
+                            .disabled(loanActive ? loanBlocksTreatments : isWatchStateDated || isSessionUnreachable)
+                            .accessibilityLabel(Text(String(
+                                localized: "Overrides",
+                                comment: "Watch accessibility: overrides button"
+                            )))
                         }
-                        .controlSize(.large)
-                        .buttonStyle(WatchOSButtonStyle(deviceType: state.deviceType))
-                        .overlay {
-                            // the running bolus fills a ring around the button, instead of a separate page
-                            if let window = loan?.bolusInProgress {
-                                BolusProgressRing(window: window)
-                            } else if let progress = state.phoneBolusProgress {
-                                BolusProgressRing(window: nil, progress: progress)
-                            }
-                        }
-                        .disabled(
-                            !isBolusRunning &&
-                                (loanActive ? loanBlocksTreatments : isWatchStateDated || isSessionUnreachable)
-                        )
-                        .accessibilityLabel(Text(
-                            isBolusRunning
-                                ? String(localized: "Cancel bolus", comment: "Watch accessibility: cancel the running bolus")
-                                : String(localized: "Add treatment", comment: "Watch accessibility: add treatment button")
-                        ))
 
-                        Button {
-                            showingTempTargetSheet = true
-                        } label: {
-                            Image(systemName: "target")
-                                .foregroundStyle(isTempTargetActive ? Color.primary : Color.loopGreen.opacity(0.75))
+                        if usageMode.allowsTreatments {
+                            // while the watch's pump or the phone delivers a bolus, the button stops it (icon switches to a stop square)
+                            Button {
+                                if loan?.bolusInProgress != nil {
+                                    Task { await loanActions.cancelBolus() }
+                                } else if state.phoneBolusProgress != nil {
+                                    state.sendCancelBolusRequest()
+                                } else {
+                                    showingTreatmentMenuSheet = true
+                                }
+                            } label: {
+                                Image(systemName: isBolusRunning ? "square.fill" : "plus")
+                                    .foregroundStyle(Color.bgDarkerDarkBlue)
+                            }
+                            .controlSize(.large)
+                            .buttonStyle(WatchOSButtonStyle(deviceType: state.deviceType))
+                            .overlay {
+                                // the running bolus fills a ring around the button, instead of a separate page
+                                if let window = loan?.bolusInProgress {
+                                    BolusProgressRing(window: window)
+                                } else if let progress = state.phoneBolusProgress {
+                                    BolusProgressRing(window: nil, progress: progress)
+                                }
+                            }
+                            .disabled(
+                                !isBolusRunning &&
+                                    (loanActive ? loanBlocksTreatments : isWatchStateDated || isSessionUnreachable)
+                            )
+                            .accessibilityLabel(Text(
+                                isBolusRunning
+                                    ? String(localized: "Cancel bolus", comment: "Watch accessibility: cancel the running bolus")
+                                    : String(localized: "Add treatment", comment: "Watch accessibility: add treatment button")
+                            ))
                         }
-                        .tint(isTempTargetActive ? Color.loopGreen.opacity(0.75) : nil)
-                        .disabled(loanActive ? loanBlocksTreatments : isWatchStateDated || isSessionUnreachable)
-                        .accessibilityLabel(Text(String(
-                            localized: "Temp targets",
-                            comment: "Watch accessibility: temp targets button"
-                        )))
+
+                        if usageMode.allowsAdjustments {
+                            Button {
+                                showingTempTargetSheet = true
+                            } label: {
+                                Image(systemName: "target")
+                                    .foregroundStyle(isTempTargetActive ? Color.primary : Color.loopGreen.opacity(0.75))
+                            }
+                            .tint(isTempTargetActive ? Color.loopGreen.opacity(0.75) : nil)
+                            .disabled(loanActive ? loanBlocksTreatments : isWatchStateDated || isSessionUnreachable)
+                            .accessibilityLabel(Text(String(
+                                localized: "Temp targets",
+                                comment: "Watch accessibility: temp targets button"
+                            )))
+                        }
                     }
                 }
             }
@@ -493,6 +511,18 @@ struct TrioMainWatchView: View {
             }
             .onChange(of: state.isMealBolusShortcutPending) { _, isPending in
                 if isPending { openMealBolusShortcutIfPending() }
+            }
+            .onChange(of: usageMode) { _, newMode in
+                // Close screens for actions the new mode no longer allows, instead of letting the user
+                // complete them only to have the phone reject the request
+                if !newMode.allowsTreatments {
+                    showingTreatmentMenuSheet = false
+                    navigationPath.removeLast(navigationPath.count)
+                }
+                if !newMode.allowsAdjustments {
+                    showingOverrideSheet = false
+                    showingTempTargetSheet = false
+                }
             }
         }
         .ignoresSafeArea()

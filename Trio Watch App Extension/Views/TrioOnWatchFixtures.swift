@@ -104,6 +104,10 @@
                 idle.phase = .starting
                 return .init(screen: .main, status: idle)
             case "main-in-control": return .init(screen: .main, status: holding)
+            case "main-large-values":
+                holding.iob = 12.34
+                holding.cob = 123
+                return .init(screen: .main, status: holding)
             case "chart-in-control",
                  "chart-scrub":
                 holding.chartReadings = (0 ..< 36).map { index in
