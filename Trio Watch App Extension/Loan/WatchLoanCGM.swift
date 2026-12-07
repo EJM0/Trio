@@ -40,7 +40,7 @@ import WatchKit
     @objc private func appBecameActive() {
         guard let manager else { return }
         manager.pairingAllowed = true
-        if needsPairing { manager.recheckAcquisition() }
+        if needsPairing { manager.fetchNewDataIfNeeded { _ in } }
     }
 
     @objc private func appWillResignActive() {
@@ -99,7 +99,7 @@ import WatchKit
 
     /// Any wake the sensor didn't cause.
     func recheckAcquisition() {
-        manager?.recheckAcquisition()
+        manager?.fetchNewDataIfNeeded { _ in }
     }
 
     func retire() async {
@@ -210,17 +210,7 @@ extension WatchLoanCGM: CGMManagerDelegate {
         completion: ((Error?) -> Void)?
     ) {
         WatchLogger.shared.debug(.cgm, "CGM \(type): \(message)")
-        if type == .connection {
-            linkEvents.note("CGM", category: .cgm)
-            // the wake's Bluetooth window starts at the link-up: the loan dials the pod then (Bluetooth tactics)
-            if let linkIsUp = G7CGMManager.watchLinkIsUp(afterLog: message) {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        if WatchCGMHost.shared.noteLoanLink(linkIsUp: linkIsUp) { self.host?.sensorLinkUp() }
-                    }
-                }
-            }
-        }
+        if type == .connection { linkEvents.note("CGM", category: .cgm) }
         if message.hasPrefix("RESTORED by the system") {
             // the kit's willRestoreState: the system relaunched Trio for the sensor's Bluetooth link
             WatchLogger.shared.info(.cgm, "CGM Bluetooth state restored by the system, app \(WatchAppState.current)")

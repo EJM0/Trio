@@ -9,20 +9,19 @@ protocol LoanPump: PumpManager, ExclusiveDeviceControl, PumpDeliveryOdometer {
     /// After another controller used the pod, the kit runs no session at all.
     var refusesSessions: Bool { get }
     var foreignSessionDetectedAt: Date? { get }
-    /// Dials the pod ahead of the cycle's first session.
-    func preconnect()
-    /// Drops the link now instead of after the kit's idle delay.
-    func releaseLink()
     /// Reads the pod's status once its data is older than `age` (below `ensureCurrentPumpData`'s 6 minutes).
     func readStatusIfOlder(than age: TimeInterval, completion: @escaping (Date?) -> Void)
+    /// Drops the pump's link now instead of after the kit's idle delay, for a wake that sends it nothing more.
+    func releaseLink()
+}
+
+extension LoanPump {
+    /// Kits that keep no idle link after a session (Medtrum connects on demand) have nothing to drop.
+    func releaseLink() {}
 }
 
 extension OmniPumpManager: LoanPump {}
-extension MedtrumPumpManager: LoanPump {
-    // ponytail: the Bluetooth tactics are Omnipod-only; the patch connects per session. Add if Medtrum hits the watchOS limit.
-    func preconnect() {}
-    func releaseLink() {}
-}
+extension MedtrumPumpManager: LoanPump {}
 
 /// Builds the one pump manager the watch keeps: once from the grant, afterwards only from its own saved state.
 struct LoanPumpFactory {

@@ -128,9 +128,6 @@ extension WatchLoanHost {
             self.activity = held
             let sent = self.batchesSent
             await self.cycle(trigger: trigger)
-            // nothing more goes to the pod this wake: the kit's 4 s idle hold ran past the ~10 s of free Bluetooth
-            // (198 of the 206 late seconds before the cut on 22 November)
-            if !self.env.isForeground() { self.pump?.releaseLink() }
             if self.batchesSent == sent { await self.sendRecordsIfReachable() }
             self.activity = nil
         }
@@ -272,18 +269,7 @@ extension WatchLoanHost {
         }
         var tempOutcome: CommandOutcome?
         var bolusOutcome: CommandOutcome?
-        let sinceLinkUp = WatchCGMHost.shared.linkUpAt.map { env.now().timeIntervalSince($0) }
-        if let temp = plan.tempBasal, WatchLoopPolicy.skipsTempResend(
-            rate: temp.unitsPerHour,
-            running: runningTemp(pump.status.basalDeliveryState, now: env.now()),
-            sinceLinkUp: sinceLinkUp,
-            inForeground: env.isForeground()
-        ) {
-            WatchLogger.shared.info(
-                .loop,
-                "Temp basal \(temp.unitsPerHour) U/h already running, not sent again \(String(format: "%.1f s", sinceLinkUp ?? 0)) into the wake"
-            )
-        } else if let temp = plan.tempBasal {
+        if let temp = plan.tempBasal {
             WatchLogger.shared.info(.loop, "Command starts \(Self.seconds(since: start, now: env.now())) s after the wake")
             tempOutcome = await command(.tempBasal(unitsPerHour: temp.unitsPerHour, minutes: temp.minutes))
             confirmed = tempOutcome == .confirmed && confirmed
@@ -295,6 +281,7 @@ extension WatchLoanHost {
         if plan.tempBasal == nil, plan.bolus == nil {
             await readPodAheadOfNextWake(pump)
         }
+        releasePodLinkInBackground(pump)
 
         updateLoopStatus(outputs, pump: pump)
         finish(start: start, confirmed: confirmed, result: TrioOnWatchStatus.CycleResult.enacted(
@@ -323,28 +310,6 @@ extension WatchLoanHost {
         }
     }
 
-    /// The pump's own running temp: its rate and whole minutes left.
-    private func runningTemp(
-        _ state: PumpManagerStatus.BasalDeliveryState?,
-        now: Date
-    ) -> (unitsPerHour: Double, minutesLeft: Int)? {
-        guard case let .tempBasal(dose) = state else { return nil }
-        return (dose.unitsPerHour, Int(dose.endDate.timeIntervalSince(now) / 60))
-    }
-
-    /// The sensor's link came up: a background wake has ~10 s of Bluetooth from now. The pod is dialed at once, so its
-    /// connect and login (2.5 s median) overlap the reading and oref instead of following them.
-    func sensorLinkUp() {
-        guard case .holding = state, let pump, !env.isForeground(), !pump.refusesSessions,
-              cycleInfo.podDeactivatedAt == nil
-        else { return }
-        pump.preconnect()
-    }
-
-    /// The latest point in a wake, from the sensor's link-up, at which a quiet wake still reads the pod: about 2 s of
-    /// the ~10 s watchOS gives before pod messages count toward its limit.
-    static let quietWakeReadWithin: TimeInterval = 8
-
     /// The phone's current-temp rule (`APSManager.fetchCurrentTempBasal`) on the pump's own state; between states,
     /// the newest temp basal in the history.
     func currentTemp(_ state: PumpManagerStatus.BasalDeliveryState?, now: Date) -> TempBasal {
@@ -363,21 +328,11 @@ extension WatchLoanHost {
     }
 
     /// Read the pod in a background wake that sent nothing, so the next temp change needs no status read first.
-    /// Long wakes count toward the watchOS limit that cuts the app's Bluetooth links: pod messages past ~10 s from the
-    /// sensor's link-up count, and a late read can be cut off half-way, so only early in the wake. Without a known
-    /// link-up it isn't known how late it is: no read.
+    /// Long wakes count toward the watchOS limit that cuts the app's Bluetooth links.
     private func readPodAheadOfNextWake(_ pump: LoanPump) async {
         guard !env.isForeground(), activity?.isExpired != true, case .holding = state,
               !pump.refusesSessions, pump.foreignSessionDetectedAt == nil
         else { return }
-        let sinceLinkUp = WatchCGMHost.shared.linkUpAt.map { env.now().timeIntervalSince($0) }
-        guard let sinceLinkUp, sinceLinkUp < Self.quietWakeReadWithin else {
-            WatchLogger.shared.info(
-                .loop,
-                "Quiet wake: no pod read ahead of the next wake, \(sinceLinkUp.map { String(format: "%.1f s", $0) } ?? "unknown") into the wake"
-            )
-            return
-        }
         let before = pump.lastSync
         let synced = await withCheckedContinuation { (continuation: CheckedContinuation<Date?, Never>) in
             pump.readStatusIfOlder(than: WatchLoopPolicy.quietWakeStatusAge) { continuation.resume(returning: $0) }
@@ -385,6 +340,12 @@ extension WatchLoanHost {
         if synced != before {
             WatchLogger.shared.info(.loop, "Quiet wake: pod status read ahead of the next wake")
         }
+    }
+
+    /// Nothing more goes to the pod this wake, so in the background drop its link instead of idling through the kit's hold.
+    private func releasePodLinkInBackground(_ pump: LoanPump) {
+        guard !env.isForeground() else { return }
+        pump.releaseLink()
     }
 
     private func finish(start: Date, confirmed: Bool, result: String) {

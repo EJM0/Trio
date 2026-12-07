@@ -13,7 +13,6 @@ import WatchKit
     private static let localStateKey = "WatchCGMHostLocalState"
 
     @ObservationIgnored private(set) var cgmManager: (any WatchReadableCGM)?
-    @ObservationIgnored private var statusObserver: NSObjectProtocol?
     /// The export's `state` the manager was built from; a different one builds a new manager.
     @ObservationIgnored private var builtFrom: [String: Any]?
     /// Replacing or dropping the manager, until the old one has let go of the sensor.
@@ -25,10 +24,6 @@ import WatchKit
     private(set) var isReadingDirectly = false
     /// The watch's link to the sensor is up: the radio waves of the left indicator.
     private(set) var isTalkingToSensor = false
-    /// When the sensor's link last came up, from this host's manager or the one lent to Trio on Watch: a background
-    /// wake has about 10 s of Bluetooth from then; pod messages after that count toward a watchOS limit that cuts all
-    /// of Trio's links (kristinkand, 19 November).
-    @ObservationIgnored private(set) var linkUpAt: Date?
     private(set) var sensorStateText: String?
     /// After the reading's age while the loop is on time: a state that needs nothing done.
     private(set) var sensorNote: String?
@@ -36,15 +31,6 @@ import WatchKit
     private(set) var warmupEndsAt: Date?
     /// The sensor needs a look; set by its lifecycle and by a reading the sensor marks unreliable.
     private(set) var hasSensorProblem = false
-
-    /// The watch holds a CGM that is set up and paired (connected to the sensor). Whether the sensor currently has a
-    /// problem or a stale reading does not matter here: once the sensor is set up with the watch, an adopt need not
-    /// wait for a brand-new first reading. The "Waiting for first reading" screen is only for a watch that still has
-    /// no sensor set up.
-    var hasReadySensorLink: Bool {
-        isReadingDirectly && !pairingUnfinished
-    }
-
     /// The sensor gives no more readings (failed, expired).
     private(set) var sensorHasEnded = false
 
@@ -156,22 +142,17 @@ import WatchKit
         save(manager)
     }
 
-    /// Any wake that is not the sensor's own.
+    /// Any wake that is not the sensor's own. The G7 resumes scanning from here, which is the
+    /// same check its own launch and power-on run.
     func recheckAcquisition() {
-        cgmManager?.recheckAcquisition()
+        cgmManager?.fetchNewDataIfNeeded { _ in }
     }
 
     private func install(_ manager: any WatchReadableCGM) {
         manager.delegateQueue = .main
         manager.cgmManagerDelegate = self
         cgmManager = manager
-        statusObserver = NotificationCenter.default.addObserver(
-            forName: type(of: manager).statusDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateStatus() }
-        }
+        manager.addStatusObserver(self, queue: .main)
         updateStatus()
     }
 
@@ -184,8 +165,7 @@ import WatchKit
     private func detach() -> (any WatchReadableCGM)? {
         guard let previous = cgmManager else { return nil }
         previous.cgmManagerDelegate = nil
-        statusObserver.map(NotificationCenter.default.removeObserver)
-        statusObserver = nil
+        previous.removeStatusObserver(self)
         cgmManager = nil
         builtFrom = nil
         pairingUnfinished = false
@@ -327,17 +307,7 @@ extension WatchCGMHost: CGMManagerDelegate {
 
     private func noteLink(afterLog message: String) {
         guard let cgmManager, let linkIsUp = type(of: cgmManager).watchLinkIsUp(afterLog: message) else { return }
-        if linkIsUp, !isTalkingToSensor { linkUpAt = Date() }
         isTalkingToSensor = linkIsUp
-    }
-
-    /// The manager lent to Trio on Watch logs to the loan, not here: its link-up still starts the wake's Bluetooth
-    /// window. True at a new link-up.
-    @discardableResult func noteLoanLink(linkIsUp: Bool) -> Bool {
-        defer { isTalkingToSensor = linkIsUp }
-        guard linkIsUp, !isTalkingToSensor else { return false }
-        linkUpAt = Date()
-        return true
     }
 
     nonisolated func deviceManager(_: DeviceManager, recordAnalyticsEvent _: String, properties _: [AnyHashable: Any]?) {}
