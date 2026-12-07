@@ -68,6 +68,12 @@ import WidgetKit
     var useReducedBolus: Bool = false
     var useSuperBolus: Bool = false
     var lastLoopDate: Date?
+    /// Persisted so a relaunched watch app does not show restricted actions before the phone sends fresh state
+    var watchUsageMode =
+        WatchUsageMode(rawValue: UserDefaults.standard.string(forKey: WatchMessageKeys.watchUsageMode) ?? "") ?? .companion {
+        didSet { UserDefaults.standard.set(watchUsageMode.rawValue, forKey: WatchMessageKeys.watchUsageMode) }
+    }
+
     var complicationCornerValue: WatchComplicationValue = WatchComplicationDefaults.cornerValue
     var complicationSecondaryValue: WatchComplicationValue = WatchComplicationDefaults.secondaryValue
     var complicationStaleMinutes: Int = WatchComplicationDefaults.staleMinutes
@@ -899,6 +905,14 @@ import WidgetKit
         if let isSuperBolusAvailable = message[WatchMessageKeys.isSuperBolusAvailable] as? Bool {
             self.isSuperBolusAvailable = isSuperBolusAvailable
             if !isSuperBolusAvailable { useSuperBolus = false }
+        }
+
+        // Only assign on change, so the observable and UserDefaults aren't touched on every state push
+        if let rawValue = message[WatchMessageKeys.watchUsageMode] as? String,
+           let watchUsageMode = WatchUsageMode(rawValue: rawValue),
+           watchUsageMode != self.watchUsageMode
+        {
+            self.watchUsageMode = watchUsageMode
         }
 
         if let raw = message[WatchMessageKeys.complicationCornerValue] as? String {

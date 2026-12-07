@@ -198,6 +198,7 @@ actor WatchLoanCoordinator {
             Task { await self?.forwardReadings() }
         }
         await handle(.relaunched)
+        announceWatchMode()
         await checkForeignSession()
     }
 

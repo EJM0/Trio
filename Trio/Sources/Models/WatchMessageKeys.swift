@@ -68,6 +68,7 @@ enum WatchMessageKeys {
     static let maxProtein = "maxProtein"
     static let bolusIncrement = "bolusIncrement"
     static let confirmBolusFaster = "confirmBolusFaster"
+    static let watchUsageMode = "watchUsageMode"
 
     // Bolus calculator options, mirroring the phone's Treatments view
     /// Whether the options are enabled in the phone's settings ("fatty meals", "sweet meals").

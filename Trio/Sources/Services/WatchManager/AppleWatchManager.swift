@@ -56,6 +56,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     private var highGlucose: Decimal = 180.0
     private var activeBolusAmount: Double = 0.0
     private var lastComplicationTransferDate: Date = .distantPast
+    /// Trio on Watch allows every action until its interplay with the Watch Usage Mode is settled
+    @Protected private var isTrioOnWatchActive = false
+    private var watchUsageMode: WatchUsageMode {
+        isTrioOnWatchActive ? .companion : settingsManager.settings.watchUsageMode
+    }
 
     // Queue for handling Core Data change notifications
     private let queue = DispatchQueue(label: "BaseWatchManagerManager.queue", qos: .utility)
@@ -86,6 +91,13 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         broadcaster.register(SettingsObserver.self, observer: self)
         broadcaster.register(PumpSettingsObserver.self, observer: self)
         broadcaster.register(SnoozeObserver.self, observer: self)
+        Foundation.NotificationCenter.default
+            .addObserver(forName: .trioOnWatchModeDidChange, object: nil, queue: nil) { [weak self] note in
+                let isActive = note.userInfo?["mode"] as? LiveActivityAttributes.WatchMode != nil
+                guard let self, isActive != self.isTrioOnWatchActive else { return }
+                self.isTrioOnWatchActive = isActive
+                self.scheduleWatchStatePush()
+            }
 
         // Observer for OrefDetermination and adjustments
         coreDataPublisher =
@@ -257,6 +269,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
             let watchState: WatchState = await context.perform {
                 var watchState = WatchState(date: Date())
+                // Set first so the early return without recent glucose carries the mode too
+                watchState.watchUsageMode = self.watchUsageMode
                 watchState.snoozeUntilDate = UserDefaults.standard
                     .object(forKey: "UserNotificationsManager.snoozeUntilDate") as? Date ?? .distantPast
 
@@ -726,6 +740,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchMessageKeys.maxProtein: state.maxProtein,
             WatchMessageKeys.bolusIncrement: state.bolusIncrement,
             WatchMessageKeys.confirmBolusFaster: state.confirmBolusFaster,
+            WatchMessageKeys.watchUsageMode: state.watchUsageMode.rawValue,
             WatchMessageKeys.complicationCornerValue: state.complicationCornerValue.rawValue,
             WatchMessageKeys.complicationSecondaryValue: state.complicationSecondaryValue.rawValue,
             WatchMessageKeys.complicationStaleMinutes: state.complicationStaleMinutes,
@@ -1182,11 +1197,31 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    /// Checks the Watch Usage Mode before a watch action runs and rejects the request if it is not allowed.
+    /// Every handler for an action requested by the Watch must call this first, naming the permission it needs.
+    private func isWatchActionAllowed(_ permission: KeyPath<WatchUsageMode, Bool>, action: String) -> Bool {
+        let mode = watchUsageMode
+        guard mode[keyPath: permission] else {
+            info(.watch, "Rejected watch \(action) request in watch usage mode \(mode.rawValue)")
+            sendAcknowledgment(
+                toWatch: false,
+                message: String(
+                    localized: "Not allowed by the Watch Usage Mode in Trio settings.",
+                    comment: "Failure message sent to watch when the watch usage mode does not allow the requested action"
+                ),
+                ackCode: .genericFailure
+            )
+            return false
+        }
+        return true
+    }
+
     /// Processes bolus requests received from the Watch
     /// - Parameters:
     ///   - amount: The requested bolus amount in units
     ///   - overriding: Safety checks the user has confirmed on the Watch to bolus through
     private func handleBolusRequest(_ amount: Decimal, overriding: Set<BolusSafetyCheck>) {
+        guard isWatchActionAllowed(\.allowsTreatments, action: "bolus") else { return }
         Task {
             guard passesBolusSafetyChecks(amount, overriding: overriding) else { return }
 
@@ -1264,6 +1299,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     ///   - amount: The carbs amount in grams
     ///   - date: Timestamp for the carbs entry
     private func handleCarbsRequest(_ amount: Int, _ date: Date) {
+        guard isWatchActionAllowed(\.allowsTreatments, action: "carbs") else { return }
         Task {
             let context = CoreDataStack.shared.newTaskContext()
 
@@ -1332,6 +1368,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         date: Date,
         overriding: Set<BolusSafetyCheck>
     ) {
+        guard isWatchActionAllowed(\.allowsTreatments, action: "meal bolus") else { return }
         Task {
             let context = CoreDataStack.shared.newTaskContext()
 
@@ -1429,6 +1466,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     }
 
     private func handleCancelOverride() {
+        guard isWatchActionAllowed(\.allowsAdjustments, action: "override cancel") else { return }
         Task {
             do {
                 let outcome = try await adjustmentManager.cancelOverride(source: .watch)
@@ -1454,6 +1492,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     }
 
     private func handleActivateOverride(_ presetName: String) {
+        guard isWatchActionAllowed(\.allowsAdjustments, action: "override") else { return }
         Task {
             do {
                 let outcome = try await adjustmentManager.activateOverride(.presetName(presetName), source: .watch)
@@ -1482,6 +1521,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     }
 
     private func handleActivateTempTarget(_ presetName: String) {
+        guard isWatchActionAllowed(\.allowsAdjustments, action: "temp target") else { return }
         Task {
             do {
                 let outcome = try await adjustmentManager.activateTempTarget(.presetName(presetName), source: .watch)
@@ -1510,6 +1550,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     }
 
     private func handleCancelTempTarget() {
+        guard isWatchActionAllowed(\.allowsAdjustments, action: "temp target cancel") else { return }
         Task {
             do {
                 let outcome = try await adjustmentManager.cancelTempTarget(source: .watch)
