@@ -126,6 +126,8 @@ struct TrioMainWatchView: View {
         let loan = loanStatus
         let loanActive = loan?.isLoanActive == true
         let loanBlocksTreatments = loanActive && loan?.isInControl != true
+        // Trio on Watch allows every action until its interplay with the Watch Usage Mode is settled
+        let usageMode = loanActive ? WatchUsageMode.companion : state.watchUsageMode
         return NavigationStack(path: $navigationPath) {
             TabView(selection: $currentPage) {
                 // Page 1: Current glucose trend in "BG bobble"
@@ -288,7 +290,7 @@ struct TrioMainWatchView: View {
                     }
 
                     ToolbarItemGroup(placement: .bottomBar) {
-                        if state.watchUsageMode.allowsAdjustments {
+                        if usageMode.allowsAdjustments {
                             Button {
                                 showingOverrideSheet = true
                             } label: {
@@ -303,7 +305,7 @@ struct TrioMainWatchView: View {
                             )))
                         }
 
-                        if state.watchUsageMode.allowsTreatments {
+                        if usageMode.allowsTreatments {
                             Button {
                                 showingTreatmentMenuSheet = true
                             } label: {
@@ -319,7 +321,7 @@ struct TrioMainWatchView: View {
                             )))
                         }
 
-                        if state.watchUsageMode.allowsAdjustments {
+                        if usageMode.allowsAdjustments {
                             Button {
                                 showingTempTargetSheet = true
                             } label: {
@@ -437,7 +439,7 @@ struct TrioMainWatchView: View {
                     navigationPath = NavigationPath()
                 }
             }
-            .onChange(of: state.watchUsageMode) { _, newMode in
+            .onChange(of: usageMode) { _, newMode in
                 // Close screens for actions the new mode no longer allows, instead of letting the user
                 // complete them only to have the phone reject the request
                 if !newMode.allowsTreatments {
