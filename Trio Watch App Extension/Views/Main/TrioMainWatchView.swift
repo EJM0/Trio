@@ -13,6 +13,8 @@ struct TrioMainWatchView: View {
     @State private var chartScrubSteps = 0.0
     @FocusState private var pagesFocused: Bool
     @State private var rotationDegrees: Double = 0.0
+    /// IOB and COB buttons share one width so the top corners match.
+    @ScaledMetric(relativeTo: .footnote) private var cornerValueWidth: CGFloat = 36
     @State private var showingTempTargetSheet = false
 
     // view visbility
@@ -96,6 +98,10 @@ struct TrioMainWatchView: View {
 
     private var isOverrideActive: Bool {
         isAdjustmentActive(for: state.overridePresets) { $0.isEnabled }
+    }
+
+    private func insulinText(_ value: String) -> String {
+        value == "--" ? value : value + String(localized: " U", comment: "Insulin unit")
     }
 
     private var trioBackgroundColor = LinearGradient(
@@ -226,12 +232,13 @@ struct TrioMainWatchView: View {
                 // the status page has its own actions
                 if currentPage != 3 {
                     ToolbarItem(placement: .topBarLeading) {
-                        VStack {
-                            Image(systemName: "syringe.fill")
-                                .foregroundStyle(Color.insulin)
-
+                        Button {
+                            if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.insulin) }
+                        } label: {
                             if let loan, loanActive {
-                                Text(loan.mainValues(now: Date()).iob)
+                                Text(insulinText(loan.mainValues(now: Date()).iob))
+                                    .foregroundStyle(Color.blue)
+                                    .frame(width: cornerValueWidth)
                                     .accessibilityLabel(Text(String(
                                         localized: "Insulin on board, \(loan.mainValues(now: Date()).iob)",
                                         comment: "Watch accessibility: insulin on board with unit"
@@ -241,23 +248,25 @@ struct TrioMainWatchView: View {
                                         comment: "Watch accessibility hint: insulin on board opens the history"
                                     )))
                             } else {
-                                Text(isWatchStateDated || isSessionUnreachable ? "--" : state.iob ?? "--")
-                                    .foregroundStyle(isWatchStateDated ? Color.secondary : Color.white)
-                                    .frame(alignment: .leading)
-                                    .minimumScaleFactor(0.5)
+                                Text(isWatchStateDated || isSessionUnreachable ? "--" : insulinText(state.iob ?? "--"))
+                                    .foregroundStyle(isWatchStateDated ? Color.secondary : Color.blue)
+                                    .frame(width: cornerValueWidth)
                             }
-                        }.font(.caption2)
-                            .contentShape(Rectangle())
-                            .onTapGesture { if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.insulin) } }
+                        }
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .tint(Color.blue.opacity(0.2))
                     }
 
                     ToolbarItem(placement: .topBarTrailing) {
-                        VStack {
-                            Image(systemName: "fork.knife")
-                                .foregroundStyle(Color.orange)
-
+                        Button {
+                            if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.meals) }
+                        } label: {
                             if let loan, loanActive {
                                 Text(loan.mainValues(now: Date()).cob)
+                                    .foregroundStyle(Color.orange)
+                                    .frame(width: cornerValueWidth)
                                     .accessibilityLabel(Text(String(
                                         localized: "Carbs on board, \(loan.mainValues(now: Date()).cob)",
                                         comment: "Watch accessibility: carbs on board with unit"
@@ -268,13 +277,14 @@ struct TrioMainWatchView: View {
                                     )))
                             } else {
                                 Text(isWatchStateDated || isSessionUnreachable ? "--" : state.cob ?? "--")
-                                    .foregroundStyle(isWatchStateDated || isSessionUnreachable ? Color.secondary : Color.white)
-                                    .frame(alignment: .trailing)
-                                    .minimumScaleFactor(0.5)
+                                    .foregroundStyle(isWatchStateDated || isSessionUnreachable ? Color.secondary : Color.orange)
+                                    .frame(width: cornerValueWidth)
                             }
-                        }.font(.caption2)
-                            .contentShape(Rectangle())
-                            .onTapGesture { if loanActive { navigationPath.append(TrioOnWatchHistoryView.Filter.meals) } }
+                        }
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .tint(Color.orange.opacity(0.2))
                     }
 
                     ToolbarItemGroup(placement: .bottomBar) {
