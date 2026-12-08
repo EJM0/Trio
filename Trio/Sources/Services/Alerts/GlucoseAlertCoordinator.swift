@@ -14,6 +14,7 @@ import Swinject
 ///      For each enabled alarm matching the current day/night window:
 ///        - urgentLow / low: latest ≤ threshold (+ optional persistence)
 ///        - high: latest ≥ threshold (+ optional persistence)
+///        - fallingFast / risingFast: rate over the last 15 min ≥ threshold mg/dL per 5 min, within the glucose limit
 ///   2. Determination update → blend forecast at the alarm's predictive horizon
 ///      (forecastedLow: fixed 20 min) and compare to threshold.
 ///
@@ -98,13 +99,20 @@ final class GlucoseAlertCoordinator: Injectable {
             retractReadingDrivenFiringAlarms()
             return
         }
-        guard let latestValue = await fetchLatestReadingMgDL() else { return }
+        let readings = await fetchRecentReadings()
+        guard let latest = readings.first,
+              Date().timeIntervalSince(latest.date) <= GlucoseAlarmEvaluation.readingFreshnessWindow
+        else { return }
+        let rate = GlucoseAlarmEvaluation.rateMgDLPer5Minutes(
+            readings: readings.filter { !$0.isManual }.map { (date: $0.date, glucose: $0.glucose) }
+        )
         let snapshot = alertsSnapshot
         let configuration = configurationSnapshot
         let now = Date()
         evaluationQueue.async { [weak self] in
             self?.applyReadingBasedEvaluation(
-                latestValue: latestValue,
+                latestValue: latest.glucose,
+                rateMgDLPer5Minutes: rate,
                 snapshot: snapshot,
                 configuration: configuration,
                 now: now
@@ -114,6 +122,7 @@ final class GlucoseAlertCoordinator: Injectable {
 
     func applyReadingBasedEvaluation(
         latestValue: Decimal,
+        rateMgDLPer5Minutes: Decimal?,
         snapshot: [GlucoseAlert],
         configuration: GlucoseAlertConfiguration,
         now: Date
@@ -121,6 +130,7 @@ final class GlucoseAlertCoordinator: Injectable {
         dispatchPrecondition(condition: .onQueue(evaluationQueue))
         apply(GlucoseAlarmEvaluation.evaluateReading(
             latestMgDL: latestValue,
+            rateMgDLPer5Minutes: rateMgDLPer5Minutes,
             alarms: snapshot,
             configuration: configuration,
             firing: &firingAlertIDs,
@@ -227,8 +237,10 @@ final class GlucoseAlertCoordinator: Injectable {
         switch alarm.type {
         case .urgentLow: typeSlug = "urgentLow"
         case .low: typeSlug = "low"
+        case .fallingFast: typeSlug = "fallingFast"
         case .forecastedLow: typeSlug = "forecastedLow"
         case .high: typeSlug = "high"
+        case .risingFast: typeSlug = "risingFast"
         case .carbsRequired: typeSlug = "carbsRequired"
         }
         return Alert.Identifier(
@@ -267,6 +279,16 @@ final class GlucoseAlertCoordinator: Injectable {
                 format: String(localized: "Glucose %1$@."),
                 valueString, limitString
             )
+        case .fallingFast:
+            return String(
+                format: String(localized: "Glucose %@, falling fast."),
+                valueString
+            )
+        case .risingFast:
+            return String(
+                format: String(localized: "Glucose %@, rising fast."),
+                valueString
+            )
         case .carbsRequired:
             return String(
                 format: String(localized: "To prevent LOW required %d g of carbs"),
@@ -277,31 +299,36 @@ final class GlucoseAlertCoordinator: Injectable {
 
     // MARK: - Helpers
 
+    /// Readings from the last `readingFreshnessWindow + rateWindow`, newest
+    /// first, enough for the latest-reading gate and the fall rate.
     /// Async fetch matching Trio's standard Core Data pattern — never blocks
     /// the caller's thread, never lets a `GlucoseStored` managed object cross
     /// queue boundaries (would otherwise trip
     /// `_PFAssertSafeMultiThreadedAccess_impl`).
-    private func fetchLatestReadingMgDL() async -> Decimal? {
-        let cutoff = Date().addingTimeInterval(-GlucoseAlarmEvaluation.readingFreshnessWindow)
+    private func fetchRecentReadings() async -> [(date: Date, glucose: Decimal, isManual: Bool)] {
+        let cutoff = Date().addingTimeInterval(
+            -(GlucoseAlarmEvaluation.readingFreshnessWindow + GlucoseAlarmEvaluation.rateWindow)
+        )
         let predicate = NSPredicate(format: "date >= %@", cutoff as NSDate)
         let context = CoreDataStack.shared.newTaskContext()
-        context.name = "GlucoseAlertCoordinator.fetchLatestReading"
+        context.name = "GlucoseAlertCoordinator.fetchRecentReadings"
         do {
             let results = try await CoreDataStack.shared.fetchEntitiesAsync(
                 ofType: GlucoseStored.self,
                 onContext: context,
                 predicate: predicate,
                 key: "date",
-                ascending: false,
-                fetchLimit: 1
+                ascending: false
             )
             return await context.perform {
-                guard let latest = (results as? [GlucoseStored])?.first else { return nil }
-                return Decimal(latest.glucose)
+                ((results as? [GlucoseStored]) ?? []).compactMap { reading in
+                    guard let date = reading.date else { return nil }
+                    return (date: date, glucose: Decimal(reading.glucose), isManual: reading.isManual)
+                }
             }
         } catch {
-            warning(.alerts, "Fetching latest glucose for glucose alerts failed", error: error)
-            return nil
+            warning(.alerts, "Fetching recent glucose for glucose alerts failed", error: error)
+            return []
         }
     }
 }

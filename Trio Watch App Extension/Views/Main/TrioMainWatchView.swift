@@ -574,6 +574,8 @@ struct TrioMainWatchView: View {
     private func openMealBolusShortcutIfPending() {
         guard state.isMealBolusShortcutPending else { return }
         state.isMealBolusShortcutPending = false
+        // the complication stays on the face, but the phone would refuse the treatment
+        guard state.watchUsageMode.allowsTreatments else { return }
 
         showingTreatmentMenuSheet = false
         showingOverrideSheet = false

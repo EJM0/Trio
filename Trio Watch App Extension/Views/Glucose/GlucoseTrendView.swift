@@ -177,6 +177,16 @@ struct GlucoseTrendView: View {
         }
     }
 
+    private var trendCutouts: Int {
+        switch loanValues != nil ? loanTrend : state.trend {
+        case "DoubleDown",
+             "DoubleUp": 1
+        case "TripleDown",
+             "TripleUp": 2
+        default: 0
+        }
+    }
+
     var body: some View {
         VStack {
             ZStack {

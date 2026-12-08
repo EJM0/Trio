@@ -719,8 +719,14 @@ extension WatchLoanHost {
     private func evaluateGlucoseAlarms(latest: BloodGlucose, now: Date) {
         guard let snapshot, let value = latest.glucose ?? latest.sgv else { return }
         var firing = cycleInfo.firingGlucoseAlarms
+        // the phone's readings and the watch's own can share a date; one per date
+        let byDate = (snapshot.oref.glucose + records.snapshot.glucose).reduce(into: [Date: Int]()) { result, reading in
+            if let mgDL = reading.glucose ?? reading.sgv { result[reading.dateString] = mgDL }
+        }
+        let recent = byDate.map { (date: $0.key, glucose: Decimal($0.value)) }.sorted { $0.date > $1.date }
         let actions = GlucoseAlarmEvaluation.evaluateReading(
             latestMgDL: Decimal(value),
+            rateMgDLPer5Minutes: GlucoseAlarmEvaluation.rateMgDLPer5Minutes(readings: recent),
             alarms: alarmsHonoringSnooze(snapshot.glucoseAlarms),
             configuration: snapshot.glucoseAlarmConfiguration,
             firing: &firing,
