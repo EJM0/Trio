@@ -33,14 +33,16 @@ struct GlucoseTrendView: View {
     static func degrees(for trend: String?) -> Double {
         switch trend {
         case "DoubleUp",
-             "SingleUp":
+             "SingleUp",
+             "TripleUp":
             return -90
         case "FortyFiveUp":
             return -45
         case "FortyFiveDown":
             return 45
         case "DoubleDown",
-             "SingleDown":
+             "SingleDown",
+             "TripleDown":
             return 90
         default:
             return 0
@@ -165,6 +167,16 @@ struct GlucoseTrendView: View {
         }
     }
 
+    private var trendCutouts: Int {
+        switch loanValues != nil ? loanTrend : state.trend {
+        case "DoubleDown",
+             "DoubleUp": 1
+        case "TripleDown",
+             "TripleUp": 2
+        default: 0
+        }
+    }
+
     var body: some View {
         VStack {
             ZStack {
@@ -178,7 +190,8 @@ struct GlucoseTrendView: View {
                     // in watch mode, the trend of the watch's own reading, not the phone's
                     isWatchStateDated: loanValues != nil ? loanTrend == nil : isWatchStateDated,
                     rotationDegrees: arrowDegrees,
-                    deviceType: state.deviceType
+                    deviceType: state.deviceType,
+                    cutouts: trendCutouts
                 )
                 .animation(.spring(response: 0.5, dampingFraction: 0.6), value: arrowDegrees)
                 .shadow(color: Color.black.opacity(0.5), radius: 5)

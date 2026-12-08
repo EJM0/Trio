@@ -231,6 +231,7 @@ import UserNotifications
             case let .reading(value, at):
                 let actions = GlucoseAlarmEvaluation.evaluateReading(
                     latestMgDL: value,
+                    rateMgDLPer5Minutes: nil,
                     alarms: scenario.alarms,
                     configuration: scenario.configuration,
                     firing: &firing,
@@ -290,6 +291,7 @@ import UserNotifications
                 coordinator.evaluationQueue.sync {
                     coordinator.applyReadingBasedEvaluation(
                         latestValue: value,
+                        rateMgDLPer5Minutes: nil,
                         snapshot: scenario.alarms,
                         configuration: scenario.configuration,
                         now: now

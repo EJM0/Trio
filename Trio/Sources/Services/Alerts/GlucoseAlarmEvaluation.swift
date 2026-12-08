@@ -30,7 +30,9 @@ enum GlucoseAlarmEvaluation {
             return latestMgDL <= thresholdMgDL
         case .high:
             return latestMgDL >= thresholdMgDL
-        case .carbsRequired:
+        case .carbsRequired,
+             .fallingFast,
+             .risingFast:
             return false
         }
     }
@@ -51,14 +53,76 @@ enum GlucoseAlarmEvaluation {
             return latestMgDL >= thresholdMgDL + recoveryMarginMgDL
         case .high:
             return latestMgDL <= thresholdMgDL - recoveryMarginMgDL
-        case .carbsRequired:
+        case .carbsRequired,
+             .fallingFast,
+             .risingFast:
             return false
         }
     }
 
-    /// Urgent low, low and high alarms for the latest reading. Updates `firing`.
+    /// Window the rate is measured over, ending at the latest reading.
+    static let rateWindow: TimeInterval = 15 * 60
+    /// Shortest span the rate is computed over. Rejects single-reading jumps.
+    static let minimumRateSpan: TimeInterval = 10 * 60
+    /// 5 mg/dL per 5 minutes recovery margin before a fired rate alert retracts.
+    static let rateRecoveryMarginMgDLPer5Minutes: Decimal = 5
+
+    /// Glucose rate of change in mg/dL per 5 minutes (negative = falling) between the
+    /// newest reading and the oldest one within `rateWindow` of it. Nil with
+    /// fewer than 3 readings, a span under `minimumRateSpan`, or when the
+    /// latest reading no longer moves in the rate's direction. `readings` is
+    /// newest first.
+    static func rateMgDLPer5Minutes(readings: [(date: Date, glucose: Decimal)]) -> Decimal? {
+        guard let newest = readings.first else { return nil }
+        let windowed = readings.filter { newest.date.timeIntervalSince($0.date) <= rateWindow }
+        guard windowed.count >= 3, let oldest = windowed.last else { return nil }
+        let span = newest.date.timeIntervalSince(oldest.date)
+        guard span >= minimumRateSpan else { return nil }
+        let rate = (newest.glucose - oldest.glucose) / Decimal(span / (5 * 60))
+        let latestDelta = windowed[0].glucose - windowed[1].glucose
+        guard rate != 0, latestDelta != 0, (rate > 0) == (latestDelta > 0) else { return nil }
+        return rate
+    }
+
+    /// Falling Fast breaches at or below -threshold while glucose is at or
+    /// below its limit, Rising Fast at or above threshold while glucose is at
+    /// or above its limit. Level-driven types never breach here.
+    static func rateBreached(
+        type: GlucoseAlertType,
+        rateMgDLPer5Minutes: Decimal?,
+        thresholdMgDLPer5Minutes: Decimal,
+        latestMgDL: Decimal,
+        glucoseLimitMgDL: Decimal?
+    ) -> Bool {
+        guard let rateMgDLPer5Minutes else { return false }
+        switch type {
+        case .fallingFast:
+            return rateMgDLPer5Minutes <= -thresholdMgDLPer5Minutes && latestMgDL <= (glucoseLimitMgDL ?? latestMgDL)
+        case .risingFast:
+            return rateMgDLPer5Minutes >= thresholdMgDLPer5Minutes && latestMgDL >= (glucoseLimitMgDL ?? latestMgDL)
+        default: return false
+        }
+    }
+
+    /// Retracts once the rate slows by the margin, or can no longer be
+    /// computed.
+    static func rateShouldRetract(
+        type: GlucoseAlertType,
+        rateMgDLPer5Minutes: Decimal?,
+        thresholdMgDLPer5Minutes: Decimal
+    ) -> Bool {
+        guard let rateMgDLPer5Minutes else { return true }
+        switch type {
+        case .fallingFast: return rateMgDLPer5Minutes > -thresholdMgDLPer5Minutes + rateRecoveryMarginMgDLPer5Minutes
+        case .risingFast: return rateMgDLPer5Minutes < thresholdMgDLPer5Minutes - rateRecoveryMarginMgDLPer5Minutes
+        default: return false
+        }
+    }
+
+    /// Urgent low, low, high, Falling Fast and Rising Fast alarms for the latest reading. Updates `firing`.
     static func evaluateReading(
         latestMgDL: Decimal,
+        rateMgDLPer5Minutes: Decimal?,
         alarms: [GlucoseAlert],
         configuration: GlucoseAlertConfiguration,
         firing: inout Set<UUID>,
@@ -69,16 +133,44 @@ enum GlucoseAlarmEvaluation {
         // Iterate in type priority order so we can suppress lesser low-family
         // alarms when a more severe one is firing (urgent low > low). Without
         // this, glucose=60 with both urgent-low (54) AND low (70) configured
-        // would surface two in-app alerts for the same low event.
+        // would surface two in-app alerts for the same low event. Falling
+        // Fast is likewise suppressed while either low alarm is firing, and
+        // Rising Fast while High is.
         let sorted = alarms.sorted { $0.type.priority < $1.type.priority }
         var urgentLowFiring = false
+        var lowFiring = false
+        var highFiring = false
         for alarm in sorted where alarm.type.isReadingDriven {
             if alarm.type == .low, urgentLowFiring {
                 retractIfFiring(alarm, firing: &firing, actions: &actions)
                 continue
             }
+            if alarm.type == .fallingFast, urgentLowFiring || lowFiring {
+                retractIfFiring(alarm, firing: &firing, actions: &actions)
+                continue
+            }
+            if alarm.type == .risingFast, highFiring {
+                retractIfFiring(alarm, firing: &firing, actions: &actions)
+                continue
+            }
             if isEligible(alarm, at: now, configuration: configuration, timeZone: timeZone) {
-                if breached(type: alarm.type, latestMgDL: latestMgDL, thresholdMgDL: alarm.thresholdMgDL) {
+                if alarm.type.isRateDriven {
+                    if rateBreached(
+                        type: alarm.type,
+                        rateMgDLPer5Minutes: rateMgDLPer5Minutes,
+                        thresholdMgDLPer5Minutes: alarm.thresholdMgDL,
+                        latestMgDL: latestMgDL,
+                        glucoseLimitMgDL: alarm.glucoseLimitMgDL
+                    ) {
+                        fireIfNeeded(alarm, valueMgDL: latestMgDL, firing: &firing, actions: &actions)
+                    } else if rateShouldRetract(
+                        type: alarm.type,
+                        rateMgDLPer5Minutes: rateMgDLPer5Minutes,
+                        thresholdMgDLPer5Minutes: alarm.thresholdMgDL
+                    ) {
+                        retractIfFiring(alarm, firing: &firing, actions: &actions)
+                    }
+                } else if breached(type: alarm.type, latestMgDL: latestMgDL, thresholdMgDL: alarm.thresholdMgDL) {
                     fireIfNeeded(alarm, valueMgDL: latestMgDL, firing: &firing, actions: &actions)
                 } else if shouldRetract(type: alarm.type, latestMgDL: latestMgDL, thresholdMgDL: alarm.thresholdMgDL) {
                     retractIfFiring(alarm, firing: &firing, actions: &actions)
@@ -88,6 +180,12 @@ enum GlucoseAlarmEvaluation {
             }
             if alarm.type == .urgentLow, firing.contains(alarm.id) {
                 urgentLowFiring = true
+            }
+            if alarm.type == .low, firing.contains(alarm.id) {
+                lowFiring = true
+            }
+            if alarm.type == .high, firing.contains(alarm.id) {
+                highFiring = true
             }
         }
         return actions
