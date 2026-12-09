@@ -3,6 +3,13 @@ import WatchKit
 /// The CGM wakes the app through Bluetooth; each wake is held long enough for the sensor's re-connect, which keeps the
 /// process past the sensor's advertising tail.
 final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
+    /// While the watch holds the pump it loops and runs Boost on its own readings, so Bluetooth wakes skip
+    /// sending heart rate and steps; the activity's own background refresh still sends them, less often.
+    private var phoneNeedsActivity: Bool {
+        guard let host = WatchLoanRuntime.host, case .holding = host.state else { return true }
+        return false
+    }
+
     /// Kept, not just their identities: WatchKit can hand a task over again, and completing one twice crashes.
     private var completed: [WKRefreshBackgroundTask] = []
     private static let bluetoothHold: TimeInterval = 25
@@ -50,7 +57,7 @@ final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
                 }
                 WatchCGMHost.shared.recheckAcquisition()
                 // also a chance for heart rate and steps (at most once a minute); not waited for
-                WatchActivityMonitor.shared.sensorDidWake()
+                if phoneNeedsActivity { WatchActivityMonitor.shared.sensorDidWake() }
                 // and the complications' refresh: the phone's latest context, then a new snapshot
                 Task { @MainActor in
                     await WatchBackgroundRefresh.refresh()
@@ -79,7 +86,7 @@ final class TrioWatchAppDelegate: NSObject, WKApplicationDelegate {
             let since = Date()
             heldSince = since
             // The sensor's wake, about every 5 min: send heart rate and steps while the wake is held
-            WatchActivityMonitor.shared.sensorDidWake()
+            if phoneNeedsActivity { WatchActivityMonitor.shared.sensorDidWake() }
             // the system may grant less than the hold: the task ends then, not later, and the grant is logged
             task.expirationHandler = { [weak self, weak task] in
                 let expire = {

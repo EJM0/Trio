@@ -71,6 +71,8 @@ extension WatchLoanHost {
     /// The CGM manager's new readings: store, check glucose alarms, then loop once.
     func receiveReadings(_ readings: [BloodGlucose]) async {
         await loaded.value
+        // the lent sensor's readings: a loan the Fallback Loop started goes back once the phone is back
+        ownReadingsArrived(readings, sensorProblem: false)
         guard let snapshot, readsGlucose else { return }
         let previous = (snapshot.oref.glucose + records.snapshot.glucose).map(\.dateString).max()
         let kept: [BloodGlucose]

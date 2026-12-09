@@ -29,16 +29,6 @@ struct GlucoseTrendView: View {
         loanValues != nil ? Self.degrees(for: loanTrend) : rotationDegrees
     }
 
-    private var trendCutouts: Int {
-        switch loanValues != nil ? loanTrend : state.trend {
-        case "DoubleDown",
-             "DoubleUp": 1
-        case "TripleDown",
-             "TripleUp": 2
-        default: 0
-        }
-    }
-
     /// The arrow's angle for a trend: up is -90, flat 0, down 90.
     static func degrees(for trend: String?) -> Double {
         switch trend {
