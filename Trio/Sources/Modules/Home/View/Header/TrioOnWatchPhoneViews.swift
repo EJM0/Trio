@@ -649,14 +649,12 @@ struct TrioOnWatchStartOverlay<Ring: View>: View {
 }
 
 enum TrioOnWatchStyle {
-    static var glow: Color { TrioTheme.shared.palette.watchGlow }
-    static var gradient: LinearGradient {
-        LinearGradient(
-            colors: TrioTheme.shared.palette.watchGradient,
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
+    static let glow = Color(red: 0.62, green: 0.42, blue: 0.98)
+    static let gradient = LinearGradient(
+        colors: [Color(red: 0.72, green: 0.34, blue: 1), Color(red: 0.26, green: 0.73, blue: 0.91)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
     /// The watch from band end to band end.
     static let watchHeight: CGFloat = 270
     static let caseWidth: CGFloat = 168

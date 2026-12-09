@@ -58,13 +58,10 @@ extension Color {
     static let loopYellow = Color("LoopYellow")
     static let loopRed = Color("LoopRed")
     static let loopManualTemp = Color("ManualTempBasal")
-    // Themed (Settings > Features > Color Theme): with the default theme these are the asset colors.
-    static var bgDarkBlue: Color { TrioTheme.shared.palette.backgroundTop }
-    static var bgDarkerDarkBlue: Color { TrioTheme.shared.palette.backgroundBottom }
-    static var chart: Color { TrioTheme.shared.palette.card }
-    static var tabBar: Color { TrioTheme.shared.palette.accent }
-    /// Trio's own accent, never themed: for the screens and charts of the algorithm, which keep Trio's colors.
-    static let algorithmTint = Color("TabBar")
+    static let bgDarkBlue = Color("Background_DarkBlue")
+    static let bgDarkerDarkBlue = Color("Background_DarkerDarkBlue")
+    static let chart = Color("Chart")
+    static let tabBar = Color("TabBar")
     //   static let insulin = Color("Insulin")
     static let uam = Color("UAM")
     static let zt = Color("ZT")

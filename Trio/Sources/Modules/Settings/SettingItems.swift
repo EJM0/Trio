@@ -349,18 +349,6 @@ enum SettingItems {
             path: ["Features", "App Icons"]
         ),
         SettingItem(
-            title: "Color Theme",
-            view: .colorTheme,
-            searchContents: [
-                "Base Color",
-                "Color Spacing",
-                "Background Darkness",
-                "Tint Background with Base Color",
-                "Match App Icon to Theme"
-            ],
-            path: ["Features", "Color Theme"]
-        ),
-        SettingItem(
             title: "App Diagnostics",
             view: .appDiagnostics,
             searchContents: ["Anonymized Data Sharing"],

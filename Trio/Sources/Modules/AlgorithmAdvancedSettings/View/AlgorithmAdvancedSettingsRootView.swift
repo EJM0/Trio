@@ -27,7 +27,7 @@ extension AlgorithmAdvancedSettings {
                         }
                     }
 
-                ).listRowBackground(Color.algorithmTint)
+                ).listRowBackground(Color.tabBar)
 
                 SettingInputSection(
                     decimalValue: $state.maxDailySafetyMultiplier,

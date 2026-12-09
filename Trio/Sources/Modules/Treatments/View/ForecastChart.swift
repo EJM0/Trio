@@ -114,7 +114,7 @@ struct ForecastChart: View {
 
             if let selectedGlucose {
                 RuleMark(x: .value("Selection", selectedGlucose.date ?? Date.now, unit: .minute))
-                    .foregroundStyle(Color.algorithmTint)
+                    .foregroundStyle(Color.tabBar)
                     .lineStyle(.init(lineWidth: 2))
                     .annotation(
                         position: .top,

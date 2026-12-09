@@ -25,7 +25,7 @@ extension Main {
 
                     Text("Trio v\(versionNumber)")
                         .fontWeight(.heavy)
-                        .foregroundStyle(TrioTheme.shared.palette.brandText)
+                        .foregroundStyle(Color(red: 148 / 255, green: 102 / 255, blue: 234 / 255))
                         .padding(.vertical)
 
                     if showError {
@@ -100,13 +100,11 @@ struct AnimatedTrioLogo: View {
     @State private var spread: CGFloat = Self.gap
 
     var body: some View {
-        // the leaves in the theme's colors (Trio's icon colors by default)
-        let leafColors = TrioTheme.shared.palette.logoLeaves
         ZStack {
             ForEach(TrioLeaf.all.indices, id: \.self) { index in
                 let leaf = TrioLeaf.all[index]
                 TrioLeafShape(points: leaf.points, axis: leaf.axis, spread: spread)
-                    .fill(LinearGradient(colors: leafColors[index], startPoint: leaf.start, endPoint: leaf.end))
+                    .fill(LinearGradient(colors: leaf.colors, startPoint: leaf.start, endPoint: leaf.end))
             }
         }
         .aspectRatio(TrioLeafShape.bounds.width / TrioLeafShape.bounds.height, contentMode: .fit)
@@ -160,7 +158,7 @@ private struct TrioLeafShape: Shape {
 private struct TrioLeaf {
     let points: [CGFloat]
     let axis: CGVector
-    // colors: TrioTheme's `logoLeaves`, in this order
+    let colors: [Color]
     let start: UnitPoint
     let end: UnitPoint
 
@@ -168,18 +166,30 @@ private struct TrioLeaf {
         TrioLeaf(
             points: magenta,
             axis: CGVector(dx: 0.806, dy: 0.593),
+            colors: [
+                Color(red: 98 / 255, green: 187 / 255, blue: 253 / 255),
+                Color(red: 209 / 255, green: 43 / 255, blue: 247 / 255)
+            ],
             start: UnitPoint(x: 0.954, y: 1.055),
             end: UnitPoint(x: 0.429, y: 0.962)
         ),
         TrioLeaf(
             points: cyan,
             axis: CGVector(dx: -0.915, dy: 0.404),
+            colors: [
+                Color(red: 36 / 255, green: 157 / 255, blue: 250 / 255),
+                Color(red: 49 / 255, green: 241 / 255, blue: 252 / 255)
+            ],
             start: UnitPoint(x: -0.042, y: 0.841),
             end: UnitPoint(x: 0.024, y: 0.254)
         ),
         TrioLeaf(
             points: blue,
             axis: CGVector(dx: 0.102, dy: -0.995),
+            colors: [
+                Color(red: 81 / 255, green: 179 / 255, blue: 250 / 255),
+                Color(red: 107 / 255, green: 112 / 255, blue: 240 / 255)
+            ],
             start: UnitPoint(x: 0.807, y: 0.687),
             end: UnitPoint(x: 0.225, y: 0.437)
         )

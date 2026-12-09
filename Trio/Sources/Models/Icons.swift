@@ -22,40 +22,18 @@ enum Icon_: String, CaseIterable, Identifiable {
     @Published private(set) var appIcon: Icon_
 
     init() {
-        // An icon removed or renamed in a later build falls back to the primary one; so does a color theme's
-        // icon, which is Trio's icon recolored.
+        // An icon removed or renamed in a later build falls back to the primary one.
         appIcon = UIApplication.shared.alternateIconName.flatMap(Icon_.init(rawValue:)) ?? .primary
     }
 
     func setAlternateAppIcon(icon: Icon_) {
-        // Picking an icon by hand ends the color theme's icon.
-        TrioTheme.shared.update { $0.matchesAppIcon = false }
-        let name = icon == .primary ? nil : icon.rawValue
-        guard name != UIApplication.shared.alternateIconName else {
-            appIcon = icon
-            return
-        }
+        guard icon != appIcon else { return }
         Task {
             do {
-                try await UIApplication.shared.setAlternateIconName(name)
+                try await UIApplication.shared.setAlternateIconName(icon == .primary ? nil : icon.rawValue)
                 appIcon = icon
             } catch {
                 warning(.ui, "Changing the app icon failed", error: error)
-            }
-        }
-    }
-
-    /// Shows the color theme's icon: Trio's icon recolored (`ThemeIcon`), or Trio's own for nil. iOS tells the
-    /// user every time the icon changes, so this is called once the theme is chosen, not while it is dragged.
-    func setThemeIcon(_ name: String?) {
-        guard name != UIApplication.shared.alternateIconName,
-              UIApplication.shared.supportsAlternateIcons else { return }
-        Task {
-            do {
-                try await UIApplication.shared.setAlternateIconName(name)
-                appIcon = .primary
-            } catch {
-                warning(.ui, "Changing the app icon to the color theme's failed", error: error)
             }
         }
     }

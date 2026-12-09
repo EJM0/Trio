@@ -28,7 +28,6 @@ enum Screen: Identifiable, Hashable {
     case alarmWindows
     case mealSettings
     case iconConfig
-    case colorTheme
     case overrideConfig
     case statistics
     case watch
@@ -141,8 +140,6 @@ extension Screen {
             MealSettings.RootView(resolver: resolver)
         case .iconConfig:
             IconConfig.RootView(resolver: resolver)
-        case .colorTheme:
-            ColorThemeView()
         case .overrideConfig:
             Adjustments.RootView(resolver: resolver)
         case .watch:
