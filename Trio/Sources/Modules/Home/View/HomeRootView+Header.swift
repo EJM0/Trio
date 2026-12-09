@@ -83,7 +83,8 @@ extension Home.RootView {
             cgmProgress: state.cgmProgressHighlight,
             cgmStatus: state.cgmDisplayState,
             cgmSensorExpiresAt: state.cgmSensorExpiresAt,
-            cgmWarmupEndsAt: state.cgmWarmupEndsAt
+            cgmWarmupEndsAt: state.cgmWarmupEndsAt,
+            isTagHidden: isChartReadoutVisible
         )
     }
 

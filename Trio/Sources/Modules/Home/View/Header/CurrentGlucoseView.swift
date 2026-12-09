@@ -21,6 +21,8 @@ struct CurrentGlucoseView: View {
     var cgmSensorExpiresAt: Date?
     /// Wall-clock end of the warmup window. Drives the warmup countdown tag.
     var cgmWarmupEndsAt: Date?
+    /// Fades the tag out while the chart readout covers the row it hangs into.
+    var isTagHidden = false
 
     @State private var rotationDegrees: Double = 0.0
 
@@ -103,6 +105,7 @@ struct CurrentGlucoseView: View {
             if let tag = tagLabel, !trendIsDownward {
                 SensorStatusTagView(text: tag.text, theme: tag.theme, iconSystemName: tag.icon)
                     .offset(y: 14)
+                    .opacity(isTagHidden ? 0 : 1)
                     .zIndex(1)
             }
         }
