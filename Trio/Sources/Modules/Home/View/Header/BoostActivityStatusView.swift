@@ -38,7 +38,10 @@ struct BoostActivityStatusView: View {
                     ReasoningView(
                         reasoning: reasoning,
                         activityMap: snapshot.activityInputs.map {
-                            ActivityMapView(inputs: $0, motion: snapshot.motion, current: state, units: units)
+                            ActivityMapView(
+                                inputs: $0, motion: snapshot.motion, current: state, customName: snapshot.customName,
+                                previous: snapshot.activityDebounce?.shown, units: units
+                            )
                         },
                         detectorSeries: snapshot.detectorWatchSeries,
                         activityColor: activityColor,
@@ -100,7 +103,7 @@ struct BoostActivityStatusView: View {
 
     private var state: ExerciseState? { ExerciseState(rawValue: snapshot.exerciseState) }
 
-    private var activityLabel: String { state?.label ?? ExerciseState.normal.label }
+    private var activityLabel: String { snapshot.customName ?? (state ?? .normal).label }
 
     /// Orange adds insulin, green takes it away, grey is a state that only says data is missing.
     private var activityColor: Color {
@@ -196,6 +199,7 @@ private extension ExerciseState {
         case .hrUnavailable: String(localized: "No heart rate")
         case .stepsUnknown: String(localized: "Steps unknown")
         case .normal: String(localized: "Normal")
+        case .custom: String(localized: "Own state")
         }
     }
 
@@ -206,7 +210,8 @@ private extension ExerciseState {
         case .active,
              .lightAerobic,
              .moderateAerobic: .green
-        case .vigorousAerobic: .mint
+        case .custom,
+             .vigorousAerobic: .mint
         case .resistance,
              .stress: .purple
         case .hrElevated: .cyan
@@ -360,6 +365,8 @@ private struct ActivityMapView: View {
     let inputs: ActivityInputs
     let motion: BoostMotion?
     let current: ExerciseState?
+    let customName: String?
+    let previous: ActivityResult?
     let units: GlucoseUnits
 
     private let columns = 80
@@ -389,7 +396,12 @@ private struct ActivityMapView: View {
     private func result(steps: Double, hr: Double) -> ActivityResult {
         let read = ActivityStateMap.classify(inputs, steps15: steps, avgHr: hr)
         guard let motion else { return read }
-        return BoostActivitySensor.withMotion(read, motion: motion, activityPct: t.activityPct, inBed: inputs.asleep)
+        return ActivityClassifier.withCustom(
+            BoostActivitySensor.withMotion(
+                read, motion: motion, activityPct: t.activityPct, target: t.activeTarget, inBed: inputs.asleep
+            ),
+            inputs: ActivityStateMap.scenario(inputs, steps15: steps, avgHr: hr), motion: motion, previous: previous
+        )
     }
 
     /// Rows from the highest heart rate down, then the no-heart-rate strip; with heart rate off, the strip alone.
@@ -530,7 +542,8 @@ private struct ActivityMapView: View {
             let row = hrOn ? min(Int(centre.y / cellHeight), rows - 1) : 0
             let column = min(Int(centre.x / cellWidth), columns - 1)
             guard cells[row][column].state == state, hypot(centre.x - dot.x, centre.y - dot.y) > 40 else { continue }
-            context.draw(text(state.label, .caption2.weight(.semibold), color: state.color), at: centre)
+            let name = cells[row][column].customName ?? state.label
+            context.draw(text(name, .caption2.weight(.semibold), color: state.color), at: centre)
         }
 
         // where the person is: a ringed dot with its state beside it
@@ -543,7 +556,7 @@ private struct ActivityMapView: View {
         context.fill(marker, with: .color(.white))
         context.stroke(marker, with: .color(colour), lineWidth: 3)
         if let current {
-            let name = text(current.label, .caption2.weight(.bold), color: .white)
+            let name = text(customName ?? current.label, .caption2.weight(.bold), color: .white)
             let measured = name.measure(in: CGSize(width: 200, height: 40))
             let pill = CGSize(width: measured.width + 12, height: measured.height + 4)
             let left = dot.x + 14 + pill.width > width
@@ -569,7 +582,7 @@ private struct ActivityMapView: View {
             ForEach(seen, id: \.state) { cell in
                 HStack(spacing: 6) {
                     Circle().fill(cell.state.color.opacity(0.6)).frame(width: 9, height: 9)
-                    Text(cell.state.label).fontWeight(cell.state == current ? .bold : .regular)
+                    Text(cell.customName ?? cell.state.label).fontWeight(cell.state == current ? .bold : .regular)
                     Text(effect(cell)).foregroundStyle(.secondary)
                 }
                 .font(.caption)

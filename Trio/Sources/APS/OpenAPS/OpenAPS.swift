@@ -301,6 +301,7 @@ final class OpenAPS {
         // persist its ML ring buffer only on a real cycle, never on a bolus-calculator preview.
         let boostV1Context = BoostV1CycleContext.from(
             pumpHistory: pumpHistory,
+            carbs: carbs,
             clock: determinationTime,
             persistState: !simulation
         )

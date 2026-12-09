@@ -63,6 +63,10 @@ extension Settings {
         @Published var boostV6PreMealEnabled: Bool = false
         @Published var boostV6PreMealTargetMgdl: Decimal = 72
         @Published var boostV6PreMealLeadMin: Decimal = 60
+        @Published var boostPreWorkoutEnabled: Bool = false
+        @Published var boostPreWorkoutTarget: Decimal = 140
+        @Published var boostPreWorkoutLeadMin: Decimal = 90
+        @Published var boostPreWorkoutMaxMin: Decimal = 120
         @Published var boostActivitySteps5: Decimal = 420
         @Published var boostActivitySteps15: Decimal = 800
         @Published var boostActivitySteps30: Decimal = 1200
@@ -70,6 +74,13 @@ extension Settings {
         @Published var boostActivityPct: Decimal = 80
         @Published var boostInactivitySteps: Decimal = 500
         @Published var boostInactivityPct: Decimal = 130
+        @Published var boostActivityTargetsEnabled: Bool = false
+        @Published var boostActivityTarget: Decimal = 150
+        @Published var boostVigorousPct: Decimal = 70
+        @Published var boostVigorousTarget: Decimal = 150
+        @Published var boostStrengthPct: Decimal = 100
+        @Published var boostStrengthTarget: Decimal = 160
+        @Published var boostCustomActivities: [CustomActivity] = []
         @Published var boostHrIntegrationEnabled: Bool = false
         @Published var boostHrMaxBpm: Decimal = 180
         @Published var boostHrRestingBpm: Decimal = 60
@@ -167,6 +178,10 @@ extension Settings {
             subscribePreferencesSetting(\.boostV6PreMealTargetMgdl, on: $boostV6PreMealTargetMgdl) {
                 boostV6PreMealTargetMgdl = $0 }
             subscribePreferencesSetting(\.boostV6PreMealLeadMin, on: $boostV6PreMealLeadMin) { boostV6PreMealLeadMin = $0 }
+            subscribePreferencesSetting(\.boostPreWorkoutEnabled, on: $boostPreWorkoutEnabled) { boostPreWorkoutEnabled = $0 }
+            subscribePreferencesSetting(\.boostPreWorkoutTarget, on: $boostPreWorkoutTarget) { boostPreWorkoutTarget = $0 }
+            subscribePreferencesSetting(\.boostPreWorkoutLeadMin, on: $boostPreWorkoutLeadMin) { boostPreWorkoutLeadMin = $0 }
+            subscribePreferencesSetting(\.boostPreWorkoutMaxMin, on: $boostPreWorkoutMaxMin) { boostPreWorkoutMaxMin = $0 }
             subscribePreferencesSetting(\.boostActivitySteps5, on: $boostActivitySteps5) { boostActivitySteps5 = $0 }
             subscribePreferencesSetting(\.boostActivitySteps15, on: $boostActivitySteps15) { boostActivitySteps15 = $0 }
             subscribePreferencesSetting(\.boostActivitySteps30, on: $boostActivitySteps30) { boostActivitySteps30 = $0 }
@@ -174,6 +189,14 @@ extension Settings {
             subscribePreferencesSetting(\.boostActivityPct, on: $boostActivityPct) { boostActivityPct = $0 }
             subscribePreferencesSetting(\.boostInactivitySteps, on: $boostInactivitySteps) { boostInactivitySteps = $0 }
             subscribePreferencesSetting(\.boostInactivityPct, on: $boostInactivityPct) { boostInactivityPct = $0 }
+            subscribePreferencesSetting(\.boostActivityTargetsEnabled, on: $boostActivityTargetsEnabled) {
+                boostActivityTargetsEnabled = $0 }
+            subscribePreferencesSetting(\.boostActivityTarget, on: $boostActivityTarget) { boostActivityTarget = $0 }
+            subscribePreferencesSetting(\.boostVigorousPct, on: $boostVigorousPct) { boostVigorousPct = $0 }
+            subscribePreferencesSetting(\.boostVigorousTarget, on: $boostVigorousTarget) { boostVigorousTarget = $0 }
+            subscribePreferencesSetting(\.boostStrengthPct, on: $boostStrengthPct) { boostStrengthPct = $0 }
+            subscribePreferencesSetting(\.boostStrengthTarget, on: $boostStrengthTarget) { boostStrengthTarget = $0 }
+            subscribePreferencesSetting(\.boostCustomActivities, on: $boostCustomActivities) { boostCustomActivities = $0 }
             subscribePreferencesSetting(\.boostHrIntegrationEnabled, on: $boostHrIntegrationEnabled) {
                 boostHrIntegrationEnabled = $0 }
             subscribePreferencesSetting(\.boostHrMaxBpm, on: $boostHrMaxBpm) { boostHrMaxBpm = $0 }

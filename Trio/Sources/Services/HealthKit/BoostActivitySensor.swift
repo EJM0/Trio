@@ -188,7 +188,7 @@ final class BoostActivitySensor: @unchecked Sendable {
         // Health's (BoostStepCalibration), so one day's reading does not move the zones. Off, the value set there.
         let resting = d(prefs.boostHrRestingBpm)
         _ = restingForCalc
-        let thresholds = ActivityThresholds(
+        var thresholds = ActivityThresholds(
             steps5: Int(d(prefs.boostActivitySteps5)),
             steps15: Int(d(prefs.boostActivitySteps15)),
             steps30: Int(d(prefs.boostActivitySteps30)),
@@ -201,6 +201,18 @@ final class BoostActivitySensor: @unchecked Sendable {
             hrStressDetection: prefs.boostHrStressDetection,
             hrIntegrationEnabled: prefs.boostHrIntegrationEnabled
         )
+        // With activity targets off every state's target is 0, none, so neither dosing nor the status sheet has one.
+        let targetsOn = prefs.boostActivityTargetsEnabled
+        thresholds.activeTarget = targetsOn ? d(prefs.boostActivityTarget) : 0
+        thresholds.vigorousPct = d(prefs.boostVigorousPct)
+        thresholds.vigorousTarget = targetsOn ? d(prefs.boostVigorousTarget) : 0
+        thresholds.strengthPct = d(prefs.boostStrengthPct)
+        thresholds.strengthTarget = targetsOn ? d(prefs.boostStrengthTarget) : 0
+        thresholds.custom = prefs.boostCustomActivities.map {
+            var state = $0
+            if !targetsOn { state.target = 0 }
+            return state
+        }
         // 2) Sleep state machine — uses the LEARNED night window + resting HR once enough
         // sessions exist (AAPS SleepHistoryTracker.aggregate → effective values feed the
         // detector; the night-mode clock window itself stays configured). Below the learning
@@ -397,14 +409,20 @@ final class BoostActivitySensor: @unchecked Sendable {
             thresholds: thresholds
         )
         let classified = ActivityClassifier.classify(activityInputs)
-        let read = Self.withMotion(classified, motion: motion, activityPct: thresholds.activityPct, inBed: inBed)
+        let previousDebounce = prev.flatMap { now.timeIntervalSince($0.updatedAt) <= 900 ? $0.activityDebounce : nil }
+        let read = ActivityClassifier.withCustom(
+            Self.withMotion(
+                classified, motion: motion, activityPct: thresholds.activityPct, target: thresholds.activeTarget, inBed: inBed
+            ),
+            inputs: activityInputs, motion: motion, previous: previousDebounce?.shown
+        )
         // Steadied across refreshes (ActivityDebouncer): states that add insulin are confirmed first and end at once,
         // exercise ends slowly. A snapshot over 15 minutes old starts the timers afresh.
         let debounce = ActivityDebouncer.step(
             raw: read,
             steps15: steps15,
             thresholds: thresholds,
-            previous: prev.flatMap { now.timeIntervalSince($0.updatedAt) <= 900 ? $0.activityDebounce : nil },
+            previous: previousDebounce,
             nowMs: nowMs
         )
         let steadied = debounce.shown
@@ -562,6 +580,7 @@ final class BoostActivitySensor: @unchecked Sendable {
         let watchAwake = held.awake
         snap.watchAwake = watchAwake
         snap.watchAwakeSince = held.since.map { Date(timeIntervalSince1970: $0 / 1000) }
+        snap.customName = activity.customName
         snap.activityInputs = activityInputs
         snap.activityDebounce = debounce
         if let wait = Self.steadiedNote(read: read, shown: steadied, debounce: debounce, thresholds: thresholds, nowMs: nowMs) {
@@ -582,7 +601,7 @@ final class BoostActivitySensor: @unchecked Sendable {
 
         debug(
             .healthKit,
-            "BoostActivitySensor: steps5/15/30/60=\(steps5)/\(steps15)/\(Int(steps30))/\(steps60) motion=\(motion) night=\(night.map { "health \($0.startMinute)-\($0.wakeMinute)" } ?? "detector") hr=\(Int(latestHr)) rhr=\(Int(restingHr)) state=\(activity.state.rawValue)\(activity == read ? "" : " held(\(read.state.rawValue))") asleep=\(asleep) postEx=\(recovery.inRecoveryWindow) gate=\(raiseGateOpen)\(watchAwake ? " watchAwake" : watchReading ? " watchAwake(holding)" : "")\(sleepSignals.boundaryHold ? " boundaryHold" : "")\(stepsAvailable ? "" : " steps:UNAVAILABLE") health=\(healthRead ? "read" : "locked") feeds=\(extraFeedsDose ? "dose" : watchDoses ? "watch" : "shadow") hk60=\(stepSums[3].map { String(Int($0)) } ?? "-") \(feeds.note)"
+            "BoostActivitySensor: steps5/15/30/60=\(steps5)/\(steps15)/\(Int(steps30))/\(steps60) motion=\(motion) night=\(night.map { "health \($0.startMinute)-\($0.wakeMinute)" } ?? "detector") hr=\(Int(latestHr)) rhr=\(Int(restingHr)) state=\(activity.customName ?? activity.state.rawValue)\(activity == read ? "" : " held(\(read.state.rawValue))") asleep=\(asleep) postEx=\(recovery.inRecoveryWindow) gate=\(raiseGateOpen)\(watchAwake ? " watchAwake" : watchReading ? " watchAwake(holding)" : "")\(sleepSignals.boundaryHold ? " boundaryHold" : "")\(stepsAvailable ? "" : " steps:UNAVAILABLE") health=\(healthRead ? "read" : "locked") feeds=\(extraFeedsDose ? "dose" : watchDoses ? "watch" : "shadow") hk60=\(stepSums[3].map { String(Int($0)) } ?? "-") \(feeds.note)"
         )
         debug(
             .healthKit,
@@ -1072,9 +1091,13 @@ final class BoostActivitySensor: @unchecked Sendable {
 
     /// Movement the step counts miss, and stillness they can't prove: running or cycling is exercise without its steps
     /// (a bike shows almost none), and any movement holds the inactivity raise off, as a car ride is not rest.
-    static func withMotion(_ result: ActivityResult, motion: BoostMotion, activityPct: Double, inBed: Bool) -> ActivityResult {
+    static func withMotion(
+        _ result: ActivityResult, motion: BoostMotion, activityPct: Double, target: Double? = nil, inBed: Bool
+    ) -> ActivityResult {
         if motion >= .cycling, !result.exerciseActive, !inBed {
-            return ActivityResult(state: .active, profilePercent: activityPct, targetBgMgdl: 150, exerciseActive: true)
+            return ActivityResult(
+                state: .active, profilePercent: activityPct, targetBgMgdl: target == 0 ? nil : target ?? 150, exerciseActive: true
+            )
         }
         if motion >= .automotive, result.state == .inactive {
             return ActivityResult(state: .normal, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)

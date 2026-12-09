@@ -464,3 +464,73 @@ final class ActivityDebouncerTests: XCTestCase {
         )
     }
 }
+
+/// The person's own states and the editable built-in ones (Trio).
+final class CustomActivityTests: XCTestCase {
+    private func inputs(
+        _ steps: [Int], hr: Double = 90, asleep: Bool = false, custom: [CustomActivity]
+    ) -> ActivityInputs {
+        var t = ActivityThresholds(activityPct: 85, hrIntegrationEnabled: true)
+        t.custom = custom
+        return ActivityInputs(
+            steps5: steps[0], steps15: steps[1], steps30: steps[2], steps60: steps[3], avgHeartRate: hr,
+            inNightWindow: false, asleep: asleep, sleepInActive: false, raiseGateOpen: true, stepsAvailable: true,
+            thresholds: t
+        )
+    }
+
+    private func read(_ i: ActivityInputs, _ motion: BoostMotion, previous: ActivityResult? = nil) -> ActivityResult {
+        ActivityClassifier.withCustom(ActivityClassifier.classify(i), inputs: i, motion: motion, previous: previous)
+    }
+
+    private var walking: CustomActivity {
+        var w = CustomActivity(name: "Walking", motion: .walking)
+        w.maxHr = 120
+        return w
+    }
+
+    func testWalkingReplacesActiveAndLeavesAWorkoutAlone() {
+        let brisk = [500, 1500, 3000, 4000]
+        let walk = read(inputs(brisk, custom: [walking]), .walking)
+        XCTAssertEqual(walk.customName, "Walking")
+        XCTAssertEqual([walk.profilePercent, walk.targetBgMgdl], [90, 120])
+        XCTAssertFalse(walk.exerciseActive)
+        XCTAssertEqual(read(inputs(brisk, hr: 150, custom: [walking]), .walking).state, .vigorousAerobic)
+        XCTAssertEqual(read(inputs(brisk, custom: [walking]), .running).state, .active)
+        XCTAssertEqual(read(inputs(brisk, asleep: true, custom: [walking]), .walking).state, .active)
+        XCTAssertEqual(read(inputs(brisk, custom: []), .walking).state, .active)
+    }
+
+    func testTheHoursStepsDoNotTurnAFinishedWalkIntoExercise() {
+        let after = inputs([0, 0, 900, 2500], custom: [walking])
+        XCTAssertEqual(read(after, .stationary).state, .active)
+        XCTAssertEqual(read(after, .stationary, previous: walking.result).state, .custom)
+        XCTAssertEqual(read(inputs([0, 0, 100, 900], custom: [walking]), .stationary, previous: walking.result).state, .normal)
+    }
+
+    func testAStateWithoutConditionsNeverApplies() {
+        XCTAssertEqual(read(inputs([0, 50, 300, 900], custom: [CustomActivity(name: "x")]), .walking).state, .normal)
+    }
+
+    func testDecodingFillsGapsAndNeverAddsInsulin() throws {
+        let json = #"{"name":"Garden","percent":180,"target":900,"new":1}"#
+        let state = try JSONDecoder().decode(CustomActivity.self, from: Data(json.utf8))
+        XCTAssertEqual([state.percent, state.target], [100, 200])
+        // thresholds stored before these fields existed still decode, so the snapshot survives the update
+        let old = try JSONEncoder().encode(ActivityThresholds())
+        XCTAssertNil(try JSONDecoder().decode(ActivityThresholds.self, from: old).custom)
+    }
+
+    func testEditedBuiltInStates() {
+        var t = ActivityThresholds(activityPct: 85, hrIntegrationEnabled: true)
+        t.vigorousPct = 60
+        t.vigorousTarget = 140
+        t.activeTarget = 0
+        var i = inputs([500, 1500, 3000, 4000], hr: 150, custom: [])
+        i.thresholds = t
+        XCTAssertEqual(ActivityClassifier.classify(i).profilePercent, 60)
+        XCTAssertEqual(ActivityClassifier.classify(i).targetBgMgdl, 140)
+        i.avgHeartRate = 90
+        XCTAssertNil(ActivityClassifier.classify(i).targetBgMgdl)
+    }
+}

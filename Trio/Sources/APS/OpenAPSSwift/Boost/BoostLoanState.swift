@@ -8,6 +8,8 @@ enum BoostLoanState {
         "boost_activity_snapshot_v2",
         "boost_sleep_history_v1",
         "boost_mealtime_history",
+        BoostWorkoutTimes.startsKey,
+        BoostWorkoutTimes.stateKey,
         "boost_ml_ring_buffer_v12",
         "boost_v5_persisted_state",
         "boost_v5_mode",

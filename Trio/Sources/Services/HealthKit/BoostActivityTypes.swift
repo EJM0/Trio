@@ -30,18 +30,6 @@ struct BoostStepFeeds {
     var note = ""
 }
 
-/// Core Motion's activity, ordered from still to most active: of phone and watch the more active counts.
-enum BoostMotion: Int, Codable, Comparable {
-    case unknown
-    case stationary
-    case automotive
-    case walking
-    case cycling
-    case running
-
-    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
-}
-
 /// The night window and resting heart rate Boost's sleep detection used last, and where they came from.
 struct BoostNightWindow: Codable, Equatable {
     var startMinute: Int

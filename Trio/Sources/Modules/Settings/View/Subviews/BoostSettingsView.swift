@@ -78,6 +78,44 @@ struct BoostSettingsView: BaseView {
                 }
                 .listRowBackground(Color.chart)
 
+                Section(header: Text("Pre-Workout Target")) {
+                    BoostToggleRow(
+                        title: "Enabled",
+                        info: "Raises the target before your usual workouts. Starts only while glucose is under it and the carbs and insulin on board would not take you there. A meal you enter suspends it while that meal and its insulin reach the target; a snack that does not leaves it on. A temp or override target you set stands. Boost Active only.",
+                        isOn: $state.boostPreWorkoutEnabled
+                    )
+                    if state.boostPreWorkoutEnabled {
+                        BoostGlucoseSliderRow(
+                            title: "Pre-workout target",
+                            info: "Where you want to be when the workout starts. Default: 140 mg/dL (7.8 mmol/L).",
+                            valueMgdl: $state.boostPreWorkoutTarget, rangeMgdl: 100 ... 180, units: state.units
+                        )
+                        BoostSliderRow(
+                            title: "Start before workout (min)",
+                            info: "When it begins: the earliest time before your usual workout that the target may be raised. With 90 and a workout at 18:00, from 16:30. Default: 90.",
+                            value: $state.boostPreWorkoutLeadMin, range: 30 ... 180, step: 5
+                        )
+                        BoostSliderRow(
+                            title: "Stop after (min)",
+                            info: state.boostPreWorkoutMaxMin < state.boostPreWorkoutLeadMin
+                                ?
+                                "Shorter than the start time above: your normal target can be back before the workout begins, and Boost may then give insulin. Set it at least as long."
+                                :
+                                "When it ends: the longest the target stays raised, counted from when it actually began. With 120 and a start at 16:30, until 18:30. It always ends 30 minutes after the usual workout time. Default: 120.",
+                            value: $state.boostPreWorkoutMaxMin, range: 30 ... 210, step: 5
+                        )
+                    }
+                }
+                .listRowBackground(Color.chart)
+
+                Section(
+                    header: Text("Usual Workouts"),
+                    footer: Text(
+                        "Learned from the last 60 days, updated twice a day. A day needs 3 workouts at a similar time, the last within 3 weeks. Only workouts with vigorous exercise count, which needs HR integration."
+                    )
+                ) { BoostWorkoutWeek(leadMin: state.boostPreWorkoutLeadMin) }
+                    .listRowBackground(Color.chart)
+
                 Section {
                     // Views of their own that observe the state model: a destination built inline here is not
                     // redrawn when the model changes, so its sliders moved without the values beside them updating.
@@ -116,6 +154,50 @@ struct BoostSettingsView: BaseView {
         case .shadow: String(localized: "Shadow: Boost runs and logs what it would dose without changing dosing.")
         case .active: String(localized: "Active: Boost drives the SMB.")
         }
+    }
+}
+
+/// Each weekday's usual workout and when the target before it would start, or how far learning it has come.
+private struct BoostWorkoutWeek: View {
+    let leadMin: Decimal
+
+    var body: some View {
+        let calendar = Calendar.current
+        let habits = BoostWorkoutTimes.habits
+        let seen = BoostWorkoutTimes.starts.map {
+            calendar.component(.weekday, from: Date(timeIntervalSince1970: $0 / 1000))
+        }
+        ForEach(0 ..< 7, id: \.self) { offset in
+            let weekday = (calendar.firstWeekday - 1 + offset) % 7 + 1
+            let usual = habits.filter { $0.weekday == weekday }.sorted { $0.minute < $1.minute }
+            HStack(alignment: .firstTextBaseline) {
+                Text(calendar.weekdaySymbols[weekday - 1])
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    if usual.isEmpty {
+                        Text(progress(seen.filter { $0 == weekday }.count)).foregroundStyle(.secondary)
+                    }
+                    ForEach(usual, id: \.minute) { habit in
+                        Text("Workout \(clock(habit.minute))")
+                        Text("Target raised from \(clock(habit.minute - Int(leadMin.doubleValue)))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .monospacedDigit()
+            }
+        }
+    }
+
+    private func progress(_ count: Int) -> String {
+        if count == 0 { return String(localized: "None") }
+        return count < WorkoutTimeLearner.minDays
+            ? String(localized: "Learning, \(count) of \(WorkoutTimeLearner.minDays)")
+            : String(localized: "No usual time")
+    }
+
+    private func clock(_ minute: Int) -> String {
+        let m = (minute + 1440) % 1440
+        return String(format: "%02d:%02d", m / 60, m % 60)
     }
 }
 
@@ -194,6 +276,18 @@ private struct BoostBiomarkersView: View {
             }
             .listRowBackground(Color.chart)
 
+            Section {
+                NavigationLink(destination: BoostActivityStatesView(state: state)) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Activity States")
+                            Text("What each state does, and your own ones").font(.caption).foregroundStyle(.secondary)
+                        }
+                    } icon: { Image(systemName: "figure.walk") }
+                }
+            }
+            .listRowBackground(Color.chart)
+
             Section(header: Text("Steps")) {
                 BoostSliderRow(
                     title: "Active steps / 5 min", info: BoostSettingInfo.activitySteps(5, 420),
@@ -220,19 +314,11 @@ private struct BoostBiomarkersView: View {
                 )
                 .disabled(state.boostHealthStepThresholds)
                 BoostSliderRow(
-                    title: "Activity profile %", info: BoostSettingInfo.activityPct,
-                    value: $state.boostActivityPct, range: 30 ... 150, step: 5
-                )
-                BoostSliderRow(
                     title: "Inactive steps / 60 min", info: BoostSettingInfo.inactivitySteps,
                     value: $state.boostInactivitySteps, range: 0 ... 1000, step: 25,
                     derived: stepsDerived
                 )
                 .disabled(state.boostHealthStepThresholds)
-                BoostSliderRow(
-                    title: "Inactivity profile %", info: BoostSettingInfo.inactivityPct,
-                    value: $state.boostInactivityPct, range: 100 ... 200, step: 5
-                )
             }
             .listRowBackground(Color.chart)
 
@@ -597,7 +683,7 @@ private struct BoostClockRow: View {
     }
 }
 
-private struct BoostSliderRow: View {
+struct BoostSliderRow: View {
     let title: String
     let info: String
     @Binding var value: Decimal
@@ -641,7 +727,7 @@ private struct BoostSliderRow: View {
 }
 
 /// Glucose-valued slider: stored in mg/dL, displayed and adjusted in the user's units.
-private struct BoostGlucoseSliderRow: View {
+struct BoostGlucoseSliderRow: View {
     let title: String
     let info: String
     @Binding var valueMgdl: Decimal
@@ -675,7 +761,7 @@ private struct BoostGlucoseSliderRow: View {
     }
 }
 
-private struct BoostToggleRow: View {
+struct BoostToggleRow: View {
     let title: String
     let info: String
     @Binding var isOn: Bool
@@ -781,9 +867,7 @@ private enum BoostSettingInfo {
         "Steps in \(minutes) min above which user is active. Default: \(defaultSteps)"
     }
 
-    static let activityPct = "Profile percentage when active. Default: 80"
     static let inactivitySteps = "Steps/hour below which user is inactive. Default: 500"
-    static let inactivityPct = "Profile percentage when inactive. Default: 130"
     static let hrIntegration =
         "Use heart rate data to classify exercise type (aerobic vs resistance) and confirm step-count signals. Needs heart rate in Apple Health, for example from a watch. Falls back to step-only detection if no recent HR data is available."
     static let hrMax =

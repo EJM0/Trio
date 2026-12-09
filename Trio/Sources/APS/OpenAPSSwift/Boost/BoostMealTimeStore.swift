@@ -78,3 +78,58 @@ final class BoostMealTimeStore: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(h) { defaults.set(data, forKey: key) }
     }
 }
+
+/// When workouts usually start (`WorkoutTimeLearner`), read from the Boost cycle log on the phone, and the raised
+/// target before the next one. Both go to the watch with a loan (`BoostLoanState`).
+enum BoostWorkoutTimes {
+    static let startsKey = "boost_workout_starts"
+    static let stateKey = "boost_preworkout_state"
+    private static let readAtKey = "boost.workoutStarts.readAt"
+    private static let readEvery: TimeInterval = 12 * 3600
+    private static let lock = NSLock()
+
+    /// The workouts found in the last 60 days.
+    static var starts: [Double] { UserDefaults.standard.array(forKey: startsKey) as? [Double] ?? [] }
+
+    static var habits: [WorkoutTimeLearner.Habit] {
+        WorkoutTimeLearner.habits(starts, now: Date(), calendar: .current)
+    }
+
+    static var state: PreWorkoutTarget.State? {
+        get {
+            UserDefaults.standard.data(forKey: stateKey)
+                .flatMap { try? JSONDecoder().decode(PreWorkoutTarget.State.self, from: $0) }
+        }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: stateKey) }
+    }
+
+    /// Reads the log for workouts twice a day. `ownExercise` names the person's own states that count as exercise.
+    static func refreshIfDue(ownExercise: Set<String>, now: Date = Date()) {
+        lock.lock()
+        defer { lock.unlock() }
+        let defaults = UserDefaults.standard
+        guard now.timeIntervalSince1970 - defaults.double(forKey: readAtKey) >= readEvery,
+              let url = BoostCycleLog.url, let log = try? Data(contentsOf: url) else { return }
+        struct Line: Decodable {
+            var t: Date
+            var exercise: String?
+            var exerciseName: String?
+        }
+        let exercise: Set = ["active", "lightAerobic", "moderateAerobic", "vigorousAerobic", "resistance"]
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let older = (try? Data(contentsOf: url.appendingPathExtension("1"))) ?? Data()
+        let readings = [older, log].flatMap { $0.split(separator: 0x0A) }.compactMap { data -> WorkoutTimeLearner.Reading? in
+            guard let line = try? decoder.decode(Line.self, from: data), let state = line.exercise else { return nil }
+            let own = state == "custom" && ownExercise.contains(line.exerciseName ?? "")
+            guard own || exercise.contains(state) else { return nil }
+            return .init(ms: line.t.timeIntervalSince1970 * 1000, vigorous: own || state == "vigorousAerobic")
+        }
+        let starts = WorkoutTimeLearner.merged(
+            self.starts, WorkoutTimeLearner.starts(readings), nowMs: now.timeIntervalSince1970 * 1000
+        )
+        defaults.set(starts, forKey: startsKey)
+        defaults.set(now.timeIntervalSince1970, forKey: readAtKey)
+        debug(.algorithm, "Boost workout times: \(starts.count) workouts in 60 days, habits \(habits)")
+    }
+}

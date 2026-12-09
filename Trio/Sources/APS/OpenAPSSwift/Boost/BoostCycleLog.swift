@@ -34,9 +34,13 @@ enum BoostCycleLog {
         var asleep: Bool?
         var sleepState: String?
         var exercise: String?
+        /// The person's own state's name while `exercise` is "custom".
+        var exerciseName: String?
         var activityProfilePercent: Double?
         var activityTarget: Double?
         var postExercise: Bool?
+        /// The target before a habitual workout applied; nil when not.
+        var preWorkout: Bool?
         var heartRate: Double?
         var steps30: Double?
         var stepSource: String?

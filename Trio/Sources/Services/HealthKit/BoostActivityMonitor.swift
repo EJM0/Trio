@@ -61,6 +61,11 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
         if stepsDue || heartRateDue, await calibrate(steps: stepsDue, heartRate: heartRateDue) {
             preferences = settingsManager.preferences
         }
+        if preferences.boostMode != .off {
+            let own = Set(preferences.boostCustomActivities.filter(\.isExercise).map(\.name))
+            // on its own, so reading the log never holds up the loop that awaits this refresh
+            Task.detached(priority: .utility) { BoostWorkoutTimes.refreshIfDue(ownExercise: own) }
+        }
         await sensor.refresh(preferences: preferences, feeds: await stepFeeds(now: Date()))
     }
 

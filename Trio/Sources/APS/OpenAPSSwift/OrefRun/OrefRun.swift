@@ -95,7 +95,9 @@ enum OrefRun {
         )
 
         let boostV1Context = boost
-            ? BoostV1CycleContext.from(pumpHistory: inputs.pumpHistory, clock: inputs.clock, persistState: true)
+            ? BoostV1CycleContext.from(
+                pumpHistory: inputs.pumpHistory, carbs: inputs.carbs, clock: inputs.clock, persistState: true
+            )
             : nil
         var determination = try determine(
             glucose: glucose,

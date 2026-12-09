@@ -58,6 +58,86 @@ public enum ExerciseState: String, Codable, Sendable {
     /// the profile stays at 100% (AAPS StepFeed, "steps-unknown"). In Trio this is a locked iPhone,
     /// whose Health store cannot be read.
     case stepsUnknown
+    /// One of the person's own states (`CustomActivity`), named by the result's `customName` (Trio).
+    case custom
+}
+
+/// Core Motion's activity, ordered from still to most active: of phone and watch the more active counts.
+public enum BoostMotion: Int, Codable, Comparable, Sendable {
+    case unknown
+    case stationary
+    case automotive
+    case walking
+    case cycling
+    case running
+
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// A state the person added (Trio), such as walking. It applies while every condition it sets holds and takes the
+/// place of what the classifier read. It can lower insulin or raise the target, never add insulin: the percentage
+/// ends at 100, so it needs none of the inactivity raise's exclusions.
+public struct CustomActivity: Codable, Equatable, Identifiable, Sendable {
+    public static let percentRange: ClosedRange<Decimal> = 30 ... 100
+    public static let targetRange: ClosedRange<Decimal> = 80 ... 200
+
+    public var id = UUID()
+    public var name: String
+    /// nil: any motion.
+    public var motion: BoostMotion?
+    /// Steps in the last 15 minutes from which it applies; 0: any.
+    public var minSteps15: Decimal = 0
+    /// Average heart rate it applies from and up to; 0: any. A missing heart rate fails the lower limit only.
+    public var minHr: Decimal = 0
+    public var maxHr: Decimal = 0
+    public var percent: Decimal = 90
+    /// mg/dL; 0: none.
+    public var target: Decimal = 120
+    /// Holds meal detection back and starts the recovery after exercise, as the built-in exercise states do.
+    public var isExercise = false
+
+    public init(name: String, motion: BoostMotion? = nil) {
+        self.name = name
+        self.motion = motion
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func number(_ key: CodingKeys, _ fallback: Decimal) -> Decimal {
+            (try? c.decodeIfPresent(Decimal.self, forKey: key)) ?? fallback
+        }
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        motion = (try? c.decodeIfPresent(BoostMotion.self, forKey: .motion)) ?? nil
+        minSteps15 = number(.minSteps15, 0)
+        minHr = number(.minHr, 0)
+        maxHr = number(.maxHr, 0)
+        percent = min(max(number(.percent, 100), Self.percentRange.lowerBound), Self.percentRange.upperBound)
+        target = min(max(number(.target, 0), 0), Self.targetRange.upperBound)
+        isExercise = (try? c.decodeIfPresent(Bool.self, forKey: .isExercise)) ?? false
+    }
+
+    /// Without one of these it would always apply, so it never does.
+    public var hasCondition: Bool { motion != nil || minSteps15 > 0 || minHr > 0 }
+
+    func matches(steps15: Int, avgHr: Double, motion now: BoostMotion) -> Bool {
+        let hr = Decimal(avgHr)
+        return hasCondition
+            && (motion == nil || motion == now)
+            && Decimal(steps15) >= minSteps15
+            && (minHr == 0 || hr >= minHr)
+            && (maxHr == 0 || hr <= maxHr)
+    }
+
+    var result: ActivityResult {
+        ActivityResult(
+            state: .custom,
+            profilePercent: (percent as NSDecimalNumber).doubleValue,
+            targetBgMgdl: target > 0 ? (target as NSDecimalNumber).doubleValue : nil,
+            exerciseActive: isExercise,
+            customName: name
+        )
+    }
 }
 
 /// Configurable thresholds. Defaults match the AAPS Boost preference defaults.
@@ -84,6 +164,14 @@ public struct ActivityThresholds: Codable, Equatable, Sendable {
     public var hrStressDetection: Bool
     /// `ApsBoostHrIntegrationEnabled` — gate for the HR-fused path.
     public var hrIntegrationEnabled: Bool
+    /// What the exercise states do, editable in Trio. nil is AAPS's value (and an older snapshot's), a target of 0 none.
+    public var activeTarget: Double?
+    public var vigorousPct: Double?
+    public var vigorousTarget: Double?
+    public var strengthPct: Double?
+    public var strengthTarget: Double?
+    /// The person's own states, the first that matches first.
+    public var custom: [CustomActivity]?
 
     public init(
         steps5: Int = 420,
@@ -178,13 +266,17 @@ public struct ActivityResult: Codable, Equatable, Sendable {
     public let targetBgMgdl: Double?
     /// `true` when `state` is one of the exercise states.
     public let exerciseActive: Bool
+    /// The name of the person's own state when `state` is `custom`.
+    public let customName: String?
 
     public init(
         state: ExerciseState,
         profilePercent: Double,
         targetBgMgdl: Double?,
-        exerciseActive: Bool
+        exerciseActive: Bool,
+        customName: String? = nil
     ) {
+        self.customName = customName
         self.state = state
         self.profilePercent = profilePercent
         self.targetBgMgdl = targetBgMgdl
@@ -295,11 +387,11 @@ public enum ActivityClassifier {
             if t.hrIntegrationEnabled,
                inactivitySuppressedByElevatedHr(avgHr: inputs.avgHeartRate, thresholds: t)
             {
-                return result(.resistance, profile: baselineProfilePercent, target: resistanceStressTargetBg)
+                return strength(t)
             }
             // Stress takes precedence over INACTIVE when detection enabled.
             if t.hrStressDetection, hrState == .stress {
-                return result(.stress, profile: baselineProfilePercent, target: resistanceStressTargetBg)
+                return result(.stress, profile: baselineProfilePercent, target: t.strengthTarget ?? resistanceStressTargetBg)
             }
             // 2026-09-28 (AAPS 477e649338): zone 2 with low steps is easy cycling or rowing, not
             // sedentary, so the raise is withheld and nothing else changes. Zone 2 is also reached
@@ -322,36 +414,58 @@ public enum ActivityClassifier {
 
         // HR-only resistance detection (steps don't detect this).
         if t.hrIntegrationEnabled, hrState == .resistance {
-            return result(.resistance, profile: baselineProfilePercent, target: resistanceStressTargetBg)
+            return strength(t)
         }
 
         // HR-only stress detection.
         if t.hrStressDetection, hrState == .stress {
-            return result(.stress, profile: baselineProfilePercent, target: resistanceStressTargetBg)
+            return result(.stress, profile: baselineProfilePercent, target: t.strengthTarget ?? resistanceStressTargetBg)
         }
 
         return result(inputs.stepsAvailable ? .normal : .stepsUnknown, profile: baselineProfilePercent, target: nil)
     }
 
+    /// The person's own states over what the classifier and motion read (Trio): the first that matches, not in bed.
+    /// Once they stop, the long step windows still read ACTIVE for up to an hour; that keeps the own state shown
+    /// before instead of turning a walk into exercise when it ends.
+    public static func withCustom(
+        _ read: ActivityResult, inputs: ActivityInputs, motion: BoostMotion, previous: ActivityResult?
+    ) -> ActivityResult {
+        guard !inputs.asleep, let states = inputs.thresholds.custom else { return read }
+        if let match = states.first(where: {
+            $0.matches(steps15: inputs.steps15, avgHr: inputs.avgHeartRate, motion: motion)
+        }) { return match.result }
+        if read.state == .active, motion < .walking, previous?.state == .custom,
+           let kept = states.first(where: { $0.name == previous?.customName }) { return kept.result }
+        return read
+    }
+
     // MARK: - Helpers
+
+    private static func strength(_ t: ActivityThresholds) -> ActivityResult {
+        result(
+            .resistance, profile: t.strengthPct ?? baselineProfilePercent,
+            target: t.strengthTarget ?? resistanceStressTargetBg
+        )
+    }
 
     /// Resolves the effect of a step-only ACTIVE detection, refined by HR.
     private static func resolveActive(hrState: ExerciseState?, thresholds t: ActivityThresholds) -> ActivityResult {
         switch hrState {
         case .vigorousAerobic:
-            let profile = Swift.max(t.activityPct - 10.0, 50.0)
-            return result(.vigorousAerobic, profile: profile, target: aerobicTargetBg)
+            let profile = t.vigorousPct ?? Swift.max(t.activityPct - 10.0, 50.0)
+            return result(.vigorousAerobic, profile: profile, target: t.vigorousTarget ?? aerobicTargetBg)
         case .resistance:
             // Raise target, do NOT reduce profile.
-            return result(.resistance, profile: baselineProfilePercent, target: resistanceStressTargetBg)
+            return strength(t)
         case .lightAerobic,
              .moderateAerobic,
              nil:
             // Step-only ACTIVE behaviour.
-            return result(.active, profile: t.activityPct, target: aerobicTargetBg)
+            return result(.active, profile: t.activityPct, target: t.activeTarget ?? aerobicTargetBg)
         default:
             // HR signal contradicts steps (e.g. resting/stress) — fall back to ACTIVE.
-            return result(.active, profile: t.activityPct, target: aerobicTargetBg)
+            return result(.active, profile: t.activityPct, target: t.activeTarget ?? aerobicTargetBg)
         }
     }
 
@@ -423,7 +537,7 @@ public enum ActivityClassifier {
         ActivityResult(
             state: state,
             profilePercent: profile,
-            targetBgMgdl: target,
+            targetBgMgdl: target.flatMap { $0 > 0 ? $0 : nil },
             exerciseActive: isExerciseState(state)
         )
     }
@@ -437,7 +551,8 @@ public enum ActivityClassifier {
              .resistance,
              .vigorousAerobic:
             return true
-        case .hrElevated,
+        case .custom, // built by CustomActivity.result, which sets it itself
+             .hrElevated,
              .hrUnavailable,
              .inactive,
              .normal,
@@ -466,11 +581,15 @@ public enum ActivityStateMap {
 
     /// What the classifier reads at `steps15` steps in the last 15 minutes and `avgHr` (0 for no heart rate).
     public static func classify(_ inputs: ActivityInputs, steps15: Double, avgHr: Double) -> ActivityResult {
+        ActivityClassifier.classify(scenario(inputs, steps15: steps15, avgHr: avgHr))
+    }
+
+    public static func scenario(_ inputs: ActivityInputs, steps15: Double, avgHr: Double) -> ActivityInputs {
         let steps = windows(inputs, steps15: steps15)
         var scenario = inputs
         (scenario.steps5, scenario.steps15, scenario.steps30, scenario.steps60) = (steps[0], steps[1], steps[2], steps[3])
         scenario.avgHeartRate = avgHr
-        return ActivityClassifier.classify(scenario)
+        return scenario
     }
 
     /// The 15-minute steps from which some window passes its exercise threshold; nil with none set or none in reach.
@@ -506,6 +625,7 @@ public enum ActivityStateMap {
 /// - Exercise (lowers the profile) starts at once and ends only after `exerciseExitMin` with the 15-minute steps under
 ///   half the exercise threshold. Within `recoveryMin` of that drop a high heart rate is the exercise's recovery, not
 ///   strength training, so the exercise holds.
+/// - The person's own states start and end as exercise does.
 /// - Strength training starts after `strengthEntryMin` of strength readings in a row and ends at once.
 /// Readings that only say data is missing pass through and keep the timers, as before; the host's gap hold handles
 /// them. While a change waits, the shown state is the previous one, or the plain state where that added insulin.
@@ -529,7 +649,7 @@ public enum ActivityDebouncer {
     static let plain = ActivityResult(state: .normal, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
 
     public static func isExerciseState(_ state: ExerciseState) -> Bool {
-        [.active, .lightAerobic, .moderateAerobic, .vigorousAerobic].contains(state)
+        [.active, .custom, .lightAerobic, .moderateAerobic, .vigorousAerobic].contains(state)
     }
 
     static func isExercise(_ state: ExerciseState) -> Bool { isExerciseState(state) }

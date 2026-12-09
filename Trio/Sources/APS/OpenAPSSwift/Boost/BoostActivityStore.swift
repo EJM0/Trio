@@ -19,7 +19,7 @@ struct BoostActivitySnapshot: Codable, Sendable {
     var asleep: Bool
     var exerciseState: String // ExerciseState rawValue (telemetry)
     var profilePercent: Double // would-apply profile % from activity classification
-    var targetBgMgdl: Double? // would-apply activity target (nil = no change)
+    var targetBgMgdl: Double? // activity target, raised to in BoostV1Determination (nil = none, or targets off)
 
     var lastExerciseAt: Date?
 
@@ -65,6 +65,8 @@ struct BoostActivitySnapshot: Codable, Sendable {
     // The activity debouncer's state, carried from refresh to refresh. nil in older snapshots, which start it afresh.
     var activityDebounce: ActivityDebouncer.State?
     var motion: BoostMotion?
+    // The person's own state's name while `exerciseState` is "custom".
+    var customName: String?
 
     var updatedAt: Date
 }
@@ -212,6 +214,7 @@ extension BoostActivitySnapshot {
         case "hrElevated": state = "heart rate up with few steps"
         case "hrUnavailable": state = "no usable heart rate"
         case "stepsUnknown": state = "steps unknown"
+        case "custom": state = customName ?? "own state"
         default: state = "normal"
         }
         if asleep { state += ", asleep" }

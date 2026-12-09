@@ -178,6 +178,11 @@ struct Preferences: JSON, Equatable {
     var boostV6PreMealEnabled: Bool = false
     var boostV6PreMealTargetMgdl: Decimal = 72
     var boostV6PreMealLeadMin: Decimal = 60
+    // Raised target before habitual workouts (Trio).
+    var boostPreWorkoutEnabled: Bool = false
+    var boostPreWorkoutTarget: Decimal = 140
+    var boostPreWorkoutLeadMin: Decimal = 90
+    var boostPreWorkoutMaxMin: Decimal = 120
     // Activity / HR / post-exercise (feed BoostActivityMonitor). Defaults match AAPS.
     var boostActivitySteps5: Decimal = 420
     var boostActivitySteps15: Decimal = 800
@@ -186,6 +191,14 @@ struct Preferences: JSON, Equatable {
     var boostActivityPct: Decimal = 80
     var boostInactivitySteps: Decimal = 500
     var boostInactivityPct: Decimal = 130
+    // What the other activity states do, and the person's own ones (Boost > Biomarkers > Activity States).
+    var boostActivityTargetsEnabled: Bool = false
+    var boostActivityTarget: Decimal = 150
+    var boostVigorousPct: Decimal = 70
+    var boostVigorousTarget: Decimal = 150
+    var boostStrengthPct: Decimal = 100
+    var boostStrengthTarget: Decimal = 160
+    var boostCustomActivities: [CustomActivity] = []
     var boostHrIntegrationEnabled: Bool = false
     var boostHrMaxBpm: Decimal = 180
     var boostHrRestingBpm: Decimal = 60
@@ -304,6 +317,10 @@ extension Preferences {
         case boostV6PreMealEnabled
         case boostV6PreMealTargetMgdl
         case boostV6PreMealLeadMin
+        case boostPreWorkoutEnabled
+        case boostPreWorkoutTarget
+        case boostPreWorkoutLeadMin
+        case boostPreWorkoutMaxMin
         case boostActivitySteps5
         case boostActivitySteps15
         case boostActivitySteps30
@@ -311,6 +328,13 @@ extension Preferences {
         case boostActivityPct
         case boostInactivitySteps
         case boostInactivityPct
+        case boostActivityTargetsEnabled
+        case boostActivityTarget
+        case boostVigorousPct
+        case boostVigorousTarget
+        case boostStrengthPct
+        case boostStrengthTarget
+        case boostCustomActivities
         case boostHrIntegrationEnabled
         case boostHrMaxBpm
         case boostHrRestingBpm
@@ -732,6 +756,18 @@ extension Preferences: Decodable {
         if let v = try? container.decode(Decimal.self, forKey: .boostV6PreMealLeadMin) {
             preferences.boostV6PreMealLeadMin = v
         }
+        if let v = try? container.decode(Bool.self, forKey: .boostPreWorkoutEnabled) {
+            preferences.boostPreWorkoutEnabled = v
+        }
+        if let v = try? container.decode(Decimal.self, forKey: .boostPreWorkoutTarget) {
+            preferences.boostPreWorkoutTarget = max(100, min(180, v))
+        }
+        if let v = try? container.decode(Decimal.self, forKey: .boostPreWorkoutLeadMin) {
+            preferences.boostPreWorkoutLeadMin = max(30, min(180, v))
+        }
+        if let v = try? container.decode(Decimal.self, forKey: .boostPreWorkoutMaxMin) {
+            preferences.boostPreWorkoutMaxMin = max(30, min(210, v))
+        }
         if let v = try? container.decode(Decimal.self, forKey: .boostActivitySteps5) { preferences.boostActivitySteps5 = v }
         if let v = try? container.decode(Decimal.self, forKey: .boostActivitySteps15) { preferences.boostActivitySteps15 = v }
         if let v = try? container.decode(Decimal.self, forKey: .boostActivitySteps30) { preferences.boostActivitySteps30 = v }
@@ -743,6 +779,28 @@ extension Preferences: Decodable {
         if let v = try? container.decode(Decimal.self, forKey: .boostInactivitySteps) { preferences.boostInactivitySteps = v }
         if let v = try? container.decode(Decimal.self, forKey: .boostInactivityPct) {
             preferences.boostInactivityPct = max(100, min(200, v))
+        }
+        if let v = try? container.decode(Bool.self, forKey: .boostActivityTargetsEnabled) {
+            preferences.boostActivityTargetsEnabled = v
+        }
+        if let v = try? container.decode(Decimal.self, forKey: .boostActivityTarget) {
+            preferences.boostActivityTarget = max(80, min(200, v))
+        }
+        // Before it had a setting of its own, vigorous exercise was 10 under active, at least 50 (AAPS).
+        let vigorousPct = (try? container.decode(Decimal.self, forKey: .boostVigorousPct))
+            ?? max(50, preferences.boostActivityPct - 10)
+        preferences.boostVigorousPct = max(30, min(150, vigorousPct))
+        if let v = try? container.decode(Decimal.self, forKey: .boostVigorousTarget) {
+            preferences.boostVigorousTarget = max(80, min(200, v))
+        }
+        if let v = try? container.decode(Decimal.self, forKey: .boostStrengthPct) {
+            preferences.boostStrengthPct = max(30, min(100, v))
+        }
+        if let v = try? container.decode(Decimal.self, forKey: .boostStrengthTarget) {
+            preferences.boostStrengthTarget = max(80, min(200, v))
+        }
+        if let v = try? container.decode([CustomActivity].self, forKey: .boostCustomActivities) {
+            preferences.boostCustomActivities = v
         }
         if let v = try? container
             .decode(Bool.self, forKey: .boostHrIntegrationEnabled) { preferences.boostHrIntegrationEnabled = v }

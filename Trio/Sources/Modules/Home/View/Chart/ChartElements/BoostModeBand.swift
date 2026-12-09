@@ -11,13 +11,16 @@ protocol BoostBandStyle: Equatable {
 /// The mode Boost was in, one at a time, for the band under the glucose chart. Read from the Boost cycle log, in the
 /// order that matters most for dosing: asleep, then the Boost gate closed, then exercise, then the evening and
 /// inactivity, else normal.
-enum BoostBandMode: String, CaseIterable, BoostBandStyle {
+enum BoostBandMode: BoostBandStyle {
     case asleep
     case night
     case lieIn
     case paused
+    case active
     case exercise
     case strength
+    case custom(String)
+    case preWorkout
     case windingDown
     case inactive
     case normal
@@ -28,8 +31,11 @@ enum BoostBandMode: String, CaseIterable, BoostBandStyle {
         case .night: String(localized: "Night")
         case .lieIn: String(localized: "Lie-in")
         case .paused: String(localized: "Paused")
+        case .active: String(localized: "Active")
         case .exercise: String(localized: "Exercise")
         case .strength: String(localized: "Strength training")
+        case let .custom(name): name
+        case .preWorkout: String(localized: "Before workout")
         case .windingDown: String(localized: "Winding down")
         case .inactive: String(localized: "Inactive")
         case .normal: String(localized: "Normal")
@@ -42,8 +48,11 @@ enum BoostBandMode: String, CaseIterable, BoostBandStyle {
         case .night: "moon.stars.fill"
         case .lieIn: "bed.double.fill"
         case .paused: "pause.circle.fill"
-        case .exercise: "figure.run"
+        case .active: "figure.walk"
+        case .exercise: "figure.walk.motion"
         case .strength: "dumbbell.fill"
+        case .custom: "figure.walk"
+        case .preWorkout: "timer"
         case .windingDown: "moon.haze.fill"
         case .inactive: "sofa.fill"
         case .normal: "figure.stand"
@@ -58,8 +67,11 @@ enum BoostBandMode: String, CaseIterable, BoostBandStyle {
         case .night: .blue
         case .lieIn: .cyan
         case .paused: .yellow
-        case .exercise: .green
+        case .active,
+             .exercise: .green
         case .strength: .purple
+        case .custom: .mint
+        case .preWorkout: .pink
         case .windingDown: .teal
         case .inactive: .orange
         case .normal: .gray
@@ -78,10 +90,16 @@ enum BoostBandMode: String, CaseIterable, BoostBandStyle {
             self = .lieIn
         } else if let gate, gate != "open" {
             self = .paused
-        } else if ["active", "lightAerobic", "moderateAerobic", "vigorousAerobic"].contains(entry.exercise) {
+        } else if entry.exercise == "active" {
+            self = .active
+        } else if ["lightAerobic", "moderateAerobic", "vigorousAerobic"].contains(entry.exercise) {
             self = .exercise
         } else if ["resistance", "stress"].contains(entry.exercise) {
             self = .strength
+        } else if entry.exercise == "custom" {
+            self = .custom(entry.exerciseName ?? String(localized: "Own state"))
+        } else if entry.preWorkout == true {
+            self = .preWorkout
         } else if entry.sleepState == "preSleep" {
             self = .windingDown
         } else if (entry.activityProfilePercent ?? 100) > 100 {

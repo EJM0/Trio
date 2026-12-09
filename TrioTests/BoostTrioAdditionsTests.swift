@@ -145,4 +145,37 @@ import Testing
         #expect(b.windows == [0, 10, 20, 30])
         #expect(b.available)
     }
+
+    @Test("An activity target only raises Boost's targets") func activityTargetRaisesOnly() {
+        #expect(BoostV1Determination.raisedTargets(minBg: 100, maxBg: 110, activityTarget: 150) == (150, 150))
+        #expect(BoostV1Determination.raisedTargets(minBg: 100, maxBg: 110, activityTarget: 90) == (100, 110))
+        #expect(BoostV1Determination.raisedTargets(minBg: 100, maxBg: 110, activityTarget: nil) == (100, 110))
+    }
+
+    @Test("Preferences from before the state editor keep their effect") func activityStatePreferences() throws {
+        let old = try JSONDecoder().decode(Preferences.self, from: Data(#"{"boostActivityPct":85}"#.utf8))
+        #expect(old.boostVigorousPct == 75 && !old.boostActivityTargetsEnabled && old.boostCustomActivities.isEmpty)
+        var edited = old
+        edited.boostVigorousPct = 60
+        edited.boostCustomActivities = [CustomActivity(name: "Walking", motion: .walking)]
+        #expect(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(edited)) == edited)
+    }
+
+    @Test("Fat and protein equivalents are no meal; a meal dated later counts as planned") func mealsForTheWorkoutTarget() {
+        func entry(_ date: Date, _ carbs: Decimal, fpu: Bool = false) -> CarbsEntry {
+            CarbsEntry(
+                id: nil, createdAt: date, actualDate: date, carbs: carbs, fat: 0, protein: 0, note: nil, enteredBy: nil,
+                isFPU: fpu, fpuID: nil
+            )
+        }
+        let now = at(day: 4, 18)
+        func context(_ carbs: [CarbsEntry]) -> BoostV1CycleContext {
+            .from(pumpHistory: [], carbs: carbs, clock: now, persistState: false)
+        }
+        let lunch = now.addingTimeInterval(-5 * 3600), soon = now.addingTimeInterval(900)
+        let quiet = context([entry(lunch, 60), entry(now, 8, fpu: true), entry(soon, 8, fpu: true)])
+        #expect(quiet.lastMeal == lunch && quiet.plannedCarbs == 0)
+        let planned = context([entry(lunch, 60), entry(soon, 30)])
+        #expect(planned.lastMeal == soon && planned.plannedCarbs == 30)
+    }
 }

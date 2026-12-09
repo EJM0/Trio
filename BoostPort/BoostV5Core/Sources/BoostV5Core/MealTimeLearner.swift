@@ -208,7 +208,7 @@ public enum MealTimeLearner {
     // MARK: - Time-of-day helpers (ported from SleepHistoryTracker)
 
     /// Smaller of clockwise / anticlockwise distance between two minute-of-day values.
-    private static func circularDistance(_ a: Int, _ b: Int) -> Int {
+    fileprivate static func circularDistance(_ a: Int, _ b: Int) -> Int {
         let d = abs(a - b)
         return min(d, Const.minutesPerDay - d)
     }
@@ -251,5 +251,141 @@ public enum MealTimeLearner {
     private static func floorMod(_ x: Double, _ m: Double) -> Double {
         let r = x.truncatingRemainder(dividingBy: m)
         return (r + m).truncatingRemainder(dividingBy: m)
+    }
+}
+
+/// Learns when workouts usually start (Trio), from the activity states Boost logged. As for meals, times within 45
+/// minutes are one habit, but per weekday, since training follows the week: a habit needs `minDays` of the same weekday
+/// in 60 days, the last within `maxAgeDays`, so a course that ended stops counting.
+public enum WorkoutTimeLearner {
+    public static let windowDays = 60
+    public static let minDays = 3
+    public static let maxAgeDays = 21
+    static let halfWidthMin = 45
+    /// Exercise readings this close belong to one workout, of at least `minWorkoutMin` with `minVigorous` vigorous ones.
+    static let joinMin = 30.0
+    static let minWorkoutMin = 30.0
+    static let minVigorous = 2
+    /// Walking there counts as the start up to this long before the first vigorous reading.
+    static let warmUpMin = 30.0
+
+    public struct Reading {
+        public var ms: Double
+        public var vigorous: Bool
+        public init(ms: Double, vigorous: Bool) {
+            self.ms = ms
+            self.vigorous = vigorous
+        }
+    }
+
+    public struct Habit: Equatable, Sendable {
+        /// `Calendar`'s, 1 for Sunday.
+        public let weekday: Int
+        public let minute: Int
+        public let days: Int
+    }
+
+    /// The workout starts in the exercise readings, a walk without vigorous readings not being one.
+    public static func starts(_ readings: [Reading]) -> [Double] {
+        var sessions: [[Reading]] = []
+        for reading in readings.sorted(by: { $0.ms < $1.ms }) {
+            if let last = sessions.last?.last, reading.ms - last.ms <= joinMin * 60000 {
+                sessions[sessions.count - 1].append(reading)
+            } else {
+                sessions.append([reading])
+            }
+        }
+        return sessions.compactMap { session in
+            guard let first = session.first, let last = session.last, last.ms - first.ms >= minWorkoutMin * 60000,
+                  session.filter(\.vigorous).count >= minVigorous, let vigorous = session.first(where: \.vigorous)
+            else { return nil }
+            return session.first { $0.ms >= vigorous.ms - warmUpMin * 60000 }?.ms
+        }
+    }
+
+    /// Known starts with the newly found ones, one per workout, over the window.
+    public static func merged(_ known: [Double], _ found: [Double], nowMs: Double) -> [Double] {
+        (known + found).sorted().filter { $0 > nowMs - Double(windowDays) * 86_400_000 }.reduce(into: []) { kept, ms in
+            if let last = kept.last, ms - last < Double(halfWidthMin) * 60000 { return }
+            kept.append(ms)
+        }
+    }
+
+    public static func habits(_ starts: [Double], now: Date, calendar: Calendar) -> [Habit] {
+        let points = starts.map { ms -> (weekday: Int, minute: Int, date: Date) in
+            let date = Date(timeIntervalSince1970: ms / 1000)
+            let c = calendar.dateComponents([.weekday, .hour, .minute], from: date)
+            return (c.weekday ?? 0, (c.hour ?? 0) * 60 + (c.minute ?? 0), date)
+        }
+        func near(_ a: Int, _ b: Int) -> Bool { MealTimeLearner.circularDistance(a, b) <= halfWidthMin }
+        var found: [Habit] = []
+        for weekday in 1 ... 7 {
+            var left = points.filter { $0.weekday == weekday }
+            while left.count >= minDays {
+                let sizes = left.map { p in left.filter { near($0.minute, p.minute) }.count }
+                guard let best = sizes.indices.max(by: { sizes[$0] < sizes[$1] }) else { break }
+                let centre = left[best].minute
+                let cluster = left.filter { near($0.minute, centre) }
+                left.removeAll { near($0.minute, centre) }
+                let days = Set(cluster.map { calendar.startOfDay(for: $0.date) }).count
+                guard days >= minDays, let latest = cluster.map(\.date).max(),
+                      now.timeIntervalSince(latest) <= Double(maxAgeDays) * 86400,
+                      let minute = MealTimeLearner.circularMean(cluster.map(\.minute))
+                else { continue }
+                found.append(Habit(weekday: weekday, minute: minute, days: days))
+            }
+        }
+        return found
+    }
+
+    /// The habitual workout `now` is at most `leadMin` before or `holdMin` after.
+    public static func workout(_ habits: [Habit], now: Date, leadMin: Double, holdMin: Double, calendar: Calendar) -> Date? {
+        (-1 ... 1).compactMap { calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: now)) }
+            .flatMap { day in
+                habits.filter { $0.weekday == calendar.component(.weekday, from: day) }.compactMap {
+                    calendar.date(bySettingHour: $0.minute / 60, minute: $0.minute % 60, second: 0, of: day)
+                }
+            }
+            .sorted()
+            .first { now >= $0.addingTimeInterval(-leadMin * 60) && now < $0.addingTimeInterval(holdMin * 60) }
+    }
+}
+
+/// The raised target before a habitual workout (Trio). It starts only while glucose is under the target and would stay
+/// there once the carbs and insulin on board have acted, holds until `holdMin` after the usual start, for a late one,
+/// and ends for this workout after `maxMin`. A meal entered meanwhile suspends it for as long as that meal, with the
+/// insulin on board, would reach the target; a snack that would not leaves it on.
+public enum PreWorkoutTarget {
+    public static let holdMin = 30.0
+
+    public struct State: Codable, Equatable, Sendable {
+        public var workoutMs: Double
+        public var startedMs: Double
+        public var lastMealMs: Double
+        public var ended: Bool
+        /// A meal entered since the start takes glucose to the target by itself.
+        public var mealCovers = false
+
+        public var applies: Bool { !ended && !mealCovers }
+    }
+
+    /// The state after this cycle; the target applies while it says so (`applies`). `carbs` are on board and
+    /// entered for later, `lastMealMs` the newest entered meal, 0 for none.
+    public static func step(
+        _ previous: State?, nowMs: Double, workoutMs: Double?, maxMin: Double, target: Double,
+        glucose: Double, iob: Double, carbs: Double, isf: Double, carbRatio: Double, lastMealMs: Double
+    ) -> State? {
+        guard let workoutMs else { return nil }
+        let reachesTarget = carbRatio <= 0 || glucose + (carbs / carbRatio - iob) * isf >= target
+        // the learned time moves by minutes as workouts are added
+        if var state = previous, abs(state.workoutMs - workoutMs) < 2 * 3_600_000 {
+            state.workoutMs = workoutMs
+            if nowMs - state.startedMs >= maxMin * 60000 { state.ended = true }
+            // read anew each cycle: the meal's bolus can arrive a cycle after its carbs
+            state.mealCovers = lastMealMs > state.lastMealMs && reachesTarget
+            return state
+        }
+        guard nowMs < workoutMs, glucose < target, !reachesTarget else { return nil }
+        return State(workoutMs: workoutMs, startedMs: nowMs, lastMealMs: lastMealMs, ended: false)
     }
 }

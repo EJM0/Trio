@@ -7,12 +7,20 @@ struct BoostV1CycleContext {
     var recentSmbVolume60Min: Double
     var timeSinceLastSmbMin: Double
     var persistState: Bool
+    /// The newest meal entered and the carbs of meals dated later than now, fat and protein equivalents left out.
+    var lastMeal: Date?
+    var plannedCarbs: Double = 0
 
     static let preview = BoostV1CycleContext(recentSmbVolume60Min: 0, timeSinceLastSmbMin: 720, persistState: false)
 
     /// AAPS recentSmbVolume60Min / timeSinceLastSmbMin: SMBs only, summed over the last 60 minutes,
     /// minutes since the latest capped at 720 (720 when there is none).
-    static func from(pumpHistory: [PumpHistoryEvent], clock: Date, persistState: Bool) -> BoostV1CycleContext {
+    static func from(
+        pumpHistory: [PumpHistoryEvent], carbs: [CarbsEntry], clock: Date, persistState: Bool
+    ) -> BoostV1CycleContext {
+        let meals = carbs.filter { $0.isFPU != true && $0.carbs >= 1 }
+            .map { (at: $0.actualDate ?? $0.createdAt, carbs: $0.carbs) }
+        let planned = meals.filter { $0.at > clock }.reduce(Decimal(0)) { $0 + $1.carbs }
         let smbEvents = pumpHistory.filter { ($0.isSMB ?? false) && $0.timestamp <= clock }
         let sixtyMinAgo = clock.addingTimeInterval(-3600)
         let recent = smbEvents
@@ -20,7 +28,10 @@ struct BoostV1CycleContext {
             .reduce(0.0) { $0 + (($1.amount ?? 0) as NSDecimalNumber).doubleValue }
         let since = smbEvents.map(\.timestamp).max()
             .map { min(720.0, clock.timeIntervalSince($0) / 60.0) } ?? 720.0
-        return BoostV1CycleContext(recentSmbVolume60Min: recent, timeSinceLastSmbMin: since, persistState: persistState)
+        return BoostV1CycleContext(
+            recentSmbVolume60Min: recent, timeSinceLastSmbMin: since, persistState: persistState,
+            lastMeal: meals.map(\.at).max(), plannedCarbs: (planned as NSDecimalNumber).doubleValue
+        )
     }
 }
 
@@ -45,6 +56,8 @@ struct BoostV1Telemetry: Equatable {
     var cumulativeCapReached: Bool
     var recentSmbVolume60Min: Double
     var timeSinceLastSmbMin: Double
+    /// The target before a habitual workout applied.
+    var preWorkout = false
 }
 
 /// Runs AAPS's V1 Boost engine (BoostV1Engine, a parity-checked port of DetermineBasalBoost) as the
@@ -136,6 +149,12 @@ enum BoostV1Determination {
         return sleepIn ? .lieIn : nil
     }
 
+    static func raisedTargets(minBg: Decimal, maxBg: Decimal, activityTarget: Double?) -> (Decimal, Decimal) {
+        guard let activityTarget, activityTarget.isFinite else { return (minBg, maxBg) }
+        let target = Decimal(min(activityTarget, 200))
+        return (max(minBg, target), max(maxBg, target))
+    }
+
     /// The Determination for Boost active mode. Nil inputs the stock path checks are checked here too.
     static func determine(
         profile: Profile,
@@ -155,11 +174,10 @@ enum BoostV1Determination {
 
         // Activity profile % from the classifier snapshot, fresh-guarded (≤30 min), as the stock
         // Boost path reads it. 100 means none.
-        let profilePercent: Double = {
-            guard let snap = BoostActivityStore.shared.snapshot,
-                  currentTime.timeIntervalSince(snap.updatedAt) <= 1800 else { return 100 }
-            return snap.profilePercent
-        }()
+        let activity = BoostActivityStore.shared.snapshot.flatMap {
+            currentTime.timeIntervalSince($0.updatedAt) <= 1800 ? $0 : nil
+        }
+        let profilePercent = activity?.profilePercent ?? 100
         let profileScale = profilePercent / 100.0
 
         // Targets: the profile's (a temp target is already in them), an override target in its place
@@ -184,6 +202,14 @@ enum BoostV1Determination {
             minBg = min(minBg, pre)
             maxBg = min(maxBg, pre)
         }
+        // The activity state's target, with "Use activity targets" on: raises only, and a temp or override target the
+        // person set stands.
+        let overrideTargetSet = trioCustomOrefVariables.useOverride && overrideTarget != 0 && overrideTarget != 6
+        let raised = raisedTargets(
+            minBg: minBg, maxBg: maxBg,
+            activityTarget: (profile.temptargetSet ?? false) || overrideTargetSet ? nil : activity?.targetBgMgdl
+        )
+        (minBg, maxBg) = raised
 
         // Sensitivity, as OpenAPSBoostPlugin builds it: the override-adjusted profile ISF, scaled by
         // the activity profile %, with autosens folded in at target where it applies.
@@ -217,6 +243,30 @@ enum BoostV1Determination {
             .useOverride && (trioCustomOrefVariables.cr || trioCustomOrefVariables.isfAndCr)
             ? profileCarbRatio / (trioCustomOrefVariables.overridePercentage / 100)
             : profileCarbRatio
+
+        // The target before a habitual workout: raises only, and the person's own temp or override target stands.
+        var preWorkout: Date?
+        if preferences.boostPreWorkoutEnabled, !(profile.temptargetSet ?? false), !overrideTargetSet {
+            let workout = WorkoutTimeLearner.workout(
+                BoostWorkoutTimes.habits, now: currentTime, leadMin: dbl(preferences.boostPreWorkoutLeadMin),
+                holdMin: PreWorkoutTarget.holdMin, calendar: .current
+            )
+            let state = PreWorkoutTarget.step(
+                BoostWorkoutTimes.state, nowMs: currentTime.timeIntervalSince1970 * 1000,
+                workoutMs: workout.map { $0.timeIntervalSince1970 * 1000 },
+                maxMin: dbl(preferences.boostPreWorkoutMaxMin), target: dbl(preferences.boostPreWorkoutTarget),
+                glucose: dbl(glucoseStatus.glucose), iob: dbl(currentIob.iob),
+                carbs: dbl(mealData.mealCOB) + context.plannedCarbs, isf: isf.variableSens, carbRatio: dbl(carbRatio),
+                lastMealMs: (context.lastMeal?.timeIntervalSince1970 ?? 0) * 1000
+            )
+            if context.persistState { BoostWorkoutTimes.state = state }
+            if let state, state.applies {
+                preWorkout = workout
+                (minBg, maxBg) = raisedTargets(
+                    minBg: minBg, maxBg: maxBg, activityTarget: dbl(preferences.boostPreWorkoutTarget)
+                )
+            }
+        }
 
         var smbMinutes = profile.maxSMBBasalMinutes
         var uamMinutes = profile.maxUAMSMBBasalMinutes
@@ -361,6 +411,9 @@ enum BoostV1Determination {
             reason += " prTrial=\(input.postRescueTightRampCap != nil ? "tight" : "control");"
         }
         if let note = preMeal.note { reason += " " + note }
+        if let preWorkout {
+            reason += " target \(fmt(dbl(minBg))) before workout \(preWorkout.formatted(date: .omitted, time: .shortened));"
+        }
 
         var determination = Determination(
             id: UUID(),
@@ -410,7 +463,8 @@ enum BoostV1Determination {
             gateClosedBy: gate.closedBy,
             cumulativeCapReached: cumulativeCap > 0 && context.recentSmbVolume60Min >= cumulativeCap,
             recentSmbVolume60Min: context.recentSmbVolume60Min,
-            timeSinceLastSmbMin: context.timeSinceLastSmbMin
+            timeSinceLastSmbMin: context.timeSinceLastSmbMin,
+            preWorkout: preWorkout != nil
         )
         debug(
             .algorithm,

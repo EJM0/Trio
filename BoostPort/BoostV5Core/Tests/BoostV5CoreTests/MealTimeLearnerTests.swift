@@ -205,3 +205,84 @@ final class MealTimeLearnerTests: XCTestCase {
         XCTAssertEqual(MealTimeLearner.withoutNightEvents(h, nightStartMin: 1320, nightEndMin: 420, localOffsetMs: 0), h)
     }
 }
+
+/// Habitual workouts and the raised target before them (Trio).
+final class WorkoutTimeTests: XCTestCase {
+    private var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        return c
+    }()
+
+    /// 2026-11-`day`; the 2nd is a Monday.
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+    }
+
+    private func ms(_ date: Date) -> Double { date.timeIntervalSince1970 * 1000 }
+
+    func testAWorkoutNeedsVigorousReadingsAndAWalkIsNone() {
+        let walk = stride(from: 0, through: 90, by: 5).map {
+            WorkoutTimeLearner.Reading(ms: ms(at(2, 8, 0)) + Double($0) * 60000, vigorous: false)
+        }
+        let training = stride(from: 0, through: 90, by: 5).map {
+            WorkoutTimeLearner.Reading(ms: ms(at(2, 18, 0)) + Double($0) * 60000, vigorous: $0 >= 45)
+        }
+        // vigorous from 18:45, so the half hour of moving before it counts
+        XCTAssertEqual(WorkoutTimeLearner.starts(walk + training), [ms(at(2, 18, 15))])
+        XCTAssertEqual(WorkoutTimeLearner.merged([ms(at(2, 18, 15))], [ms(at(2, 18, 25))], nowMs: ms(at(3, 0))).count, 1)
+    }
+
+    func testHabitsArePerWeekdayAndExpire() {
+        let mondays = [at(2, 18, 0), at(9, 18, 30), at(16, 18, 15)].map(ms)
+        let others = [at(4, 19), at(11, 19)].map(ms)
+        let habits = WorkoutTimeLearner.habits(mondays + others, now: at(18, 12), calendar: calendar)
+        XCTAssertEqual(habits, [.init(weekday: 2, minute: 18 * 60 + 15, days: 3)])
+        func workout(_ now: Date) -> Date? {
+            WorkoutTimeLearner.workout(habits, now: now, leadMin: 90, holdMin: 30, calendar: calendar)
+        }
+        XCTAssertNil(workout(at(23, 16, 44)))
+        XCTAssertEqual(workout(at(23, 16, 45)), at(23, 18, 15))
+        XCTAssertEqual(workout(at(23, 18, 44)), at(23, 18, 15))
+        XCTAssertNil(workout(at(23, 18, 45)))
+        XCTAssertNil(workout(at(24, 17, 30)), "Tuesday")
+        XCTAssertTrue(
+            WorkoutTimeLearner.habits(mondays, now: at(16, 18).addingTimeInterval(22 * 86400), calendar: calendar)
+                .isEmpty
+        )
+    }
+
+    private func step(
+        _ previous: PreWorkoutTarget.State? = nil, minutesBefore: Double = 60, glucose: Double = 100, iob: Double = 0,
+        carbs: Double = 0, meal: Double = 1000
+    ) -> PreWorkoutTarget.State? {
+        PreWorkoutTarget.step(
+            previous, nowMs: 1E9 - minutesBefore * 60000, workoutMs: 1E9, maxMin: 100, target: 140, glucose: glucose, iob: iob,
+            carbs: carbs, isf: 40, carbRatio: 10, lastMealMs: meal
+        )
+    }
+
+    func testStartsOnlyWhenTheTargetIsOutOfReach() {
+        XCTAssertNotNil(step())
+        XCTAssertNil(step(glucose: 140), "already there")
+        XCTAssertNil(step(carbs: 10), "10 g raise 40")
+        XCTAssertNotNil(step(iob: 1, carbs: 10), "the insulin for them takes it back")
+        XCTAssertNil(step(minutesBefore: -5), "not once the workout should have begun")
+    }
+
+    func testHoldsAtTheTargetUntilTheLongestDuration() {
+        let on = step()
+        XCTAssertEqual(step(on, glucose: 150)?.applies, true)
+        XCTAssertEqual(step(on, minutesBefore: -20)?.applies, true)
+        XCTAssertEqual(step(step(minutesBefore: 80), minutesBefore: -20)?.applies, false, "100 min at most")
+    }
+
+    func testAMealSuspendsItOnlyWhileItReachesTheTarget() {
+        let on = step()
+        XCTAssertEqual(step(on, glucose: 90, carbs: 10, meal: 2000)?.applies, true, "a snack to 130")
+        let meal = step(on, carbs: 60, meal: 2000)
+        XCTAssertEqual(meal?.applies, false)
+        XCTAssertEqual(step(meal, iob: 6, carbs: 60, meal: 2000)?.applies, true, "its bolus takes it back")
+        XCTAssertEqual(step(on, carbs: 60)?.applies, true, "no meal since the start")
+    }
+}
