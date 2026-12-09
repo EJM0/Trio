@@ -46,10 +46,11 @@ struct GlucoseDailyPercentileDetailView: View {
         // Swift type-checker time out on some build configurations.
         let isSelected = type == selectedPercentile
         let valueString = Decimal(value).formatted(for: units)
-        let valueColor: Color = isSelected ? .purple : .primary
-        let labelColor: Color = isSelected ? .purple : .secondary
-        let fillColor: Color = isSelected ? Color.purple.opacity(0.1) : .clear
-        let borderColor: Color = isSelected ? .purple : .clear
+        let selection: Color = TrioTheme.shared.palette.brandStart
+        let valueColor: Color = isSelected ? selection : .primary
+        let labelColor: Color = isSelected ? selection : .secondary
+        let fillColor: Color = isSelected ? selection.opacity(0.1) : .clear
+        let borderColor: Color = isSelected ? selection : .clear
 
         return VStack(spacing: 2) {
             Text(valueString)

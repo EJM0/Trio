@@ -33,6 +33,7 @@ struct FeatureSettingsView: BaseView {
                 content: {
                     Text("User Interface").navigationLink(to: .userInterfaceSettings, from: self)
                     Text("App Icons").navigationLink(to: .iconConfig, from: self)
+                    Text("Color Theme").navigationLink(to: .colorTheme, from: self)
                 }
             )
             .listRowBackground(Color.chart)

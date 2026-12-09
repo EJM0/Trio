@@ -108,7 +108,7 @@ struct ReleaseNotesContentView: View {
         switch kind {
         case .note: return .blue
         case .tip: return .green
-        case .important: return .purple
+        case .important: return TrioTheme.shared.palette.brandStart
         case .warning: return .orange
         case .caution: return .red
         }

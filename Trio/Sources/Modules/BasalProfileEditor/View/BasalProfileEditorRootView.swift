@@ -72,7 +72,7 @@ extension BasalProfileEditor {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
-            .background(Color.tabBar)
+            .background(Color.algorithmTint)
             .clipShape(
                 .rect(
                     topLeadingRadius: 10,
@@ -90,7 +90,7 @@ extension BasalProfileEditor {
             .bold()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
-            .background(Color.tabBar)
+            .background(Color.algorithmTint)
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }
 

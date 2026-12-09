@@ -145,7 +145,7 @@ struct AddTempTargetForm: View {
                             }
 
                             Text("\((state.percentage / 100).formatted(.wholePercent)) Insulin")
-                                .foregroundColor(isUsingSlider ? .orange : Color.tabBar)
+                                .foregroundColor(isUsingSlider ? .orange : Color.algorithmTint)
                                 .font(.title3)
                                 .fontWeight(.bold)
                                 .frame(maxWidth: .infinity, alignment: .center)

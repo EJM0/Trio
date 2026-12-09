@@ -5,14 +5,16 @@ import UIKit
 
 @Observable class AppState {
     func trioBackgroundColor(for colorScheme: ColorScheme) -> LinearGradient {
-        colorScheme == .dark
+        // themed: hue and darkness from Settings > Features > Color Theme
+        let palette = TrioTheme.shared.palette
+        return colorScheme == .dark
             ? LinearGradient(
-                gradient: Gradient(colors: [Color.bgDarkBlue, Color.bgDarkerDarkBlue]),
+                gradient: Gradient(colors: [palette.backgroundTop, palette.backgroundBottom]),
                 startPoint: .top,
                 endPoint: .bottom
             )
             : LinearGradient(
-                gradient: Gradient(colors: [Color.gray.opacity(0.1)]),
+                gradient: Gradient(colors: [palette.lightBackground]),
                 startPoint: .top,
                 endPoint: .bottom
             )

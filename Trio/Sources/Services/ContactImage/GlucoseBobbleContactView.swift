@@ -29,18 +29,18 @@ struct GlucoseBobbleContactView: View {
     }
 
     private var triangleColor: Color {
-        Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902)
+        TrioTheme.shared.palette.brandEnd
     }
 
     private var angularGradient: AngularGradient {
-        AngularGradient(colors: [
-            Color(red: 0.7215686275, green: 0.3411764706, blue: 1),
-            Color(red: 0.6235294118, green: 0.4235294118, blue: 0.9803921569),
-            Color(red: 0.4862745098, green: 0.5450980392, blue: 0.9529411765),
-            Color(red: 0.3411764706, green: 0.6666666667, blue: 0.9254901961),
-            Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902),
-            Color(red: 0.7215686275, green: 0.3411764706, blue: 1)
-        ], center: .center, startAngle: .degrees(270), endAngle: .degrees(-90))
+        // the brand gradient, closed back to its first color around the ring
+        let brand = TrioTheme.shared.palette.brandGradient
+        return AngularGradient(
+            colors: brand + brand.prefix(1),
+            center: .center,
+            startAngle: .degrees(270),
+            endAngle: .degrees(-90)
+        )
     }
 
     var body: some View {
