@@ -16,8 +16,8 @@
 	branch = trio-next-dev
 [submodule "G7SensorKit"]
 	path = G7SensorKit
-	url = https://github.com/dnzxy/G7SensorKit.git
-	branch = feat/trio-on-watch
+	url = https://github.com/EJM0/G7SensorKit.git
+	branch = fix/trio-on-watch-next-sensor-race
 [submodule "MinimedKit"]
 	path = MinimedKit
 	url = https://github.com/loopandlearn/MinimedKit.git
