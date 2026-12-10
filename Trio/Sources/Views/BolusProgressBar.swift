@@ -31,7 +31,7 @@ struct BolusProgressBar: View {
 /// split a panel.
 ///
 /// Low vision: the value is read where the shade ends, and the fade makes that its faintest
-/// part, so a solid line marks the moving edge. With Reduce Transparency or Increase Contrast
+/// part, so a line marks the moving edge. With Reduce Transparency or Increase Contrast
 /// (the switch `GlassPanelBackground` uses for its opaque panel) the wash becomes a flat,
 /// stronger fill and the line takes the label color, the most contrast the panel allows. In
 /// light mode the line is darkened, since LoopGreen or insulin blue alone are too light on a
@@ -98,10 +98,17 @@ struct PanelProgressShade: View {
         if prefersHighContrast {
             Color.primary
         } else if colorScheme == .light {
-            // darkened ~30 % so the edge keeps 3:1 against a light panel
+            // darkened ~30 %: LoopGreen or insulin blue alone are too light on a light panel
             tint.overlay(Color.black.opacity(0.3))
+                .opacity(Self.softEdgeOpacity)
         } else {
             tint
+                .opacity(Self.softEdgeOpacity)
         }
     }
+
+    /// The default edge is softened so it marks the end without cutting through the panel's
+    /// text: about 2.5:1 (purple) to 3.7:1 (LoopGreen) against the panel. Increase Contrast and
+    /// Reduce Transparency keep a solid edge.
+    private static let softEdgeOpacity = 0.7
 }
