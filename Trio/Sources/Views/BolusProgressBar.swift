@@ -33,7 +33,8 @@ struct BolusProgressBar: View {
 /// Low vision: the value is read where the shade ends, and the fade makes that its faintest
 /// part, so a line marks the moving edge. With Reduce Transparency or Increase Contrast
 /// (the switch `GlassPanelBackground` uses for its opaque panel) the wash becomes a flat,
-/// stronger fill and the line takes the label color, the most contrast the panel allows. In
+/// stronger fill. Increase Contrast also turns the line into a solid one in the label color,
+/// the most contrast the panel allows; Reduce Transparency alone keeps the soft line. In
 /// light mode the line is darkened, since LoopGreen or insulin blue alone are too light on a
 /// light panel. The shade is decoration for VoiceOver: each panel speaks its own amounts.
 struct PanelProgressShade: View {
@@ -54,12 +55,18 @@ struct PanelProgressShade: View {
         self.init(progress: Double(progress), tint: tint)
     }
 
-    private var prefersHighContrast: Bool {
+    /// Opaque panel, so no wash to see through: a flat fill.
+    private var prefersSolidFill: Bool {
         reduceTransparency || colorSchemeContrast == .increased
     }
 
+    /// Only Increase Contrast asks for more contrast: a solid, label-colored edge.
+    private var prefersContrastEdge: Bool {
+        colorSchemeContrast == .increased
+    }
+
     private var edgeWidth: CGFloat {
-        prefersHighContrast ? 3 : 2
+        prefersContrastEdge ? 3 : 2
     }
 
     var body: some View {
@@ -83,7 +90,7 @@ struct PanelProgressShade: View {
     }
 
     @ViewBuilder private var fill: some View {
-        if prefersHighContrast {
+        if prefersSolidFill {
             tint.opacity(0.45)
         } else {
             LinearGradient(
@@ -95,7 +102,7 @@ struct PanelProgressShade: View {
     }
 
     @ViewBuilder private var edge: some View {
-        if prefersHighContrast {
+        if prefersContrastEdge {
             Color.primary
         } else if colorScheme == .light {
             // darkened ~30 %: LoopGreen or insulin blue alone are too light on a light panel
@@ -108,7 +115,7 @@ struct PanelProgressShade: View {
     }
 
     /// The default edge is softened so it marks the end without cutting through the panel's
-    /// text: a hint, about 1.5:1 (purple, insulin) to 1.8:1 (LoopGreen) against the panel. Increase
-    /// Contrast and Reduce Transparency keep a solid edge, for those who need it.
+    /// text: a hint, about 1.5:1 (purple, insulin) to 1.8:1 (LoopGreen) against the panel.
+    /// Increase Contrast keeps a solid edge, for those who need it.
     private static let softEdgeOpacity = 0.3
 }
