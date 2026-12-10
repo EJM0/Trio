@@ -108,7 +108,7 @@ struct PanelProgressShade: View {
     }
 
     /// The default edge is softened so it marks the end without cutting through the panel's
-    /// text: about 2.5:1 (purple) to 3.7:1 (LoopGreen) against the panel. Increase Contrast and
-    /// Reduce Transparency keep a solid edge.
-    private static let softEdgeOpacity = 0.7
+    /// text: a hint, about 1.5:1 (purple, insulin) to 1.8:1 (LoopGreen) against the panel. Increase
+    /// Contrast and Reduce Transparency keep a solid edge, for those who need it.
+    private static let softEdgeOpacity = 0.3
 }
