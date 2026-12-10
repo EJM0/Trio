@@ -29,9 +29,21 @@ struct BolusProgressBar: View {
 /// Sized by its container, so it goes under the panel's content and gets clipped by the
 /// caller: the whole panel shape for a single shade, the shared container when two of them
 /// split a panel.
+///
+/// Low vision: the value is read where the shade ends, and the fade makes that its faintest
+/// part, so a solid line marks the moving edge. With Reduce Transparency or Increase Contrast
+/// (the switch `GlassPanelBackground` uses for its opaque panel) the wash becomes a flat,
+/// stronger fill and the line takes the label color, the most contrast the panel allows. In
+/// light mode the line is darkened, since LoopGreen or insulin blue alone are too light on a
+/// light panel. The shade is decoration for VoiceOver: each panel speaks its own amounts.
 struct PanelProgressShade: View {
     let progress: Double
     let tint: Color
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(progress: Double, tint: Color) {
         self.progress = progress
@@ -42,17 +54,54 @@ struct PanelProgressShade: View {
         self.init(progress: Double(progress), tint: tint)
     }
 
+    private var prefersHighContrast: Bool {
+        reduceTransparency || colorSchemeContrast == .increased
+    }
+
+    private var edgeWidth: CGFloat {
+        prefersHighContrast ? 3 : 2
+    }
+
     var body: some View {
         GeometryReader { geo in
             let fraction = min(max(progress, 0), 1)
+            let width = geo.size.width * fraction
+            ZStack(alignment: .leading) {
+                fill
+                    .frame(width: width)
+                // nothing to mark when the shade is empty or fills the whole panel
+                if fraction > 0, fraction < 1 {
+                    edge
+                        .frame(width: edgeWidth)
+                        .offset(x: max(width - edgeWidth, 0))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: progress)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var fill: some View {
+        if prefersHighContrast {
+            tint.opacity(0.45)
+        } else {
             LinearGradient(
                 colors: [tint.opacity(0.34), tint.opacity(0.12)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
-            .frame(width: geo.size.width * fraction)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .animation(.easeInOut(duration: 0.25), value: progress)
+    }
+
+    @ViewBuilder private var edge: some View {
+        if prefersHighContrast {
+            Color.primary
+        } else if colorScheme == .light {
+            // darkened ~30 % so the edge keeps 3:1 against a light panel
+            tint.overlay(Color.black.opacity(0.3))
+        } else {
+            tint
+        }
     }
 }
