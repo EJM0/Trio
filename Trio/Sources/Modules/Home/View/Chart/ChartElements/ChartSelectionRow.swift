@@ -84,7 +84,6 @@ struct ChartSelectionRow: View {
     let currentGlucoseTarget: Decimal
     let glucoseColorScheme: GlucoseColorScheme
     let isSmoothingEnabled: Bool
-    /// In the Treatments chart: the time first, no ISF, and a flat background like the pills it replaces.
     var isInTreatments = false
 
     private var glucoseToDisplay: Decimal {
@@ -301,7 +300,6 @@ struct ChartSelectionRow: View {
     }
 }
 
-/// Home's glass panel, or the flat tint of the Treatments chart's pills.
 private struct SelectionRowBackground: ViewModifier {
     let tint: Color
     let isGlass: Bool
