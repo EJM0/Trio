@@ -157,7 +157,9 @@ struct ChartSelectionRow: View {
         // digits across the row.
         .animation(nil, value: selectedGlucose.date)
         .padding(.horizontal, 12)
-        .padding(.vertical, isInTreatments ? 7 : 5)
+        .padding(.vertical, isInTreatments ? 0 : 5)
+        // in Treatments it lies over the pills and takes their height
+        .frame(maxHeight: isInTreatments ? .infinity : nil)
         .modifier(SelectionRowBackground(tint: pointMarkColor, isGlass: !isInTreatments))
     }
 
