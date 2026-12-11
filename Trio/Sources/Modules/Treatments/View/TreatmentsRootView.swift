@@ -788,7 +788,6 @@ extension Treatments {
                     .listSectionSpacing(sectionSpacing)
                     // the List's default top margin left an empty band under the navigation bar
                     .contentMargins(.top, 8, for: .scrollContent)
-                    .scrollDismissesKeyboard(.interactively)
                     .onChange(of: focusedField) { _, newValue in
                         scrollFocusedFieldIntoView(newValue, proxy: proxy)
                     }
@@ -813,12 +812,14 @@ extension Treatments {
         var body: some View {
             ZStack(alignment: .center) {
                 listView()
-                    .blur(radius: state.showInfo || state.isAwaitingDeterminationResult ? 3 : 0)
+                    .blur(radius: state.isAwaitingDeterminationResult ? 5 : 0)
+
                 if state.isAwaitingDeterminationResult {
                     CustomProgressView(text: progressText.displayName)
                 }
             }
             .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
+            .blur(radius: state.showInfo ? 3 : 0)
             .navigationTitle("Treatments")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(content: {

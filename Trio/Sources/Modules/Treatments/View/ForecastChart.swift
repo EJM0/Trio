@@ -34,25 +34,14 @@ struct ForecastChart: View {
     }
 
     private var forecastChartLabels: some View {
-        // Check if this is a backdated entry by comparing with the default date using a tolerance
-        let isBackdated = abs(state.date.timeIntervalSince(state.defaultDate)) > 1.0
-
-        // When backdated, display no carbs as this label is only supposed to show current entered carbs
-        // Use combined carbs (user entered + scanned) so chart reflects scanned items immediately
-        let displayedCarbs = isBackdated ? 0 : (state.carbs + state.scannedCarbs)
-
-        let totalCarbs = displayedCarbs + Decimal(state.cob)
-        let totalInsulin = state.amount + state.iob
-
-        let iobText = totalInsulin.formattedIOB() + String(localized: " U", comment: "Insulin unit")
         let cobText = (Formatter.decimalFormatterWithTwoFractionDigits.string(
-            from: NSNumber(value: Double(truncating: totalCarbs as NSNumber))
+            from: NSNumber(value: state.cob)
         ) ?? "0") + String(localized: " g", comment: "gram of carbs")
 
         return HStack {
             HStack {
                 Image(systemName: "syringe.fill")
-                Text(iobText)
+                Text(state.iob.formattedIOB() + String(localized: " U", comment: "Insulin unit"))
             }
             .font(.subheadline)
             .foregroundStyle(.blue)
@@ -63,7 +52,7 @@ struct ForecastChart: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Insulin on board"))
-            .accessibilityValue(Text(totalInsulin.formattedIOB() + " " + UnitSpelling.spoken("U")))
+            .accessibilityValue(Text(state.iob.formattedIOB() + " " + UnitSpelling.spoken("U")))
 
             Spacer()
 
