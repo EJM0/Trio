@@ -91,7 +91,10 @@ enum DeterminationGenerator {
             glucoseStatus: glucoseStatus,
             microBolusAllowed: microBolusAllowed,
             trioCustomOrefVariables: trioCustomOrefVariables,
-            currentTime: currentTime
+            currentTime: currentTime,
+            boostRecentLowBg45Min: boostRecentLowBg45Min,
+            boostV1Context: boostV1Context,
+            boostGlucose: boostGlucose
         )
         // read into a local first: assigning `determination?.rate` from an expression that reads
         // `determination` overlaps the write access the optional chain opens
@@ -111,7 +114,10 @@ enum DeterminationGenerator {
         glucoseStatus: GlucoseStatus,
         microBolusAllowed: Bool,
         trioCustomOrefVariables: TrioCustomOrefVariables,
-        currentTime: Date
+        currentTime: Date,
+        boostRecentLowBg45Min: Double?,
+        boostV1Context: BoostV1CycleContext?,
+        boostGlucose: [BloodGlucose]
     ) throws -> Determination? {
         var autosensData = autosensData
 
