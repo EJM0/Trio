@@ -21,6 +21,7 @@ extension Treatments {
         /// Follows the note's focus inside an animation, so the time slides out instead of snapping away
         /// while the note takes the whole Time / Note row.
         @State private var noteExpanded = false
+        @State private var landscapeWasAllowed = false
         /// Widths of the Time / Note row and of the time element in it: they decide whether the two sit side by side.
         @State private var noteRowWidth: CGFloat = 0
         @State private var timeControlsWidth: CGFloat = 0
@@ -869,6 +870,8 @@ extension Treatments {
                 openMealManager(at: shortcutTab)
             }
             .onAppear {
+                landscapeWasAllowed = OrientationGate.allowsLandscape
+                OrientationGate.setAllowsLandscape(false)
                 // This screen owns the MealManager state model and reads its feature gates before
                 // the sheet is ever opened, so it has to do the resolver hand-off that
                 // MealManager.RootView.configureView() would otherwise do. Clearing isInitial
@@ -896,6 +899,7 @@ extension Treatments {
                 }
             }
             .onDisappear {
+                OrientationGate.setAllowsLandscape(landscapeWasAllowed)
                 state.isActive = false
                 state.addButtonPressed = false
 

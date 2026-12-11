@@ -66,7 +66,7 @@ enum ChartSelectionLookup {
 /// The selection readout, rendered in the Home meal slot in place of IOB / COB / delivery
 /// rate for as long as a scrub is live.
 ///
-/// No time: the scrub's time is written on the chart's own x axis, under the selection
+/// No time on Home: the scrub's time is written on the chart's own x axis, under the selection
 /// indicator, where it travels with the finger (`MainChartView.xAxisOverlay`). Repeating it
 /// here would only ask the eye to leave the point it is reading to find out "when".
 ///
@@ -84,6 +84,8 @@ struct ChartSelectionRow: View {
     let currentGlucoseTarget: Decimal
     let glucoseColorScheme: GlucoseColorScheme
     let isSmoothingEnabled: Bool
+    /// In the Treatments chart: the time first, no ISF, and a flat background like the pills it replaces.
+    var isInTreatments = false
 
     private var glucoseToDisplay: Decimal {
         units == .mgdL ? Decimal(selectedGlucose.glucose) : Decimal(selectedGlucose.glucose).asMmolL
@@ -133,6 +135,9 @@ struct ChartSelectionRow: View {
     /// stands for the whole of it rather than starting it.
     private static let missingValue = Text(verbatim: "–").foregroundStyle(.secondary)
 
+    /// Two-digit hour, so the box fits every time of day in the locale's format.
+    private static let timeTemplate = Date(minuteOfDay: 22 * 60).formatted(.timeOfDay)
+
     /// Widest reading the unit can produce: three digits in mg/dL, `88.8` in mmol/L.
     private var glucoseTemplate: String { units == .mgdL ? "888" : "88.8" }
 
@@ -144,23 +149,34 @@ struct ChartSelectionRow: View {
             row(font: .callout)
             row(font: .subheadline)
             row(font: .footnote)
+            // large text on a narrow iPhone
+            row(font: .footnote, spacing: 8).dynamicTypeSize(.large)
+            row(font: .caption2, spacing: 8).dynamicTypeSize(.large)
         }
         // Scrubbing changes these values several times a second; animating them would smear
         // digits across the row.
         .animation(nil, value: selectedGlucose.date)
         .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .glassPanel(tint: pointMarkColor, tintOpacity: 0.10, strokeOpacity: 0.25)
+        .padding(.vertical, isInTreatments ? 7 : 5)
+        .modifier(SelectionRowBackground(tint: pointMarkColor, isGlass: !isInTreatments))
     }
 
     /// Fixed spacing rather than `Spacer`s, so the row hugs its content: with no
     /// determination to read, the panel is just the reading and shrinks to fit it, instead
     /// of stretching the slot's full width around one value.
-    @ViewBuilder private func row(font: Font) -> some View {
-        HStack(spacing: 12) {
+    @ViewBuilder private func row(font: Font, spacing: CGFloat = 12) -> some View {
+        HStack(spacing: spacing) {
+            if isInTreatments {
+                item(
+                    icon: "clock",
+                    value: Text(selectedGlucose.date?.formatted(.timeOfDay) ?? ""),
+                    template: Text(Self.timeTemplate)
+                )
+            }
+
             glucoseGroup
 
-            // All three stay in the row when the scrub lands where oref produced no
+            // All of these stay in the row when the scrub lands where oref produced no
             // determination — a gap in the data, or a loop that never ran — and show a dash
             // instead. Letting them come and go would resize the row under the finger, which
             // is the one thing the reserved boxes exist to prevent.
@@ -185,16 +201,18 @@ struct ChartSelectionRow: View {
                 alignment: cobString == nil ? .center : .leading
             )
 
-            let isfUnit = Text(String(localized: " ISF", comment: "Insulin Sensitivity Factor")).fontWeight(.regular)
-            let isfString = determination?.insulinSensitivity
-                .flatMap { Formatter.integerFormatter.string(from: $0) }
-            item(
-                icon: "arrow.up.arrow.down",
-                tint: .secondary,
-                value: isfString.map { Text($0) + isfUnit } ?? Self.missingValue,
-                template: Text(verbatim: "888") + isfUnit,
-                alignment: isfString == nil ? .center : .leading
-            )
+            if !isInTreatments {
+                let isfUnit = Text(String(localized: " ISF", comment: "Insulin Sensitivity Factor")).fontWeight(.regular)
+                let isfString = determination?.insulinSensitivity
+                    .flatMap { Formatter.integerFormatter.string(from: $0) }
+                item(
+                    icon: "arrow.up.arrow.down",
+                    tint: .secondary,
+                    value: isfString.map { Text($0) + isfUnit } ?? Self.missingValue,
+                    template: Text(verbatim: "888") + isfUnit,
+                    alignment: isfString == nil ? .center : .leading
+                )
+            }
         }
         .font(font).fontWeight(.bold).fontDesign(.rounded)
         // equal-width digits: with the reserved boxes below, this is what keeps a value from
@@ -278,5 +296,19 @@ struct ChartSelectionRow: View {
                 }
         }
         .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+/// Home's glass panel, or the flat tint of the Treatments chart's pills.
+private struct SelectionRowBackground: ViewModifier {
+    let tint: Color
+    let isGlass: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isGlass {
+            content.glassPanel(tint: tint, tintOpacity: 0.10, strokeOpacity: 0.25)
+        } else {
+            content.background(tint.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
+        }
     }
 }
