@@ -19,10 +19,12 @@ extension WatchConfig {
         @Published var trioOnWatchEnabled = false
         @Published var trioOnWatchWithoutPhone = false
         @Published var trioOnWatchFallback = false
+        @Published var watchBatteryToNightscout = false
         /// The CGM can pass its configuration to the watch, which then reads it itself.
         @Published var cgmSharesWithWatch = false
         @Published var cgmName = ""
         @Published var watchReadsSensor = false
+        @Published var uploadWatchReadingsToNightscout = false
         @Published var complicationCornerValue: WatchComplicationValue = WatchComplicationDefaults.cornerValue
         @Published var complicationSecondaryValue: WatchComplicationValue = WatchComplicationDefaults.secondaryValue
         @Published var complicationStaleMinutes: Int = WatchComplicationDefaults.staleMinutes
@@ -64,6 +66,10 @@ extension WatchConfig {
             subscribeSetting(\.trioOnWatchEnabled, on: $trioOnWatchEnabled) { trioOnWatchEnabled = $0 }
             subscribeSetting(\.trioOnWatchWithoutPhone, on: $trioOnWatchWithoutPhone) { trioOnWatchWithoutPhone = $0 }
             subscribeSetting(\.trioOnWatchFallback, on: $trioOnWatchFallback) { trioOnWatchFallback = $0 }
+            subscribeSetting(\.uploadWatchReadingsToNightscout, on: $uploadWatchReadingsToNightscout) {
+                uploadWatchReadingsToNightscout = $0
+            }
+            subscribeSetting(\.watchBatteryToNightscout, on: $watchBatteryToNightscout) { watchBatteryToNightscout = $0 }
             subscribeSetting(\.watchComplicationCornerValue, on: $complicationCornerValue) { complicationCornerValue = $0 }
             subscribeSetting(\.watchComplicationSecondaryValue, on: $complicationSecondaryValue) {
                 complicationSecondaryValue = $0

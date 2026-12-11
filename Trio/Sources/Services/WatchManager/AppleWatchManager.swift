@@ -1,5 +1,6 @@
 import Combine
 import CoreData
+import CryptoKit
 import Foundation
 import LoopKit
 import Swinject
@@ -49,6 +50,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
     @Injected() var watchLoanCoordinator: WatchLoanCoordinator!
     @Injected() private var fetchGlucoseManager: FetchGlucoseManager!
     @Injected() private var watchActivityStorage: WatchActivityStorage! // swiftlint:disable:this implicitly_unwrapped_optional - Swinject @Injected, as every injected property here
+    @Injected() private var keychain: Keychain!
 
     private var units: GlucoseUnits = .mgdL
     private var glucoseColorScheme: GlucoseColorScheme = .staticColor
@@ -317,6 +319,27 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     )
                 }
 
+                // the watch reads the sensor itself while the CGM shares its configuration (G7: Read on Apple Watch),
+                // as LoopKit/Loop#2545's WatchDataManager does
+                let sharingCGM = self.fetchGlucoseManager.cgmManager as? DeviceConfigurationSharing
+                watchState.watchReadsSensor = sharingCGM?.isConfigurationSharingEnabled ?? false
+                if let cgm = sharingCGM, cgm.isConfigurationSharingEnabled {
+                    // without the export's time, so an unchanged sensor leaves the watch state unchanged
+                    let export = cgm.exportConfiguration()
+                    let configuration = SharedDeviceConfiguration(
+                        managerIdentifier: export.managerIdentifier,
+                        asOf: .distantPast,
+                        deliveredUnits: nil,
+                        state: export.state
+                    )
+                    watchState.watchSensorConfiguration = try? PropertyListSerialization.data(
+                        fromPropertyList: configuration.rawValue,
+                        format: .binary,
+                        options: 0
+                    )
+                }
+                watchState.watchNightscout = self.watchNightscoutCredentials()
+
                 // A glucose of 0 is physiologically impossible: it marks a gap or sensor error, never a real
                 // reading. Drop such rows so the latest value, the chart and the delta never show a false 0.
                 let validGlucose = glucoseObjects.filter { $0.glucose > 0 }
@@ -448,6 +471,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.complicationColorMode = self.settingsManager.settings.watchComplicationColorMode
 
                 watchState.useCriticalAlertsWatch = self.settingsManager.settings.useCriticalAlertsWatch
+                watchState.watchBatteryToNightscout = self.settingsManager.settings.watchBatteryToNightscout
                 watchState.showForecast = self.settingsManager.settings.showForecastWatch
                 watchState.isForecastCone = self.settingsManager.settings.forecastDisplayType == .cone
                 watchState.useCriticalAlertsWatch = self.settingsManager.settings.useCriticalAlertsWatch
@@ -456,25 +480,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.trioOnWatchWithoutPhone = settings.trioOnWatchEnabled && settings.trioOnWatchWithoutPhone
                 watchState.trioOnWatchFallback = watchState.trioOnWatchWithoutPhone && settings.trioOnWatchFallback
 
-                // the watch reads the sensor itself while the CGM shares its configuration (G7: Read on Apple Watch),
-                // as LoopKit/Loop#2545's WatchDataManager does
-                let sharingCGM = self.fetchGlucoseManager.cgmManager as? DeviceConfigurationSharing
-                watchState.watchReadsSensor = sharingCGM?.isConfigurationSharingEnabled ?? false
-                if let cgm = sharingCGM, cgm.isConfigurationSharingEnabled {
-                    // without the export's time, so an unchanged sensor leaves the watch state unchanged
-                    let export = cgm.exportConfiguration()
-                    let configuration = SharedDeviceConfiguration(
-                        managerIdentifier: export.managerIdentifier,
-                        asOf: .distantPast,
-                        deliveredUnits: nil,
-                        state: export.state
-                    )
-                    watchState.watchSensorConfiguration = try? PropertyListSerialization.data(
-                        fromPropertyList: configuration.rawValue,
-                        format: .binary,
-                        options: 0
-                    )
-                }
                 watchState.glucoseRangeLow = self.lowGlucose
                 watchState.glucoseRangeHigh = self.highGlucose
                 watchState.glucoseRangeTarget = currentGlucoseTarget
@@ -701,6 +706,17 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    private func watchNightscoutCredentials() -> WatchNightscoutCredentials? {
+        let settings = settingsManager.settings
+        guard settings.uploadWatchReadingsToNightscout, settings.isUploadEnabled, settings.uploadGlucose,
+              let urlString = keychain.getValue(String.self, forKey: NightscoutConfig.Config.urlKey),
+              let url = URL(string: urlString), url.host != nil,
+              let secret = keychain.getValue(String.self, forKey: NightscoutConfig.Config.secretKey), !secret.isEmpty
+        else { return nil }
+        let hash = Insecure.SHA1.hash(data: Data(secret.utf8)).map { String(format: "%02hhx", $0) }.joined()
+        return WatchNightscoutCredentials(url: url, secretHash: hash)
+    }
+
     // MARK: - Send to Watch
 
     static func watchStateToDictionary(from state: WatchState) -> [String: Any] {
@@ -799,8 +815,10 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         dictionary[WatchMessageKeys.trioOnWatchEnabled] = state.trioOnWatchEnabled
         dictionary[WatchMessageKeys.trioOnWatchWithoutPhone] = state.trioOnWatchWithoutPhone
         dictionary[WatchMessageKeys.trioOnWatchFallback] = state.trioOnWatchFallback
+        dictionary[WatchMessageKeys.watchBatteryToNightscout] = state.watchBatteryToNightscout
         dictionary[WatchMessageKeys.watchSensorConfiguration] = state.watchSensorConfiguration
         dictionary[WatchMessageKeys.watchReadsSensor] = state.watchReadsSensor
+        dictionary[WatchMessageKeys.watchNightscout] = state.watchNightscout?.dictionary ?? [String: String]()
         dictionary[WatchMessageKeys.glucoseRangeLow] = NSDecimalNumber(decimal: state.glucoseRangeLow).doubleValue
         dictionary[WatchMessageKeys.glucoseRangeHigh] = NSDecimalNumber(decimal: state.glucoseRangeHigh).doubleValue
         dictionary[WatchMessageKeys.glucoseRangeTarget] = NSDecimalNumber(decimal: state.glucoseRangeTarget).doubleValue
@@ -1133,6 +1151,12 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    func session(_: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        if let battery = applicationContext[WatchMessageKeys.watchBattery] as? [String: Any] {
+            WatchBatteryStore.store(battery)
+        }
+    }
+
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let logs = userInfo["watchLogs"] as? String {
             WatchLogIngest.legacyRecords(from: logs).forEach(TrioLogger.sink.accept)
@@ -1203,14 +1227,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         let mode = watchUsageMode
         guard mode[keyPath: permission] else {
             info(.watch, "Rejected watch \(action) request in watch usage mode \(mode.rawValue)")
-            sendAcknowledgment(
-                toWatch: false,
-                message: String(
-                    localized: "Not allowed by the Watch Usage Mode in Trio settings.",
-                    comment: "Failure message sent to watch when the watch usage mode does not allow the requested action"
-                ),
-                ackCode: .genericFailure
-            )
+            sendAcknowledgment(toWatch: false, message: WatchUsageMode.notAllowedMessage, ackCode: .genericFailure)
             return false
         }
         return true

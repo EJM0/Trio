@@ -645,6 +645,8 @@ extension Home {
                     // sources publish their own state through `GlucoseSource`.
                     let manager = self.fetchGlucoseManager.cgmManager
                     let source = self.fetchGlucoseManager.glucoseSource
+                    // Recalculate bridge countdowns and freshness without another glucose fetch.
+                    (source as? AppGroupSource)?.refreshCGMStatus(at: self.timerDate)
                     let progress: DeviceLifecycleProgress?
                     let displayState: CgmDisplayState?
                     if let manager {
@@ -675,7 +677,7 @@ extension Home {
                         manager: manager,
                         glucoseSource: source
                     )
-                    self.cgmWarmupEndsAt = CGMSensorLifecycle.resolveWarmupEndsAt(manager: manager)
+                    self.cgmWarmupEndsAt = CGMSensorLifecycle.resolveWarmupEndsAt(manager: manager, glucoseSource: source)
                 }
             }
             timer.resume()
@@ -683,6 +685,7 @@ extension Home {
             Foundation.NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
                 .sink { [weak self] _ in
                     Task { @MainActor in
+                        (self?.fetchGlucoseManager.glucoseSource as? AppGroupSource)?.refreshCGMStatus()
                         self?.reanchorFetchWindows()
                     }
                 }
@@ -702,7 +705,8 @@ extension Home {
                         glucoseSource: self.fetchGlucoseManager.glucoseSource
                     )
                     self.cgmWarmupEndsAt = CGMSensorLifecycle.resolveWarmupEndsAt(
-                        manager: self.fetchGlucoseManager.cgmManager
+                        manager: self.fetchGlucoseManager.cgmManager,
+                        glucoseSource: self.fetchGlucoseManager.glucoseSource
                     )
                 }
                 .store(in: &lifetime)
