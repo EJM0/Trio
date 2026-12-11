@@ -11,13 +11,13 @@ extension Treatments {
             case carbs
             case fat
             case protein
+            case note
             case bolus
         }
 
         @FocusState private var focusedField: FocusedField?
-        /// While the note is being written it takes the whole Time / Note row.
-        @FocusState private var isNoteFocused: Bool
-        /// Follows `isNoteFocused` inside an animation, so the time slides out instead of snapping away.
+        /// Follows the note's focus inside an animation, so the time slides out instead of snapping away
+        /// while the note takes the whole Time / Note row.
         @State private var noteExpanded = false
         /// The time row shows "Now" until tapped, then the −15 / time / +15 controls.
         @State private var pushed: Bool = false
@@ -292,9 +292,11 @@ extension Treatments {
             case .fat:
                 return .protein
             case .protein:
-                return .bolus
+                return .note
             case .carbs:
-                return showFPU ? .fat : .bolus
+                return showFPU ? .fat : .note
+            case .note:
+                return .bolus
             case .bolus:
                 return .carbs
             }
@@ -311,8 +313,10 @@ extension Treatments {
                 return .fat
             case .carbs:
                 return .bolus
-            case .bolus:
+            case .note:
                 return showFPU ? .protein : .carbs
+            case .bolus:
+                return .note
             }
         }
 
@@ -398,17 +402,26 @@ extension Treatments {
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     TextField(String(localized: "Note..."), text: $state.note)
-                        .focused($isNoteFocused)
+                        .focused($focusedField, equals: .note)
                         .onChange(of: state.note) { _, note in
                             if note.count > Self.noteMaxLength { state.note = String(note.prefix(Self.noteMaxLength)) }
                         }
+                        // the same keyboard bar as the number fields: clear, previous / next field, dismiss
                         .toolbar {
-                            if isNoteFocused {
+                            if focusedField == .note {
                                 ToolbarItemGroup(placement: .keyboard) {
                                     Button { state.note = "" } label: { Image(systemName: "trash") }
                                         .accessibilityLabel(Text("Clear"))
+                                    Button { focusedField = previousField(from: .note) } label: {
+                                        Image(systemName: "chevron.up")
+                                    }
+                                    .accessibilityLabel(Text("Previous field"))
+                                    Button { focusedField = nextField(from: .note) } label: {
+                                        Image(systemName: "chevron.down")
+                                    }
+                                    .accessibilityLabel(Text("Next field"))
                                     Spacer()
-                                    Button { isNoteFocused = false } label: {
+                                    Button { focusedField = nil } label: {
                                         Image(systemName: "keyboard.chevron.compact.down")
                                     }
                                     .accessibilityLabel(Text("Dismiss keyboard"))
@@ -417,7 +430,7 @@ extension Treatments {
                         }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { isNoteFocused = true }
+                .onTapGesture { focusedField = .note }
 
                 if !noteExpanded {
                     Divider().frame(height: 22)
@@ -427,8 +440,11 @@ extension Treatments {
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
-            .onChange(of: isNoteFocused) { _, focused in
-                withAnimation(.snappy) { noteExpanded = focused }
+            .onChange(of: focusedField) { _, field in
+                let expanded = field == .note
+                if expanded != noteExpanded {
+                    withAnimation(.snappy) { noteExpanded = expanded }
+                }
             }
         }
 
@@ -673,22 +689,25 @@ extension Treatments {
             } else {
                 ScrollViewReader { proxy in
                     List {
-                        // no card of its own: the field is already a box
-                        if showsFoodSearch {
-                            Section {
-                                foodSearch
-                            }
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                        }
-
                         Section {
                             ForecastChart(state: state)
                                 // Explicit insets instead of `.padding(.vertical)` on top of the List's default
                                 // row insets: iOS 26 grew those defaults. Fixed insets keep the card the same on
                                 // every iOS version.
                                 .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                        }.listRowBackground(Color.chart)
+                        } header: {
+                            // No card of its own: the field is already a box. A header rather than a row of its
+                            // own, because rows are clipped to their section's rounded corners, which cut into
+                            // the search bar's and the scan button's ends.
+                            if showsFoodSearch {
+                                foodSearch
+                                    .textCase(nil)
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+                                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
+                            }
+                        }
+                        .listRowBackground(Color.chart)
 
                         Section {
                             carbsTextField()
@@ -718,6 +737,7 @@ extension Treatments {
                             }
 
                             timeAndNoteRow()
+                                .id(FocusedField.note)
                         }.listRowBackground(Color.chart)
 
                         Section {
@@ -727,6 +747,8 @@ extension Treatments {
                         treatmentButton
                     }
                     .listSectionSpacing(sectionSpacing)
+                    // the List's default top margin left an empty band under the navigation bar
+                    .contentMargins(.top, 8, for: .scrollContent)
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: focusedField) { _, newValue in
                         scrollFocusedFieldIntoView(newValue, proxy: proxy)

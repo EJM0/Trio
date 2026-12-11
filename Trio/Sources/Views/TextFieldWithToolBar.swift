@@ -76,6 +76,8 @@ public struct TextFieldWithToolBar: View {
                 .keyboardType(keyboardType)
                 .toolbar {
                     if isFocused {
+                        // The bar inherits the field's environment. Each button resets the font, so a large
+                        // field font (the bolus tile's) doesn't enlarge the bar's icons.
                         ToolbarItemGroup(placement: .keyboard) {
                             Button(action: {
                                 localText = ""
@@ -85,16 +87,19 @@ public struct TextFieldWithToolBar: View {
                             }) {
                                 Image(systemName: "trash")
                             }
+                            .font(.body)
                             .accessibilityLabel(Text("Clear"))
 
                             if showArrows {
                                 Button(action: { previousTextField?() }) {
                                     Image(systemName: "chevron.up")
                                 }
+                                .font(.body)
                                 .accessibilityLabel(Text("Previous field"))
                                 Button(action: { nextTextField?() }) {
                                     Image(systemName: "chevron.down")
                                 }
+                                .font(.body)
                                 .accessibilityLabel(Text("Next field"))
                             }
 
@@ -104,6 +109,7 @@ public struct TextFieldWithToolBar: View {
                                 Button(action: { isFocused = false }) {
                                     Image(systemName: "keyboard.chevron.compact.down")
                                 }
+                                .font(.body)
                                 .accessibilityLabel(Text("Dismiss keyboard"))
                             }
                         }
