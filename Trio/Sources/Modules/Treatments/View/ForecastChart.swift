@@ -381,7 +381,9 @@ struct ForecastChart: View {
     private var forecastChartYAxis: some AxisContent {
         AxisMarks(position: .trailing) { _ in
             AxisGridLine(stroke: .init(lineWidth: 0.5, dash: [2, 3]))
-            AxisTick(length: 3, stroke: .init(lineWidth: 3)).foregroundStyle(Color.secondary)
+            // clear tick keeps the labels' distance from the plot without drawing a square in front of them,
+            // as in the Home chart
+            AxisTick(length: 3, stroke: .init(lineWidth: 3)).foregroundStyle(Color.clear)
             AxisValueLabel().font(.caption2).foregroundStyle(Color.secondary)
         }
     }
