@@ -29,7 +29,7 @@ struct ForecastChart: View {
     var body: some View {
         VStack(spacing: 8) {
             forecastChartLabels
-            forecastChart.frame(height: 120)
+            forecastChart
         }
     }
 
@@ -44,50 +44,74 @@ struct ForecastChart: View {
         let totalCarbs = displayedCarbs + Decimal(state.cob)
         let totalInsulin = state.amount + state.iob
 
-        return HStack(spacing: 6) {
-            badge(color: .blue) {
-                Text("IOB").font(.caption2.weight(.semibold)).opacity(0.8)
-                Text(
-                    // two decimals at most, like IOB elsewhere; .insulin's three suit a pump step, not a total
-                    totalInsulin.formattedIOB() + " "
-                        + String(localized: "U", comment: "Insulin unit").trimmingCharacters(in: .whitespaces)
-                )
-            }
+        let iobText = totalInsulin.formattedIOB() + String(localized: " U", comment: "Insulin unit")
+        let cobText = (Formatter.decimalFormatterWithTwoFractionDigits.string(
+            from: NSNumber(value: Double(truncating: totalCarbs as NSNumber))
+        ) ?? "0") + String(localized: " g", comment: "gram of carbs")
 
-            badge(color: .orange) {
-                Text("COB").font(.caption2.weight(.semibold)).opacity(0.8)
-                Text("\(Double(truncating: totalCarbs as NSNumber), specifier: "%.1f") g")
+        return HStack {
+            HStack {
+                Image(systemName: "syringe.fill")
+                Text(iobText)
             }
+            .font(.subheadline)
+            .foregroundStyle(.blue)
+            .padding(8)
+            .background {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.blue.opacity(0.2))
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Insulin on board"))
+            .accessibilityValue(Text(totalInsulin.formattedIOB() + " " + UnitSpelling.spoken("U")))
 
-            badge(color: .primary) {
-                Image(systemName: "arrow.right").font(.caption2.weight(.semibold))
+            Spacer()
+
+            HStack {
+                Image(systemName: "fork.knife")
+                Text(cobText)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.orange)
+            .padding(8)
+            .background {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.orange.opacity(0.2))
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Carbs on board"))
+            .accessibilityValue(Text(cobText))
+
+            Spacer()
+
+            HStack {
+                Image(systemName: "arrow.right.circle")
+
                 if let simulatedDetermination = state.simulatedDetermination, let eventualBG = simulatedDetermination.eventualBG {
                     eventualGlucoseBadge(for: eventualBG)
                 } else if let lastDetermination = state.determination.first, let eventualBG = lastDetermination.eventualBG {
                     eventualGlucoseBadge(for: Int(truncating: eventualBG))
                 } else {
-                    Text("---")
-                    Text("\(state.units.rawValue)").font(.caption2).foregroundStyle(.secondary)
+                    (Text("---") + Text(" \(state.units.rawValue)").foregroundColor(.secondary))
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
                 }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.primary)
+            .padding(8)
+            .background {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.primary.opacity(0.2))
             }
         }
     }
 
-    /// One of the three values above the chart, as a tinted pill sharing the row equally.
-    private func badge<Content: View>(color: Color, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 4) { content() }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(color)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.2)))
-    }
-
     @ViewBuilder private func eventualGlucoseBadge(for eventualBG: Int) -> some View {
-        Text(eventualBG.formatted(for: state.units))
-        Text("\(state.units.rawValue)").font(.caption2).foregroundStyle(.secondary)
+        // one Text with a single space: an HStack put its default spacing between value and unit
+        (Text(eventualBG.formatted(for: state.units)) + Text(" \(state.units.rawValue)").foregroundColor(.secondary))
+            .font(.subheadline)
+            .foregroundStyle(.primary)
     }
 
     private var maxGlucoseMgDl: Decimal {
@@ -146,9 +170,8 @@ struct ForecastChart: View {
         .chartXScale(domain: startMarker ... endMarker)
         .chartYAxis { forecastChartYAxis }
         .chartYScale(domain: state.units == .mgdL ? 0 ... maxGlucoseMgDl : 0.asMmolL ... maxGlucoseMgDl.asMmolL)
+        // no legend under the chart; hidden rather than left out, or the style scale below would add one automatically
         .chartLegend(.hidden)
-        // readings older than the window would otherwise draw past the plot's left edge, over the card
-        .chartPlotStyle { $0.clipped() }
         .chartForegroundStyleScale([
             "iob": Color.insulin,
             "uam": Color.uam,
@@ -228,7 +251,9 @@ struct ForecastChart: View {
     }
 
     private func drawGlucose() -> some ChartContent {
-        ForEach(state.glucoseFromPersistence) { item in
+        // Readings older than the x-axis window would otherwise draw past the plot's left edge, over the card.
+        // Filtering (instead of clipping the plot) keeps the selection popover, which sits above the plot, visible.
+        ForEach(state.glucoseFromPersistence.filter { ($0.date ?? .distantPast) >= startMarker }) { item in
             let glucoseToDisplay = state.units == .mgdL ? Decimal(item.glucose) : Decimal(item.glucose).asMmolL
             let targetGlucose = (state.determination.first?.currentTarget ?? state.currentBGTarget as NSDecimalNumber) as Decimal
 
@@ -363,7 +388,7 @@ struct ForecastChart: View {
         AxisMarks(values: .stride(by: .hour, count: 2)) { _ in
             AxisGridLine(stroke: .init(lineWidth: 0.5, dash: [2, 3]))
             AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .narrow)), anchor: .top)
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(Color.secondary)
         }
     }
@@ -374,7 +399,7 @@ struct ForecastChart: View {
             // clear tick keeps the labels' distance from the plot without drawing a square in front of them,
             // as in the Home chart
             AxisTick(length: 3, stroke: .init(lineWidth: 3)).foregroundStyle(Color.clear)
-            AxisValueLabel().font(.caption2).foregroundStyle(Color.secondary)
+            AxisValueLabel().font(.caption).foregroundStyle(Color.secondary)
         }
     }
 }

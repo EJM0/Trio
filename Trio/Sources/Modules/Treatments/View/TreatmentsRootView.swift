@@ -647,8 +647,6 @@ extension Treatments {
                             .foregroundStyle(canUseRecommendation ? .primary : .secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
-                            .contentTransition(.numericText())
-                            .animation(.snappy, value: state.insulinCalculated)
                         Text(String(localized: "U", comment: "Units for bolus amount"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
