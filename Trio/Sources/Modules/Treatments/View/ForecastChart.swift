@@ -48,7 +48,8 @@ struct ForecastChart: View {
             badge(color: .blue) {
                 Text("IOB").font(.caption2.weight(.semibold)).opacity(0.8)
                 Text(
-                    totalInsulin.formatted(.insulin) + " "
+                    // two decimals at most, like IOB elsewhere; .insulin's three suit a pump step, not a total
+                    totalInsulin.formattedIOB() + " "
                         + String(localized: "U", comment: "Insulin unit").trimmingCharacters(in: .whitespaces)
                 )
             }
@@ -70,11 +71,6 @@ struct ForecastChart: View {
                 }
             }
         }
-        // values roll to their new number as a treatment is typed
-        .contentTransition(.numericText())
-        .animation(.snappy, value: totalInsulin)
-        .animation(.snappy, value: totalCarbs)
-        .animation(.snappy, value: state.simulatedDetermination?.eventualBG)
     }
 
     /// One of the three values above the chart, as a tinted pill sharing the row equally.
@@ -93,8 +89,6 @@ struct ForecastChart: View {
         Text(eventualBG.formatted(for: state.units))
         Text("\(state.units.rawValue)").font(.caption2).foregroundStyle(.secondary)
     }
-
-    private static let forecastMorph = Animation.easeInOut(duration: 0.4)
 
     private var maxGlucoseMgDl: Decimal {
         let maxGlucose = state.glucoseFromPersistence.map({ Decimal($0.glucose) }).max() ?? 300
@@ -155,10 +149,6 @@ struct ForecastChart: View {
         .chartLegend(.hidden)
         // readings older than the window would otherwise draw past the plot's left edge, over the card
         .chartPlotStyle { $0.clipped() }
-        // a new simulated forecast (carbs or a bolus typed) morphs the lines and the cone into place
-        .animation(Self.forecastMorph, value: state.predictionsForChart)
-        .animation(Self.forecastMorph, value: state.minForecast)
-        .animation(Self.forecastMorph, value: state.maxForecast)
         .chartForegroundStyleScale([
             "iob": Color.insulin,
             "uam": Color.uam,
