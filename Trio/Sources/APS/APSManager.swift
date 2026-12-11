@@ -644,9 +644,9 @@ final class BaseAPSManager: APSManager, Injectable {
             // sleep detector every invoke). Without this the detector only updates on HealthKit
             // observer callbacks, which go quiet overnight exactly when drought-based sleep should
             // engage — leaving the snapshot stale and silently disengaging night-mode suppression.
-            // Awaited so this cycle's determination reads the freshly-written snapshot (HealthKit
-            // completion handlers always fire, so this can't hang the loop; the snapshot's 30-min
-            // staleness guard is the backstop). Only when Boost is enabled — when off, nothing reads
+            // Awaited so this cycle's determination reads the freshly-written snapshot. HealthKit and Core
+            // Motion callbacks sometimes never fire, so each read has a time limit (`boundedRead`); the
+            // snapshot's 30-min staleness guard is the backstop. Only when Boost is enabled — when off, nothing reads
             // the snapshot, so the HealthKit work would be pure waste.
             let boostPrefs = storage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self)
             let boostEnabled = (boostPrefs?.boostMode ?? .off) != .off

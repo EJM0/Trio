@@ -1,6 +1,35 @@
 import CoreMotion
 import Foundation
 import HealthKit
+import os
+
+/// How long one Health or Core Motion read may take. A whole refresh took at most 4.6 s over 1,008 loops.
+let boundedReadLimit: TimeInterval = 5
+
+/// One Health or Core Motion read. Their callback sometimes never comes, and the loop waits for it, so after `limit`
+/// the read counts as failed and returns `fallback`, what a locked iPhone gives. A later answer is ignored.
+func boundedRead<T>(
+    _ name: String,
+    orElse fallback: T,
+    limit: TimeInterval = boundedReadLimit,
+    _ start: (@escaping (T) -> Void) -> Void
+) async -> T {
+    await withCheckedContinuation { continuation in
+        let answered = OSAllocatedUnfairLock(initialState: false)
+        let isFirst = { answered.withLock { done in
+            defer { done = true }
+            return !done
+        } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit) {
+            guard isFirst() else { return }
+            warning(.healthKit, "Boost activity: no answer in \(Int(limit)) s from the read of \(name), went on without it")
+            continuation.resume(returning: fallback)
+        }
+        start { value in
+            if isFirst() { continuation.resume(returning: value) }
+        }
+    }
+}
 
 /// Boost's activity and sleep sensing (Diabettech's `BoostActivityMonitor`), shared by the phone and the watch. It reads
 /// steps and heart rate from Health and publishes a `BoostActivitySnapshot` for the Boost V5 engine's context (exercise /
@@ -808,28 +837,28 @@ final class BoostActivitySensor: @unchecked Sendable {
         let end = Calendar.current.startOfDay(for: now)
         guard let start = Calendar.current.date(byAdding: .day, value: -days, to: end) else { return nil }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
-        let resting: [Double]? = await withCheckedContinuation { continuation in
+        let resting: [Double]? = await boundedRead("resting heart rates", orElse: nil) { finish in
             healthKitStore.execute(HKSampleQuery(
                 sampleType: restingHRType, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil
             ) { _, samples, error in
-                continuation.resume(
-                    returning: error == nil
+                finish(
+                    error == nil
                         ? (samples as? [HKQuantitySample] ?? []).map { $0.quantity.doubleValue(for: self.bpmUnit) } : nil
                 )
             })
         }
-        let dailyMax: [Double]? = await withCheckedContinuation { continuation in
+        let dailyMax: [Double]? = await boundedRead("daily highest heart rates", orElse: nil) { finish in
             let query = HKStatisticsCollectionQuery(
                 quantityType: hrType, quantitySamplePredicate: predicate, options: .discreteMax,
                 anchorDate: start, intervalComponents: DateComponents(day: 1)
             )
             query.initialResultsHandler = { _, collection, error in
-                guard let collection, error == nil else { return continuation.resume(returning: nil) }
+                guard let collection, error == nil else { return finish(nil) }
                 var maxima: [Double] = []
                 collection.enumerateStatistics(from: start, to: end) { stats, _ in
                     if let top = stats.maximumQuantity()?.doubleValue(for: self.bpmUnit) { maxima.append(top) }
                 }
-                continuation.resume(returning: maxima)
+                finish(maxima)
             }
             healthKitStore.execute(query)
         }
@@ -844,7 +873,7 @@ final class BoostActivitySensor: @unchecked Sendable {
         guard let stepType else { return nil }
         let end = Calendar.current.startOfDay(for: now)
         guard let start = Calendar.current.date(byAdding: .day, value: -days, to: end) else { return nil }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("step bins", orElse: nil) { finish in
             let query = HKStatisticsCollectionQuery(
                 quantityType: stepType,
                 quantitySamplePredicate: HKQuery.predicateForSamples(withStart: start, end: end),
@@ -853,13 +882,13 @@ final class BoostActivitySensor: @unchecked Sendable {
                 intervalComponents: DateComponents(minute: 5)
             )
             query.initialResultsHandler = { _, collection, error in
-                guard let collection, !Self.stepReadFailed(error) else { return continuation.resume(returning: nil) }
+                guard let collection, !Self.stepReadFailed(error) else { return finish(nil) }
                 var bins = [Double](repeating: 0, count: days * 288)
                 collection.enumerateStatistics(from: start, to: end) { stats, _ in
                     let i = Int(stats.startDate.timeIntervalSince(start) / 300)
                     if bins.indices.contains(i) { bins[i] = stats.sumQuantity()?.doubleValue(for: .count()) ?? 0 }
                 }
-                continuation.resume(returning: bins)
+                finish(bins)
             }
             healthKitStore.execute(query)
         }
@@ -868,7 +897,7 @@ final class BoostActivitySensor: @unchecked Sendable {
     /// nil when the read failed.
     private func sumSteps(since: Date, now: Date) async -> Double? {
         guard let stepType else { return 0 }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("steps", orElse: nil) { finish in
             let predicate = HKQuery.predicateForSamples(withStart: since, end: now)
             let query = HKStatisticsQuery(
                 quantityType: stepType,
@@ -876,9 +905,9 @@ final class BoostActivitySensor: @unchecked Sendable {
                 options: .cumulativeSum
             ) { _, stats, error in
                 if Self.stepReadFailed(error) {
-                    continuation.resume(returning: nil)
+                    finish(nil)
                 } else {
-                    continuation.resume(returning: stats?.sumQuantity()?.doubleValue(for: .count()) ?? 0)
+                    finish(stats?.sumQuantity()?.doubleValue(for: .count()) ?? 0)
                 }
             }
             healthKitStore.execute(query)
@@ -906,14 +935,14 @@ final class BoostActivitySensor: @unchecked Sendable {
     /// Whether HealthKit holds at least one HR sample in [since, now]; nil when the query failed.
     private func anyHrSample(since: Date, now: Date) async -> Bool? {
         guard let hrType else { return false }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("heart rate feed", orElse: nil) { finish in
             let query = HKSampleQuery(
                 sampleType: hrType,
                 predicate: HKQuery.predicateForSamples(withStart: since, end: now),
                 limit: 1,
                 sortDescriptors: nil
             ) { _, samples, error in
-                continuation.resume(returning: error == nil ? !(samples ?? []).isEmpty : nil)
+                finish(error == nil ? !(samples ?? []).isEmpty : nil)
             }
             healthKitStore.execute(query)
         }
@@ -925,7 +954,7 @@ final class BoostActivitySensor: @unchecked Sendable {
     /// weighted average degrade to a simple mean rather than divide-by-zero.
     private func fetchHrReadings(since: Date, now: Date) async -> [SleepHrReading] {
         guard let hrType else { return [] }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("heart rates", orElse: []) { finish in
             let predicate = HKQuery.predicateForSamples(withStart: since, end: now)
             let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: true)
             let query = HKSampleQuery(
@@ -942,7 +971,7 @@ final class BoostActivitySensor: @unchecked Sendable {
                         isValid: true
                     )
                 }
-                continuation.resume(returning: readings)
+                finish(readings)
             }
             healthKitStore.execute(query)
         }
@@ -953,14 +982,14 @@ final class BoostActivitySensor: @unchecked Sendable {
     /// p10s for SleepHistoryTracker. Empty if no HR access / no samples.
     private func fetchHrBpms(since: Date, to: Date) async -> [Double] {
         guard let hrType, to > since else { return [] }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("sleep heart rates", orElse: []) { finish in
             let predicate = HKQuery.predicateForSamples(withStart: since, end: to)
             let query = HKSampleQuery(
                 sampleType: hrType, predicate: predicate,
                 limit: HKObjectQueryNoLimit, sortDescriptors: nil
             ) { _, samples, _ in
                 let bpms = (samples as? [HKQuantitySample] ?? []).map { $0.quantity.doubleValue(for: self.bpmUnit) }
-                continuation.resume(returning: bpms)
+                finish(bpms)
             }
             healthKitStore.execute(query)
         }
@@ -968,7 +997,7 @@ final class BoostActivitySensor: @unchecked Sendable {
 
     private func latestQuantity(_ type: HKQuantityType?, unit: HKUnit, since: Date, now: Date) async -> Double? {
         guard let type else { return nil }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("latest value", orElse: nil) { finish in
             let predicate = HKQuery.predicateForSamples(withStart: since, end: now)
             let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
             let query = HKSampleQuery(
@@ -978,7 +1007,7 @@ final class BoostActivitySensor: @unchecked Sendable {
                 sortDescriptors: [sort]
             ) { _, samples, _ in
                 let value = (samples?.first as? HKQuantitySample)?.quantity.doubleValue(for: unit)
-                continuation.resume(returning: value)
+                finish(value)
             }
             healthKitStore.execute(query)
         }
@@ -1011,7 +1040,7 @@ final class BoostActivitySensor: @unchecked Sendable {
         let start = cal.date(byAdding: .day, value: -days, to: anchor) ?? anchor
         var interval = DateComponents()
         interval.day = 1
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("steps by source", orElse: (.init(), [:], todayIndex)) { finish in
             let predicate = HKQuery.predicateForSamples(withStart: start, end: now)
             let query = HKStatisticsCollectionQuery(
                 quantityType: stepType,
@@ -1041,7 +1070,7 @@ final class BoostActivitySensor: @unchecked Sendable {
                 for (src, totals) in perSource {
                     multi = ActivityLoadTracker.mergeSource(multi, source: src, totals: totals, todayIndex: todayIndex)
                 }
-                continuation.resume(returning: (multi, todayBySource, todayIndex))
+                finish((multi, todayBySource, todayIndex))
             }
             healthKitStore.execute(query)
         }
@@ -1050,7 +1079,7 @@ final class BoostActivitySensor: @unchecked Sendable {
     /// Canonical step sources that produced steps in the last `minutes` minutes — the "fresh" set.
     private func freshStepSources(minutes: Double, now: Date) async -> Set<String> {
         guard let stepType else { return [] }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("fresh step sources", orElse: []) { finish in
             let predicate = HKQuery.predicateForSamples(withStart: now.addingTimeInterval(-minutes * 60), end: now)
             let query = HKStatisticsQuery(
                 quantityType: stepType,
@@ -1063,7 +1092,7 @@ final class BoostActivitySensor: @unchecked Sendable {
                         fresh.insert(self.canonicalId(src))
                     }
                 }
-                continuation.resume(returning: fresh)
+                finish(fresh)
             }
             healthKitStore.execute(query)
         }
@@ -1072,7 +1101,7 @@ final class BoostActivitySensor: @unchecked Sendable {
     /// Recent HR samples tagged with their source, for `HrSourceResolver` (visibility only).
     private func fetchHrSourceReadings(since: Date, now: Date) async -> [HrSourceResolver.Reading] {
         guard let hrType else { return [] }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("heart rate sources", orElse: []) { finish in
             let predicate = HKQuery.predicateForSamples(withStart: since, end: now)
             let query = HKSampleQuery(
                 sampleType: hrType, predicate: predicate,
@@ -1081,7 +1110,7 @@ final class BoostActivitySensor: @unchecked Sendable {
                 let readings = (samples as? [HKQuantitySample] ?? []).map { s in
                     HrSourceResolver.Reading(device: s.sourceRevision.source.name, timestamp: s.endDate)
                 }
-                continuation.resume(returning: readings)
+                finish(readings)
             }
             healthKitStore.execute(query)
         }
@@ -1110,9 +1139,9 @@ final class BoostActivitySensor: @unchecked Sendable {
         guard CMMotionActivityManager.isActivityAvailable(), CMMotionActivityManager.authorizationStatus() != .denied else {
             return .unknown
         }
-        return await withCheckedContinuation { continuation in
+        return await boundedRead("motion", orElse: .unknown) { finish in
             motionManager.queryActivityStarting(from: now.addingTimeInterval(-60 * 60), to: now, to: .main) { activities, _ in
-                continuation.resume(returning: BoostMotion.latest(activities ?? [], now: now))
+                finish(BoostMotion.latest(activities ?? [], now: now))
             }
         }
     }
@@ -1132,14 +1161,14 @@ final class BoostActivitySensor: @unchecked Sendable {
             HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue, HKCategoryValueSleepAnalysis.asleepCore.rawValue,
             HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue
         ]
-        let samples: [HKCategorySample]? = await withCheckedContinuation { continuation in
+        let samples: [HKCategorySample]? = await boundedRead("sleep", orElse: nil) { finish in
             let query = HKSampleQuery(
                 sampleType: sleepType,
                 predicate: HKQuery.predicateForSamples(withStart: today.addingTimeInterval(-28 * 86400), end: now),
                 limit: HKObjectQueryNoLimit,
                 sortDescriptors: nil
             ) { _, samples, error in
-                continuation.resume(returning: error == nil ? samples as? [HKCategorySample] ?? [] : nil)
+                finish(error == nil ? samples as? [HKCategorySample] ?? [] : nil)
             }
             healthKitStore.execute(query)
         }

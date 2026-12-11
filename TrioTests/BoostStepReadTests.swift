@@ -27,4 +27,19 @@ import Testing
                 .stepReadFailed(NSError(domain: NSCocoaErrorDomain, code: HealthKit.HKError.Code.errorNoData.rawValue))
         )
     }
+
+    @Test("A read that never answers gives the fallback instead of hanging the loop") func silentReadEnds() async {
+        let steps: Double? = await boundedRead("test", orElse: nil, limit: 0.05) { _ in }
+        #expect(steps == nil)
+    }
+
+    @Test("An answer in time counts, and a second one is ignored") func answerCounts() async {
+        let steps: Double? = await boundedRead("test", orElse: nil, limit: 0.05) { finish in
+            finish(42)
+            finish(7)
+        }
+        #expect(steps == 42)
+        // past the limit: the timer must not resume the continuation again
+        try? await Task.sleep(for: .milliseconds(150))
+    }
 }
