@@ -326,7 +326,7 @@ extension Treatments {
         @ViewBuilder private func proteinAndFat() -> some View {
             HStack {
                 HStack {
-                    Text("Fat")
+                    Text("Fat").font(.body)
                     if state.effectiveScannedFat > 0 { scannedNutrientDeltaText(value: state.effectiveScannedFat) }
                     TextFieldWithToolBar(
                         text: $state.fat,
@@ -348,7 +348,7 @@ extension Treatments {
                 Divider().foregroundStyle(.primary).fontWeight(.bold).frame(width: 10)
 
                 HStack {
-                    Text("Protein")
+                    Text("Protein").font(.body)
                     if state.effectiveScannedProtein > 0 { scannedNutrientDeltaText(value: state.effectiveScannedProtein) }
                     TextFieldWithToolBar(
                         text: $state.protein,
@@ -366,11 +366,13 @@ extension Treatments {
                 .contentShape(Rectangle())
                 .onTapGesture { focusedField = .protein }
             }
+            // amount and unit as in the carbs row; the labels stay body
+            .font(.title3)
         }
 
         @ViewBuilder private func carbsTextField() -> some View {
             HStack {
-                Text("Carbs")
+                Text("Carbs").font(.body)
                 // what the scanned and searched items add on top of the typed amount
                 if state.scannedCarbs > 0 { scannedNutrientDeltaText(value: state.scannedCarbs) }
                 Spacer()
@@ -389,6 +391,8 @@ extension Treatments {
                     handleDebouncedInput()
                 }
             }
+            // amount and unit 3 pt above body (title3 is 20 pt at the default size); the label stays body
+            .font(.title3)
             // tapping anywhere on the row, label included, focuses the field
             .contentShape(Rectangle())
             .onTapGesture { focusedField = .carbs }
