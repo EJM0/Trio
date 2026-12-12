@@ -15,12 +15,12 @@ The Boost settings are under Settings › Features. They do not appear in the se
 | Where | What is there |
 |---|---|
 | Boost (V6) | Off, Shadow or Active. Shadow logs what Boost would have done and doses as plain Trio. |
-| Boost V6 Tuning | Aggression, Hypo Caution and Boost max IOB. |
+| Boost V6 Tuning | Aggression, Hypo Caution, Boost max IOB and Allow Boost with High Temp Targets. |
 | Boost Night Mode | Overnight SMB limits. |
 | Advanced Boost Settings › Auto-config | Run auto-config now, described below. |
 | Advanced Boost Settings › Latest Boost cycle | What Boost decided on the last loop, in words. |
 | Advanced Boost Settings › Dosing (advanced) | Sensitivity, the dose caps, the switches (Fast-carb confirm, Phase-3 composed brake floor, Confirm sooner, Velocity-budget floor), the primer, the confirm tranche and the post-rescue tight-ramp trial. |
-| Advanced Boost Settings, other sections | Boost Dynamic ISF, Night Mode timing and gating, V6 Pre-Meal, and Exercise (steps, heart rate, post-exercise). |
+| Advanced Boost Settings, other sections | Night Mode timing and gating (with the high temp target that switches Boost off), V6 Pre-Meal, and Exercise (steps, heart rate, post-exercise). |
 
 Each setting shows its description under its title. The SMB basal minutes settings are Trio's own,
 under Settings › Algorithm › Super Micro Bolus (SMB). The first time Boost runs in Active mode it
@@ -230,3 +230,18 @@ Instructions in **greater detail**:
 - [Looped Facebook Group](https://m.facebook.com/groups/TheLoopedGroup/)
 
 For questions or contributions, please join our [Discord server](https://discord.triodocs.org).
+
+## License
+
+Trio is licensed under the **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)**. The full text is in [`LICENSE.txt`](LICENSE.txt). Copyright, the retained MIT notice from Trio's FreeAPS X heritage, and third-party terms are in [`NOTICE.md`](NOTICE.md).
+
+In short, and without replacing the license itself:
+
+- You may use, study, modify, and share Trio.
+- If you distribute Trio or a modified version, you must release your source under the same license and keep the copyright and license notices intact.
+- If you run a modified version as a network service that other people interact with, AGPL section 13 requires you to offer those users the corresponding source of your version.
+- There is no warranty. See [Please understand that Trio is](#please-understand-that-trio-is).
+
+Releases published before this license change remain available under the MIT license; everything from this point on is AGPL-3.0-or-later.
+
+The pump drivers, CGM drivers, service integrations, and algorithm packages that Trio builds against are separate projects included as git submodules, each under its own license (mostly MIT, BSD 2-Clause for TidepoolService). They are not covered by Trio's license. Bundled alarm sounds and voice alerts are covered by [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md).

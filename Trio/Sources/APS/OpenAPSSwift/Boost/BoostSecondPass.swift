@@ -40,7 +40,7 @@ enum BoostSecondPass {
         // would corrupt the next real cycle's lags / state machine. Skipping it also drops the
         // V5 SMB override + night-mode suppression from the preview, which is correct (a what-if
         // shouldn't assume a hypothetical SMB). Note: the FIRST pass (DeterminationGenerator)
-        // still applies the user's active Boost sensitivity model — DynISF / future_sens / the
+        // still applies the user's active Boost model — the activity-scaled ISF and the
         // V6 pre-meal target — so the preview reflects the model they actually run on; it is NOT
         // a pure stock-oref determination for an active user.
         let boostMode = preferences.boostMode
@@ -58,7 +58,7 @@ enum BoostSecondPass {
 
             // M2 fidelity: in SHADOW the first pass above is stock oref, so the determination
             // fed to the engine (eventualBG / insulinReq / predictions / minGuard) is NOT what
-            // ACTIVE would compute under Boost DynISF + future_sens + the V6 pre-meal target —
+            // ACTIVE would compute under the activity-scaled ISF + the V6 pre-meal target —
             // the logged `wouldSMB` (and its budget / spikeCap) would systematically mis-estimate
             // the active dose. Run a second, Boost-flavoured determination (boostMode forced
             // active) purely as the engine input so shadow predicts active faithfully. The real
@@ -456,7 +456,9 @@ enum BoostSecondPass {
                     det.reason += " V6 override skipped (V1 low suspend);"
                 } else if !boostActive {
                     recLimit = recClosedBy ?? .nightWindow
-                    det.reason += sleepInActive
+                    det.reason += recClosedBy == .highTt
+                        ? " V6 override skipped (Boost inactive: high temp target) — base SMB stands;"
+                        : sleepInActive
                         ? " V6 override skipped (Boost inactive: morning lie-in) — base SMB stands;"
                         : " V6 override skipped (Boost inactive: night/sleep period) — base SMB stands;"
                 } else {

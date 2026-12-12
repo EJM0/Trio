@@ -171,6 +171,20 @@ import Testing
         #expect(BoostV1Determination.gateClosedBy(gateReason: nil, highTt: false, sleepIn: false) == nil)
     }
 
+    @Test("A high temp target closes the gate unless Boost is allowed with one") func highTempTargetGate() throws {
+        var profile = Profile()
+        profile.temptargetSet = true
+        profile.minBg = 150
+        profile.maxBg = 150
+        var preferences = Preferences()
+        preferences.boostDynIsfNormalTarget = 99
+        // Midday, outside the default night window
+        let noon = try #require(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
+        #expect(BoostV1Determination.boostActive(profile: profile, preferences: preferences, clock: noon).closedBy == .highTt)
+        preferences.boostAllowWithHighTt = true
+        #expect(BoostV1Determination.boostActive(profile: profile, preferences: preferences, clock: noon).closedBy != .highTt)
+    }
+
     @Test("The gate's reason is nil exactly when BoostGate.isOpen, named in AAPS's order") func gateReason() {
         for bits in 0 ..< 16 {
             let (period, window, v6, sleeping) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0, bits & 8 != 0)
@@ -238,7 +252,7 @@ import Testing
         let dayLater = BoostRecord.forUpload(det, enacted: false, preferences: Preferences(), now: at.addingTimeInterval(86401))
         #expect(dayLater?.settings != nil)
         var changed = Preferences()
-        changed.boostDynIsfVelocity = 50
+        changed.boostDynIsfNormalTarget = 110
         #expect(BoostRecord.forUpload(det, enacted: false, preferences: changed, now: at)?.settings != nil)
     }
 
@@ -252,7 +266,7 @@ import Testing
         let a = BoostRecord.settingsSnapshot(p)
         #expect(a.values["boostMode"] != nil && a.values["max_iob"] != nil && a.values["useNewFormula"] == nil)
         #expect(a.hash.count == 16)
-        p.boostDynIsfVelocity = 50
+        p.boostDynIsfNormalTarget = 110
         #expect(BoostRecord.settingsSnapshot(p).hash != a.hash)
     }
 

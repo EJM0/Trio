@@ -26,9 +26,9 @@ the algorithm reads when smoothing is on), `GlucoseSmoothing/**`, `trio-oref/**`
 raise), `Trio/Sources/Models/Preferences.swift` where a default or decode clamp of a dosing key
 changes, `DeviceDataManager.swift` (it syncs Max Bolus to the drivers), the pump and CGM
 submodules (`OmnipodKit`, `MinimedKit`, `DanaKit`, `MedtrumKit`, `RileyLinkKit`, `AccuChekKit`,
-`RoundWhiteDiscKit`, `CGMBLEKit`, `G7SensorKit`, `LibreTransmitter`, `LibreLoop`, `EversenseKit`,
-`dexcom-share-client-swift`, `LoopKit`, `LoopAlgorithm`) including a change of pinned commit, and
-any `Trio.xcodeproj/project.pbxproj` change that adds or drops a source in those paths. Before
+`RoundWhiteDiscKit`, `G6SensorKit`, `G7SensorKit`, `TandemKit`, `SyaiKit`, `LibreTransmitter`,
+`LibreLoop`, `EversenseKit`, `dexcom-share-client-swift`, `LoopKit`, `LoopAlgorithm`) including a
+change of pinned commit, and any `Trio.xcodeproj/project.pbxproj` change that adds or drops a source in those paths. Before
 commit: `cd BoostPort/BoostV5Core && swift test`, `swift test --package-path GlucoseSmoothing` for
 the smoothing path, `swift test --package-path AlgorithmPackage`, a full simulator build of the
 `Trio` scheme, the checklist, a replay against real history when behaviour changes (items 23 to 25)
@@ -101,11 +101,16 @@ checklist in the global instructions and items 23 to 27 below.
     blocks the edit. The copy under `.codex/hooks/ukf/` is tracked; the one under `.claude/hooks/ukf/`
     is git-excluded, so a Claude session in a fresh clone does not have it. `UkfPersistenceTests`
     covers the core's carried state.
-15. Input to the smoother is newest-first, bucketed to five minutes and covers 34 h (limit 500).
-    Guard: `UkfOrderingRegressionTest` for the order.
-16. A change in the smoothing path is proven by the full-history rolling-window replay across
-    Swift, Kotlin and Python in the private `trio-ukf-backtest` repository before parity is
-    claimed. Per-call golden vectors and `UkfPythonParityTests` are necessary and not sufficient.
+15. Input to the UKF is newest-first and limited to the readings after the newest gap of 12 min or
+    more, with readings 2 min or less apart averaged (`GlucoseBucketing.recentWindow`); gaps are never
+    filled, and fewer than 4 rows after a gap stores raw floored at 39. Guards: `UkfOrderingRegressionTest`
+    for the order, `GlucoseBucketingTests` for the window, `ExponentialSmootherTests` for the default
+    smoother's arithmetic against upstream.
+16. A change in the smoothing input or write-back is checked by a rolling per-cycle replay of real
+    history through the Swift code, comparing the newest value with raw and with the exponential
+    smoother, before it goes on a dosing phone. Per-call golden vectors and `UkfPythonParityTests`
+    cover the core only. (The three-way AAPS parity replay applied while the input matched AAPS; it
+    was retired on 8 December 2026.)
 
 ## Builds and merges
 
@@ -165,6 +170,7 @@ checklist in the global instructions and items 23 to 27 below.
 | Composed-floor wiring never compiled: missing pbxproj entry, `import BoostV5Core`, argument order, hidden by a piped exit code (`bf4834c8e`) | Items 17 and 18; `ComposedFloorTests` for the gate decision |
 | Auto-config file missing from pbxproj and wrongly imported (`8209f6134`) | Item 17 |
 | Upstream's PumpStatusStorageTests "A suspend and resume are stored in order" failed once in a full serial Trio Tests run on 29 November 2026 (two rows in swapped order) and passed 6 of 6 alone, three times on boost-step-feeds and three on boost-in-trio 3c58898a6: a flake under load, not Boost | Pre-existing; nothing yet. Run alone before calling a failure in it real |
+| Hosted Boost tests read the host app's live activity snapshot, 8 December 2026: `BoostV1DeterminationTests` "The V1 tiers see the set Boost max IOB" failed every run after about 01:00, because the simulator's own sleep detector wrote a SLEEPING snapshot dated now, and the 30-minute freshness check (`now.timeIntervalSince(snap.updatedAt) <= 1800`) accepts a snapshot dated after the test's fixed October clock, so the gate closed on `sleep`. Setting the snapshot to nil in the test did not clear it. It passed again at 09:40 | Pre-existing; nothing yet. A Boost-tier test that fails at night is checked against the gate's `closedBy` before it is called a fault |
 | Upstream moved the app to synchronized folders (nightscout dev, November 2026); the 29 November sync kept explicit entries only for the 24 BoostV5Core and 3 smoothing sources (`b57796a35`) | Item 17, by hand; the package build compiles the core directory whole, so only the full simulator build (item 18) catches a core file missing from the project |
 | Ported against upstream AAPS rather than the running build: stale v9 hypo model, HR-only sleep detector, a boost window prototyped and reverted (`AUDIT.md`, `9e54a08da`) | Items 11 and 13 |
 | What-if previews mutated persisted Boost state (`71b9c9941`) | Item 7; no test |
@@ -230,7 +236,7 @@ defect back into the core and records which block fails.
 | C16: one AWAKE cycle after a boundary exit reopened the inactivity raise and the gate | `BoostGateTests` boundary-exit tests; matrix blocks b and c, against an expected hold computed in the test from a written-out 15 minutes, not from `sleepSignals` or `boundaryExitHoldMin` |
 | C17: without an HR feed sleep started 90 min before night start and the hold kept it through the evening meal | `SleepNoHrFeedTests`; matrix block f (testMatrixF_WithoutAnHrFeedSleepNeverStartsBeforeNightStart). `hrFeedPresent` is now a required argument of `SleepDetectorInputs`, so a new caller cannot take the defective default |
 | C18: Boost's own recovery temp target switched Boost off under the high-target rule | Not applicable: Trio's Boost sets no recovery temp target; recovery is carried in the post-exercise state only |
-| Flake, 30 November 2026: `WatchLogIngestTests` "Overlapping batches arriving together are stored once" got 60 messages for 80 once in a full hosted run on boost-safety-matrix; it passed three times alone on that commit and alone on the commit before the change (3c58898a6), and the branch does not touch watch-log ingest | Nothing yet; run a failing hosted test alone on the commit and its parent before calling it real or a flake |
+| Flake, 30 November 2026: `WatchLogIngestTests` "Overlapping batches arriving together are stored once" got 60 messages for 80 once in a full hosted run on boost-safety-matrix; it passed three times alone on that commit and alone on the commit before the change (3c58898a6), and the branch does not touch watch-log ingest | Not a flake: each received file queued its store inside a detached task, so a later batch could be stored first and its high-water seq filtered out the earlier one (seen again 10 December 2026, 60 for 80). Batches now queue in arrival order in `receive()`; the test calls `receive()` three times in a row and checks each returned store is already the queue's tail, so moving the queueing back into the task fails it every run |
 | The reason uploaded to Nightscout stated V1's dose ("Microbolusing 1.4U") first and V6's, which was delivered, only at the end as `wouldSMB`, so user R's family read V6 replacing V1 as the loop underdosing (30 November). The same day an analysis read the database column `v1_units` as V1's dose; for Trio records it holds the delivered SMB | `BoostRecordTests` summary tests (the summary leads with the given dose and names V1's as "standard dose"); the database column is not fixed, since the extractor is outside git: V1's dose for Trio is the "Microbolusing" or "Standard dose" figure in the reason, or `openaps.suggested.boost.dose.v1SmbU` from this change |
 
 A new incident adds a row here naming its check, or "nothing yet".

@@ -43,6 +43,10 @@ struct BoostSettingsView: BaseView {
                         title: "Boost max IOB (U)", info: BoostSettingInfo.boostMaxIob,
                         value: $state.boostMaxIOB, range: 0.1 ... 12, step: 0.1
                     )
+                    BoostToggleRow(
+                        title: "Allow Boost with High Temp Targets", info: BoostSettingInfo.allowWithHighTt,
+                        isOn: $state.boostAllowWithHighTt
+                    )
                 }
                 .listRowBackground(Color.chart)
 
@@ -534,35 +538,11 @@ private struct BoostAdvancedSettingsView: View {
             }
             .listRowBackground(Color.chart)
 
-            Section(
-                header: Text("Dynamic ISF"),
-                footer: Text("Applies only in Active mode.")
-            ) {
-                BoostToggleRow(title: "Use TDD", info: BoostSettingInfo.useTdd, isOn: $state.boostUseTdd)
-                if !state.boostUseTdd {
-                    BoostToggleRow(
-                        title: "Autosens without TDD", info: BoostSettingInfo.autosensWhenNoTdd,
-                        isOn: $state.boostAutosensWhenNoTdd
-                    )
-                }
-                BoostToggleRow(
-                    title: "Circadian ISF", info: BoostSettingInfo.circadianIsf,
-                    isOn: $state.boostEnableCircadianIsf
-                )
+            Section(header: Text("High Temp Target")) {
                 BoostGlucoseSliderRow(
-                    title: "Normal target", info: BoostSettingInfo.normalTarget,
+                    title: "High temp target above", info: BoostSettingInfo.normalTarget,
                     valueMgdl: $state.boostDynIsfNormalTarget, rangeMgdl: 70 ... 120, units: state.units
                 )
-                BoostGlucoseSliderRow(
-                    title: "BG cap", info: BoostSettingInfo.bgCap,
-                    valueMgdl: $state.boostDynIsfBgCap, rangeMgdl: 100 ... 300, units: state.units
-                )
-                if state.boostUseTdd {
-                    BoostSliderRow(
-                        title: "Velocity %", info: BoostSettingInfo.velocity,
-                        value: $state.boostDynIsfVelocity, range: 0 ... 100, step: 5
-                    )
-                }
             }
             .listRowBackground(Color.chart)
         }
@@ -808,6 +788,8 @@ private enum BoostSettingInfo {
         "Lets this one run raise the dose caps and aggression, lower hypo caution, and switch on Confirm sooner and Fast-carb confirm even though your time below 70 or 54 mg/dL is over the limit that normally holds them back. Lowerings still apply, and every value stays inside its own limits. The automatic runs keep the protections."
     static let boostMaxIob =
         "The most insulin on board at which Boost may still add an SMB. Boost uses this or your max IOB, whichever is lower, so at the default of 12 U it uses your max IOB and follows it when it changes. Set a lower value to hold Boost below max IOB. Default: 12 U. Range 0.1–12 U."
+    static let allowWithHighTt =
+        "Allow Boost when a high temp target is active (exercise). Off: a temp target above High temp target above (under Advanced) switches off Boost's tiers and V6, leaving the regular oref1 SMB on Trio's ISF. On: Boost's tiers and V6 keep dosing under that target. Default: off."
     static let sensitivity =
         "Scales the per-cycle insulin (aggression) budget. 1.0 = default; below 1.0 for sensitive users, above for resistant. Range 0.8–1.2."
     static let confirmedCap = "Hard upper limit on the confirmed meal SMB. Default: 2.5 U"
@@ -835,15 +817,8 @@ private enum BoostSettingInfo {
         "The remainder is released when the rule's probability exceeds this. Higher withholds more. A value you set here yourself is kept; set it back to 0.48 to hand it back to auto-config."
     static let postRescueTrial =
         "Within-user trial. On randomised treatment days the post-rescue rebound guard is capped at 60% and applies across the whole window instead of switching off above 170 mg/dL. Neither arm can deliver more insulin than the current behaviour. Leave OFF unless you are enrolled."
-    static let useTdd =
-        "Calculate ISF from Total Daily Dose using the logarithmic formula, with Trio's TDD and its Adjustment Factor (Settings › Dynamic Sensitivity), so the same setting gives the same ISF in both. When disabled, uses profile ISF directly, and Velocity is set to 0 (switching this back on sets it to 100)."
-    static let autosensWhenNoTdd =
-        "When TDD-based ISF is off, let Autosens adjust ISF, basal, target and carb absorption. When this is off as well, no sensitivity adjustment is applied. No effect when TDD-based ISF is on, since TDD owns sensitivity then."
-    static let circadianIsf = "Applies time-of-day ISF adjustment based on circadian rhythm model"
-    static let normalTarget = "Reference BG target for ISF calculation. Default: 99 mg/dL"
-    static let bgCap = "BG above this value is softened to reduce ISF aggressiveness at very high BG. Default: 210 mg/dL"
-    static let velocity =
-        "Controls how much your current blood glucose level affects ISF. At 100%, ISF is fully adjusted by BG (higher BG = stronger ISF). At 50%, only half the BG-driven adjustment is applied. At 0%, BG has no effect and ISF stays at the target-level value regardless of current BG. Default: 100"
+    static let normalTarget =
+        "A temp target above this switches Boost off. Default: 99 mg/dL"
     static let nightStart = "Start of the Night Mode window. Default: 22:00"
     static let nightEnd =
         "End of the Night Mode window, in the phone's time zone. Night mode can continue after this for up to Sleep-in Hours while the step count stays low. Default: 07:00"

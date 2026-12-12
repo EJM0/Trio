@@ -92,8 +92,8 @@ enum WatchLoopInputs {
         return inputs
     }
 
-    /// The phone smooths after storing each CGM reading (`FetchGlucoseManager`): Adaptive Smoothing over its last 34 h
-    /// of CGM readings, at most 500, raw, oldest first. The watch does the same, from the phone's smoother state at the
+    /// The phone smooths after storing each CGM reading (`FetchGlucoseManager`): the selected smoother over its last
+    /// 34 h of CGM readings, at most 500, raw, oldest first. The watch does the same, from the phone's smoother state at the
     /// grant, once it has readings of its own; until then the snapshot's values are the phone's.
     static func smoothed(
         _ glucose: [BloodGlucose],
@@ -116,6 +116,7 @@ enum WatchLoopInputs {
             .reversed()
         let values = AdaptiveGlucoseSmoothing.smoothed(
             window.map { (date: $0.dateString, glucose: raw[$0.id]!) },
+            useUKF: snapshot.smootherUsesUKF ?? true,
             smoother: AdaptiveGlucoseSmoothing.smoother(state: snapshot.smootherState)
         )
         let smoothedByID = Dictionary(

@@ -83,6 +83,7 @@ final class BaseFetchGlucoseManager: FetchGlucoseManager, Injectable {
     }
 
     var shouldSmoothGlucose: Bool = false
+    var smootherInUse: GlucoseSmoother = .exponential
 
     init(resolver: Resolver) {
         injectServices(resolver)
@@ -95,6 +96,7 @@ final class BaseFetchGlucoseManager: FetchGlucoseManager, Injectable {
             cgmGlucosePluginId: settingsManager.settings.cgmPluginIdentifier
         )
         shouldSmoothGlucose = settingsManager.settings.smoothGlucose
+        smootherInUse = settingsManager.settings.glucoseSmoother
         subscribe()
     }
 
@@ -352,11 +354,10 @@ final class BaseFetchGlucoseManager: FetchGlucoseManager, Injectable {
             try await glucoseStorage.storeGlucose(filtered)
         }
 
-        // Smooth after calibrations and backfill too, not only after new readings. Adaptive Smoothing (UKF) is the
-        // phone's smoother (it replaced the exponential one); a fresh task context per call.
+        // Smooth after calibrations and backfill too, not only after new readings; a fresh task context per call.
         if settingsManager.settings.smoothGlucose, calibrations.isNotEmpty || newGlucose.isNotEmpty {
             let smoothingContext = CoreDataStack.shared.newTaskContext()
-            smoothingContext.name = "adaptiveSmoothingGlucose"
+            smoothingContext.name = "smoothingGlucose"
             await applyGlucoseSmoothing(context: smoothingContext)
         }
 
@@ -439,8 +440,10 @@ extension BaseFetchGlucoseManager: SettingsObserver {
         let smoothingWasEnabled = shouldSmoothGlucose
         let smoothingIsEnabled = settingsManager.settings.smoothGlucose
         shouldSmoothGlucose = smoothingIsEnabled
+        let smootherChanged = smootherInUse != settingsManager.settings.glucoseSmoother
+        smootherInUse = settingsManager.settings.glucoseSmoother
 
-        guard smoothingIsEnabled, !smoothingWasEnabled else { return }
+        guard smoothingIsEnabled, !smoothingWasEnabled || smootherChanged else { return }
 
         processQueue.async { [weak self] in
             guard let self else { return }
@@ -448,7 +451,7 @@ extension BaseFetchGlucoseManager: SettingsObserver {
             self.glucoseStoreAndHeartLock.wait()
             Task {
                 let smoothingContext = CoreDataStack.shared.newTaskContext()
-                smoothingContext.name = "adaptiveSmoothingGlucose"
+                smoothingContext.name = "smoothingGlucose"
                 await self.applyGlucoseSmoothing(context: smoothingContext)
                 self.glucoseStoreAndHeartLock.signal()
             }
@@ -457,7 +460,7 @@ extension BaseFetchGlucoseManager: SettingsObserver {
 }
 
 extension BaseFetchGlucoseManager {
-    /// The readings Adaptive Smoothing reads: the last 34 h of CGM readings, oldest first, as AndroidAPS feeds its
+    /// The readings glucose smoothing reads: the last 34 h of CGM readings, oldest first, as AndroidAPS feeds its
     /// smoother (24 h + 10 h max DIA). The limit caps smoothing cost (34 h at 5-min spacing is about 408 readings).
     /// The watch smooths its loan readings over the same window. `now` is a seam for tests.
     static func fetchSmoothingWindow(context: NSManagedObjectContext, now: Date) async throws -> [NSManagedObjectID] {
@@ -481,13 +484,13 @@ extension BaseFetchGlucoseManager {
         return Array(glucoseArray.map(\.objectID).reversed())
     }
 
-    /// The smoothing pass on the stored readings, with the shared smoother. `now` is a seam for tests.
-    static func smoothStoredGlucose(context: NSManagedObjectContext, now: Date) async throws {
+    /// The smoothing pass on the stored readings, with the shared UKF. `now` is a seam for tests.
+    static func smoothStoredGlucose(context: NSManagedObjectContext, now: Date, selected: GlucoseSmoother) async throws {
         let objectIDs = try await fetchSmoothingWindow(context: context, now: now)
         try await context.perform {
             let glucoseReadings = objectIDs.compactMap { context.object(with: $0) as? GlucoseStored }
             guard !glucoseReadings.isEmpty else { return }
-            Self.applyAdaptiveSmoothingAndStore(glucoseReadings: glucoseReadings)
+            Self.applySmoothingAndStore(glucoseReadings: glucoseReadings, selected: selected)
             try context.save()
         }
     }
@@ -516,30 +519,20 @@ extension BaseFetchGlucoseManager {
         return UserDefaults.standard.data(forKey: ukfStateKey)
     }
 
-    /// CoreData-friendly Adaptive Smoothing + storage. Gated by the `smoothGlucose` setting in the
-    /// caller. Adaptive Smoothing is the sole smoother (it replaced the previous double-exponential
-    /// one); it fail-safes internally — every returned point is floored at 39, and any point it can't
-    /// model is filled with the raw value — so no separate fallback pass is needed.
-    /// - Important: Only stores `smoothedGlucose`. UI/alerts should still use `glucose`.
-    ///
+    /// Runs both smoothers over the stored CGM readings, writes the selected one to `smoothedGlucose`
+    /// and logs both. UI and alerts keep using `glucose`.
     func applyGlucoseSmoothing(context: NSManagedObjectContext) async {
         let startTime = Date()
+        let selected = settingsManager.settings.glucoseSmoother
         do {
-            // get objectIDs
             let objectIDs = try await fetchGlucose(context: context)
 
             try await context.perform {
-                // Load managed objects from object IDs
-                // Filtering (isManual, date) already done at DB level in fetchGlucose
                 let glucoseReadings = objectIDs.compactMap {
                     context.object(with: $0) as? GlucoseStored
                 }
-
                 guard !glucoseReadings.isEmpty else { return }
-
-                // Static method call to avoid self-capture
-                Self.applyAdaptiveSmoothingAndStore(glucoseReadings: glucoseReadings)
-
+                Self.applySmoothingAndStore(glucoseReadings: glucoseReadings, selected: selected)
                 try context.save()
             }
 
@@ -550,30 +543,15 @@ extension BaseFetchGlucoseManager {
         }
     }
 
-    /// Persistent smoother instance, reused across fetch cycles so the learned measurement-noise state
-    /// (`learnedR`, innovation windows, session counters) carries forward between calls. This matches
-    /// AndroidAPS — whose smoothing plugin is a singleton that persists `learnedR` across cycles — and
-    /// the Python reference, which keeps the same state as instance members. Constructing a fresh
-    /// `UnscentedKalmanFilter()` each cycle (the previous behaviour) left `lastProcessedTimestamp` at 0
-    /// every call, so `shouldResetLearning` took the clean-start path every cycle and the filter never
-    /// persisted — diverging from AAPS by up to ~15 mg/dL on real data. The core is documented as
-    /// "one instance carries the learned state across calls"; it is not thread-safe, so access is
-    /// serialised by `smootherLock` (fetch cycles are already serialised via `glucoseStoreAndHeartLock`
-    /// and the Core Data context queue — the lock is belt-and-braces).
+    /// The UKF keeps learned state across cycles (as AAPS does), so one shared instance, serialised by
+    /// `smootherLock` and saved under `ukfStateKey` so it survives a restart.
     private static let smootherLock = NSLock()
-    /// UserDefaults key for the smoother's learned state — mirrors AAPS persisting `learnedR` etc. to
-    /// preferences so learning survives an app restart.
     private static let ukfStateKey = "adaptiveSmoothing.ukfPersistedState"
-    /// Set by `notifySensorChange()` (from the CGM sensor-start event), consumed on the next smooth —
-    /// the Trio analogue of AAPS's SENSOR_CHANGE therapy-event reset.
+    /// Set from the CGM sensor-start path; the next pass resets learning, as AAPS does on SENSOR_CHANGE.
     private static var pendingSensorChange = false
-    /// Persisted state is reloaded from UserDefaults exactly once, on the first smooth after launch.
     private static var didRestoreUkfState = false
     private static var sharedSmoother = makeSharedSmoother()
 
-    /// Build a smoother wired to the sensor-change signal. The closure is consumed once per `smooth()`
-    /// call (inside `smootherLock`), so a sensor change scheduled between cycles resets learning on the
-    /// next pass, exactly as AAPS's `checkForSensorChange` does.
     private static func makeSharedSmoother() -> UnscentedKalmanFilter {
         UnscentedKalmanFilter(sensorChangedSinceLastCall: {
             let changed = pendingSensorChange
@@ -582,16 +560,13 @@ extension BaseFetchGlucoseManager {
         })
     }
 
-    /// Signal that the CGM sensor was replaced, so the next smoothing pass resets learned state (matches
-    /// AAPS resetting on a SENSOR_CHANGE therapy event). Wired from the CGM sensor-start path.
     static func notifySensorChange() {
         smootherLock.lock()
         pendingSensorChange = true
         smootherLock.unlock()
     }
 
-    /// Reset the persistent smoother to a clean-start instance and clear its persisted state. Used by
-    /// tests for isolation; `didRestoreUkfState = true` so the fresh instance is not re-seeded from disk.
+    /// Clean-start smoother with no persisted state, for test isolation.
     static func resetSharedSmoother() {
         smootherLock.lock()
         sharedSmoother = makeSharedSmoother()
@@ -601,21 +576,14 @@ extension BaseFetchGlucoseManager {
         smootherLock.unlock()
     }
 
-    /// Adaptive Smoothing — the sole glucose smoother (it replaced the double-exponential one). Runs
-    /// the engine (an Unscented Kalman Filter core) over the window (reversed to the newest-first order
-    /// it requires) and writes `smoothedGlucose`. The engine fail-safes internally: `smooth()` floors
-    /// every point at 39 and fills any point it can't model with the raw value, so there's no separate
-    /// fallback pass — a reading it leaves unset simply falls back to `glucose` in oref.
-    /// Runs on the context queue. Static to avoid self-capture.
-    static func applyAdaptiveSmoothingAndStore(glucoseReadings data: [GlucoseStored]) {
+    /// `data` is oldest-first. Runs both smoothers (the shared UKF keeps learning either way), writes the selected one
+    /// to `smoothedGlucose` and logs both. Runs on the context queue; static to avoid capturing self.
+    static func applySmoothingAndStore(glucoseReadings data: [GlucoseStored], selected: GlucoseSmoother) {
         let readings = data.compactMap { g in g.date.map { (object: g, date: $0, glucose: g.glucose) } }
         guard !readings.isEmpty else { return }
 
-        // Reuse the persistent smoother (see `sharedSmoother`) so learned state carries across cycles,
-        // as it does in AAPS. Serialised because the core is not thread-safe.
         smootherLock.lock()
-        // Once per launch, re-seed from the last saved state so learning survives an app restart
-        // (mirrors AAPS `loadPersistedParameters`). Fail-safe: a missing/corrupt store just starts clean.
+        defer { smootherLock.unlock() }
         if !didRestoreUkfState {
             if let saved = UserDefaults.standard.data(forKey: ukfStateKey),
                let state = try? JSONDecoder().decode(UnscentedKalmanFilter.PersistedState.self, from: saved)
@@ -624,20 +592,36 @@ extension BaseFetchGlucoseManager {
             }
             didRestoreUkfState = true
         }
-        let smoothed = AdaptiveGlucoseSmoothing.smoothed(readings.map { ($0.date, $0.glucose) }, smoother: sharedSmoother)
-        // Persist the updated learned state (mirrors AAPS saving after each smooth).
-        if let encoded = try? JSONEncoder().encode(sharedSmoother.persistedState) {
+
+        let sessionBefore = sharedSmoother.persistedState.sensorSessionId
+        let result = AdaptiveGlucoseSmoothing.smooth(readings.map { ($0.date, $0.glucose) }, smoother: sharedSmoother)
+        let state = sharedSmoother.persistedState
+        // Persist the learned state (as AAPS saves after each smooth).
+        if let encoded = try? JSONEncoder().encode(state) {
             UserDefaults.standard.set(encoded, forKey: ukfStateKey)
         }
-        smootherLock.unlock()
 
-        // A reading the smoother can't place keeps its stored value.
-        for (reading, value) in zip(readings, smoothed) {
-            if let value { reading.object.smoothedGlucose = value as NSDecimalNumber }
+        for (reading, value) in zip(readings, result.selected(useUKF: selected == .ukf)) {
+            // A 38 holds no smoothed value, clearing one an earlier build wrote, so oref reads the raw error value
+            if reading.glucose == AdaptiveGlucoseSmoothing.xDripErrorGlucose {
+                reading.object.smoothedGlucose = nil
+                continue
+            }
+            guard let value else { continue }
+            reading.object.smoothedGlucose = value as NSDecimalNumber
         }
 
-        if let newest = readings.last, let value = smoothed.last ?? nil {
-            debug(.cgm, "Adaptive smoothing (n=\(readings.count)): raw=\(newest.glucose) stored=\(value)")
+        func describe(_ values: [Decimal?]) -> String {
+            guard let now = values.last ?? nil else { return "nil" }
+            let previous = values.count > 1 ? values[values.count - 2] : nil
+            return "\(now)" + (previous.map { " (delta \(now - $0))" } ?? "")
         }
+        debug(
+            .cgm,
+            "Smoothing (\(selected.rawValue) feeds oref): raw=\(readings.last.map { Int($0.glucose) } ?? 0) " +
+                "exponential=\(describe(result.exponential)) ukf=\(describe(result.ukf)) " +
+                "ukfWindow=\(result.ukfWindowCount) learnedR=\(String(format: "%.1f", state.learnedR))" +
+                (state.sensorSessionId != sessionBefore ? " ukfLearningReset" : "")
+        )
     }
 }

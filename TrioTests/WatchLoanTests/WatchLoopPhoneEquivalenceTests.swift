@@ -162,7 +162,7 @@ import Testing
         }
         // a fresh smoother on both devices: the watch starts from the grant's state, none here
         BaseFetchGlucoseManager.resetSharedSmoother()
-        try await BaseFetchGlucoseManager.smoothStoredGlucose(context: context, now: later)
+        try await BaseFetchGlucoseManager.smoothStoredGlucose(context: context, now: later, selected: .ukf)
         let rounding = WatchLoopInputsParityTests.rounding
         let phone = try await context.perform {
             let request = GlucoseStored.fetchRequest()

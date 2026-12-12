@@ -204,6 +204,7 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             smoothGlucose: settings.smoothGlucose,
             smoothingWindow: settings.smoothGlucose ? try await fetchGlucoseManager.smoothingWindow() : [],
             smootherState: settings.smoothGlucose ? BaseFetchGlucoseManager.smootherState : nil,
+            smootherUsesUKF: settings.glucoseSmoother == .ukf,
             tempTargetPresets: try await tempTargetPresets(),
             overridePresets: try await overridePresets(),
             boostState: BoostLoanState.export()

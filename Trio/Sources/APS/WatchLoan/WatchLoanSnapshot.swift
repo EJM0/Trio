@@ -80,6 +80,8 @@ struct WatchLoanSnapshot: Codable {
     var smoothingWindow: [RawReading] = []
     /// The phone's Adaptive Smoothing state (the UKF's learned noise), for the watch to smooth as the phone does.
     var smootherState: Data? = nil
+    /// Whether the UKF feeds oref rather than the exponential smoother; nil from a phone that had only the UKF.
+    var smootherUsesUKF: Bool? = nil
     /// The phone's temp target presets, for the watch to start one.
     var tempTargetPresets: [TempTargetPreset] = []
     /// The phone's override presets, for the watch to start one.

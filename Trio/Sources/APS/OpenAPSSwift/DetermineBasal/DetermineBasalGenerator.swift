@@ -131,6 +131,50 @@ enum DeterminationGenerator {
 
         let currentGlucose: Decimal = glucoseStatus.glucose
 
+        let dynamicIsfResult = DynamicISF.calculate(
+            profile: profile,
+            preferences: preferences,
+            currentGlucose: currentGlucose,
+            trioCustomOrefVariables: trioCustomOrefVariables
+        )
+
+        if let dynamicIsfResult = dynamicIsfResult {
+            autosensData = Autosens(
+                ratio: dynamicIsfResult.ratio,
+                newisf: autosensData.newisf,
+                deviationsUnsorted: autosensData.deviationsUnsorted,
+                timestamp: autosensData.timestamp
+            )
+        }
+        let (sensitivityRatio, updateAutosensRatio) = calculateSensitivityRatio(
+            currentGlucose: currentGlucose,
+            profile: profile,
+            autosens: autosensData,
+            targetGlucose: profile.profileTarget(trioCustomOrefVariables: trioCustomOrefVariables) ?? 120,
+            temptargetSet: profile.temptargetSet ?? false,
+            dynamicIsfResult: dynamicIsfResult
+        )
+        if updateAutosensRatio {
+            autosensData = Autosens(
+                ratio: sensitivityRatio,
+                newisf: autosensData.newisf,
+                deviationsUnsorted: autosensData.deviationsUnsorted,
+                timestamp: autosensData.timestamp
+            )
+        }
+
+        // Trio's ISF and basal ratio as stock oref works them out: the profile ISF with the override,
+        // divided by autosens, Trio's dynamic ratio or a temp target's ratio. Boost uses this ISF as
+        // presented (8 December 2026); Boost's own dynamic ISF is removed.
+        let baseSensitivity = profile.sens ?? profile.sensitivityFor(time: currentTime)
+        let stockSensitivity = computeAdjustedSensitivity(
+            sensitivity: baseSensitivity,
+            sensitivityRatio: sensitivityRatio,
+            trioCustomOrefVariables: trioCustomOrefVariables
+        )
+        // The ratio stock oref applies to basal: none under Trio's dynamic ISF unless Adjust Basal is on.
+        let stockBasalRatio: Decimal = dynamicIsfResult.map { profile.tddAdjBasal ? $0.tddRatio : 1 } ?? sensitivityRatio
+
         // Boost active: the determination is AAPS's V1 Boost engine (BoostV1Engine), which carries
         // its own stale-data, low-glucose and SMB logic. Only Trio's check that the running temp
         // matches the pump record runs first.
@@ -156,7 +200,8 @@ enum DeterminationGenerator {
                 currentTemp: currentTemp,
                 iobData: iobData,
                 mealData: mealData,
-                orefAutosensRatio: autosensData.ratio,
+                trioSensitivity: stockSensitivity,
+                basalRatio: stockBasalRatio,
                 glucoseStatus: glucoseStatus,
                 glucose: boostGlucose,
                 microBolusAllowed: microBolusAllowed,
@@ -217,42 +262,6 @@ enum DeterminationGenerator {
             )
         }
 
-        // The oref autosens ratio as it arrived, before Trio's dynamic ISF or a temp target replaces
-        // it below. Boost's static-ISF autosens (AAPS 1c6358ac6c) must read this one.
-        let orefAutosensRatio = autosensData.ratio
-
-        let dynamicIsfResult = DynamicISF.calculate(
-            profile: profile,
-            preferences: preferences,
-            currentGlucose: currentGlucose,
-            trioCustomOrefVariables: trioCustomOrefVariables
-        )
-
-        if let dynamicIsfResult = dynamicIsfResult {
-            autosensData = Autosens(
-                ratio: dynamicIsfResult.ratio,
-                newisf: autosensData.newisf,
-                deviationsUnsorted: autosensData.deviationsUnsorted,
-                timestamp: autosensData.timestamp
-            )
-        }
-        let (sensitivityRatio, updateAutosensRatio) = calculateSensitivityRatio(
-            currentGlucose: currentGlucose,
-            profile: profile,
-            autosens: autosensData,
-            targetGlucose: profile.profileTarget(trioCustomOrefVariables: trioCustomOrefVariables) ?? 120,
-            temptargetSet: profile.temptargetSet ?? false,
-            dynamicIsfResult: dynamicIsfResult
-        )
-        if updateAutosensRatio {
-            autosensData = Autosens(
-                ratio: sensitivityRatio,
-                newisf: autosensData.newisf,
-                deviationsUnsorted: autosensData.deviationsUnsorted,
-                timestamp: autosensData.timestamp
-            )
-        }
-
         // Boost active mode: the activity profile % from the classifier snapshot (100 = none),
         // fresh-guarded (≤30 min). Used for both basal scaling and the ISF 100/profile% scaling.
         let boostActive = preferences.boostMode == .active
@@ -263,35 +272,9 @@ enum DeterminationGenerator {
             return snap.profilePercent
         }()
 
-        // Boost sensitivity (AAPS 3d9d471dbb, 1c6358ac6c). TDD-based ISF and oref autosens are
-        // alternatives: with TDD on, autosens is not applied; with TDD off and "Autosens without TDD"
-        // on, the oref ratio adapts ISF (inside BoostISF), basal, the autosens target shift and
-        // carbohydrate absorption time, as it does in stock oref. Otherwise the ratio is neutral.
-        let boostAutosens: BoostISF.AutosensContext = boostActive ? .make(
-            orefRatio: orefAutosensRatio,
-            isTempTarget: profile.temptargetSet ?? false,
-            targetBg: profile.profileTarget(trioCustomOrefVariables: trioCustomOrefVariables) ?? 120,
-            profile: profile,
-            preferences: preferences
-        ) : .neutral
-        let boostSensitivityRatio = BoostISF.sensitivityRatio(autosens: boostAutosens, preferences: preferences)
-        // The ratio this cycle reports and feeds to the forecast: Boost's own choice in active mode,
-        // stock's otherwise, so the stock path is unchanged.
-        let effectiveSensitivityRatio = boostActive ? boostSensitivityRatio : sensitivityRatio
-
         var basal = profile.currentBasal ?? profile.basalFor(time: currentTime)
         basal *= trioCustomOrefVariables.overrideFactor()
-        if boostActive {
-            // Apply the activity profile % (active → lower, inactive → higher), then the selected
-            // sensitivity ratio, which is 1 unless autosens owns sensitivity (AAPS applies the
-            // activity % to the pump basal and determine_basal then multiplies by the ratio).
-            if boostProfilePercent != 100 {
-                basal = (basal * Decimal(boostProfilePercent) / 100).jsRounded(scale: 3)
-            }
-            if boostSensitivityRatio != 1 {
-                basal = TempBasalFunctions.roundBasal(profile: profile, basalRate: basal * boostSensitivityRatio)
-            }
-        } else if dynamicIsfResult == nil {
+        if dynamicIsfResult == nil {
             basal = computeAdjustedBasal(
                 profile: profile,
                 currentBasalRate: profile.currentBasal ?? profile.basalFor(time: currentTime),
@@ -307,39 +290,15 @@ enum DeterminationGenerator {
             )
         }
 
-        // this is the `sens` variable in JS, it's the adjusted sensitivity.
-        // Boost active mode swaps in Boost DynISF here (V1, profile-% scaled, autosens only on a
-        // static ISF), so eventualBG/predictions/insulinReq (and V5's baseInsulinReq) are
-        // Boost-flavoured.
-        let baseSensitivity = profile.sens ?? profile.sensitivityFor(time: currentTime)
-        let adjustedSensitivity: Decimal
-        if boostActive {
-            adjustedSensitivity = BoostISF.adjustedSensitivity(
-                profileSens: trioCustomOrefVariables.override(sensitivity: baseSensitivity),
-                currentGlucose: currentGlucose,
-                tdd: trioCustomOrefVariables.tdd(profile: profile),
-                profilePercent: boostProfilePercent,
-                hourOfDay: Calendar.current.component(.hour, from: currentTime),
-                autosens: boostAutosens,
-                profile: profile,
-                preferences: preferences
-            )
-        } else {
-            adjustedSensitivity = computeAdjustedSensitivity(
-                sensitivity: baseSensitivity,
-                sensitivityRatio: sensitivityRatio,
-                trioCustomOrefVariables: trioCustomOrefVariables
-            )
+        // this is the `sens` variable in JS, it's the adjusted sensitivity. Boost active scales Trio's
+        // ISF and basal by its activity profile % (active lower, inactive higher), as an AAPS percentage
+        // profile switch scales the profile.
+        var adjustedSensitivity = stockSensitivity
+        if boostProfilePercent != 100 {
+            basal = (basal * Decimal(boostProfilePercent) / 100).jsRounded(scale: 3)
+            adjustedSensitivity = (stockSensitivity * 100 / Decimal(boostProfilePercent)).jsRounded(scale: 1)
         }
-
-        // Under Boost the autosens target shift follows the selected ratio, as determine_basal's does
-        // in AAPS: the oref ratio when autosens owns sensitivity, neutral otherwise.
-        let targetAutosens = boostActive ? Autosens(
-            ratio: boostSensitivityRatio,
-            newisf: autosensData.newisf,
-            deviationsUnsorted: autosensData.deviationsUnsorted,
-            timestamp: autosensData.timestamp
-        ) : autosensData
+        let targetAutosens = autosensData
         let (computedTargets, threshold) = adjustGlucoseTargets(
             profile: profile,
             autosens: targetAutosens,
@@ -425,30 +384,6 @@ enum DeterminationGenerator {
             throw DeterminationError.eventualGlucoseCalculationError(sensitivity: adjustedSensitivity, deviation: deviation)
         }
 
-        // Boost active: predictions recompute ISF per predicted BG (AAPS getIsfByProfile per tick),
-        // not a fixed ISF. sensNormalTarget is BG-independent — compute once, reuse for both the
-        // per-BG closure and the dosing future_sens below.
-        let boostSensNT: Double? = boostActive ? BoostISF.sensNormalTarget(
-            profileSens: trioCustomOrefVariables.override(sensitivity: baseSensitivity),
-            tdd: trioCustomOrefVariables.tdd(profile: profile),
-            profilePercent: boostProfilePercent,
-            autosens: boostAutosens,
-            profile: profile,
-            preferences: preferences
-        ) : nil
-
-        let boostIsfAt: ((Decimal) -> Decimal)? = boostSensNT.map { sensNT in
-            { bg in
-                Decimal(BoostISF.isfByProfile(
-                    bg: (bg as NSDecimalNumber).doubleValue,
-                    sensNormalTarget: sensNT,
-                    profile: profile,
-                    preferences: preferences,
-                    useCap: true
-                ))
-            }
-        }
-
         let forecastResult = ForecastGenerator.generate(
             glucose: currentGlucose,
             glucoseStatus: glucoseStatus,
@@ -463,12 +398,11 @@ enum DeterminationGenerator {
             dynamicIsfResult: dynamicIsfResult,
             targetGlucose: adjustedGlucoseTargets.targetGlucose,
             adjustedSensitivity: adjustedSensitivity,
-            sensitivityRatio: effectiveSensitivityRatio,
+            sensitivityRatio: sensitivityRatio,
             naiveEventualGlucose: naiveEventualGlucose,
             eventualGlucose: eventualGlucose,
             threshold: threshold,
-            currentTime: currentTime,
-            boostIsfAt: boostIsfAt
+            currentTime: currentTime
         )
 
         // used for pre dosing decision sanity later on
@@ -481,7 +415,7 @@ enum DeterminationGenerator {
         // Build isfReason: "Autosens ratio: X, ISF: Y→Z"
         let originalSensitivity = profile.profileSensitivity(at: currentTime, trioCustomOrefVaribales: trioCustomOrefVariables)
         let isfReason =
-            "Autosens ratio: \(effectiveSensitivityRatio.jsRounded(scale: 2)), ISF: \(originalSensitivity.jsRounded())→\(adjustedSensitivity.jsRounded())"
+            "Autosens ratio: \(sensitivityRatio.jsRounded(scale: 2)), ISF: \(originalSensitivity.jsRounded())→\(adjustedSensitivity.jsRounded())"
 
         // Build targetLog: "X" or "X→Y" or "X→Y→Z" if target was adjusted
         let profileTarget = profile.profileTarget(trioCustomOrefVariables: trioCustomOrefVariables) ?? 100
@@ -571,7 +505,7 @@ enum DeterminationGenerator {
             units: nil,
             insulinReq: 0,
             eventualBG: Int(forecastResult.eventualGlucose.jsRounded()),
-            sensitivityRatio: effectiveSensitivityRatio, // this would only the AS-adjusted one for now
+            sensitivityRatio: sensitivityRatio, // this would only the AS-adjusted one for now
             rate: nil,
             duration: nil,
             iob: iobData.first?.iob,
@@ -639,31 +573,6 @@ enum DeterminationGenerator {
             return determination
         }
 
-        // Boost active: dosing uses `future_sens` — a BG-context-weighted ISF (AAPS) — for the
-        // insulinReq math (low-temp + SMB), distinct from the prediction ISF. Shadow/off use the
-        // stock adjustedSensitivity. Computed once here from the forecast outputs.
-        let dosingSensitivity: Decimal
-        if boostActive, let sensNT = boostSensNT {
-            let dStatusDelta = (glucoseStatus.delta as NSDecimalNumber).doubleValue
-            let dStatusShort = (glucoseStatus.shortAvgDelta as NSDecimalNumber).doubleValue
-            let dStatusLong = (glucoseStatus.longAvgDelta as NSDecimalNumber).doubleValue
-            dosingSensitivity = BoostISF.futureSens(
-                currentBg: (currentGlucose as NSDecimalNumber).doubleValue,
-                eventualBg: (forecastResult.eventualGlucose as NSDecimalNumber).doubleValue,
-                minPredBg: (forecastResult.minIOBForecastedGlucose as NSDecimalNumber).doubleValue,
-                delta: dStatusDelta,
-                shortAvgDelta: dStatusShort,
-                longAvgDelta: dStatusLong,
-                deltaAccl: DynIsf.deltaAccl(delta: dStatusDelta, shortAvgDelta: dStatusShort),
-                cob: (mealData.mealCOB as NSDecimalNumber).doubleValue,
-                sensNormalTarget: sensNT,
-                profile: profile,
-                preferences: preferences
-            )
-        } else {
-            dosingSensitivity = adjustedSensitivity
-        }
-
         let (shouldSetTempBasalForLowEventualGlucose, lowEventualGlucoseDetermination) = try DosingEngine
             .handleLowEventualGlucose(
                 eventualGlucose: forecastResult.eventualGlucose,
@@ -678,8 +587,7 @@ enum DeterminationGenerator {
                 basal: basal,
                 profile: profile,
                 determination: determination,
-                adjustedSensitivity: adjustedSensitivity, // naive + worst-case legs: stock sens
-                insulinReqSensitivity: dosingSensitivity, // primary leg: future_sens (active) / stock
+                adjustedSensitivity: adjustedSensitivity,
                 overrideFactor: trioCustomOrefVariables.overrideFactor()
             )
         determination = lowEventualGlucoseDetermination
@@ -751,7 +659,7 @@ enum DeterminationGenerator {
             minForecastGlucose: forecastResult.minForecastedGlucose,
             eventualGlucose: forecastResult.eventualGlucose,
             targetGlucose: adjustedGlucoseTargets.targetGlucose,
-            adjustedSensitivity: dosingSensitivity, // Boost: future_sens in active; stock ISF otherwise
+            adjustedSensitivity: adjustedSensitivity,
             maxIob: profile.maxIob,
             currentIob: currentIob,
             determination: determination

@@ -125,6 +125,7 @@ import Testing
             .sorted { $0.element.date > $1.element.date }.prefix(500).reversed()
         let values = AdaptiveGlucoseSmoothing.smoothed(
             window.map { (date: $0.element.date, glucose: $0.element.glucose) },
+            useUKF: true,
             smoother: AdaptiveGlucoseSmoothing.smoother(state: nil)
         )
         for (entry, value) in zip(window, values) where value != nil {
