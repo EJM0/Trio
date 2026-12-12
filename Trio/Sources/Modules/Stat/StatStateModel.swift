@@ -171,7 +171,19 @@ extension Stat {
         var selectedIntervalForGoalStats: StatsTimeIntervalWithCustom = .month
 
         // Selected Glucose Chart Type
-        var selectedGlucoseChartType: GlucoseChartType = .percentileByTime
+        var selectedGlucoseChartType: GlucoseChartType = .percentileByTime {
+            didSet {
+                // The by-day charts need more than one day. Leave a one-day window here, in the
+                // same change, so the chart never draws a single pass with a one-day spacing:
+                // that pass laid an hourly grid over the whole 90-day history and hung the app.
+                guard selectedGlucoseChartType.requiresMultipleDays else { return }
+                let isSingleDay = selectedIntervalForGlucoseStats == .day
+                    || (selectedIntervalForGlucoseStats == .custom && selectedStatsRangeDayCount == 1)
+                if isSingleDay {
+                    selectedIntervalForGlucoseStats = .week
+                }
+            }
+        }
 
         // Selected Insulin Chart Type
         var selectedInsulinChartType: InsulinChartType = .totalDailyDose
