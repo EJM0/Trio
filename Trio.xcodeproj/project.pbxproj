@@ -438,7 +438,6 @@
 				Sources/APS/OpenAPSSwift/Boost/BoostActivityStore.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostComposedFloorGate.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostCycleLog.swift,
-				Sources/APS/OpenAPSSwift/Boost/BoostISF.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostLoanState.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostMealTimeStore.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostMLModels.swift,
