@@ -15,6 +15,11 @@ enum BolusShortcutLimit: String, JSON, CaseIterable, Identifiable {
     }
 }
 
+enum GlucoseNotificationsOption: String, Codable, Equatable, CaseIterable {
+    case enabled
+    case disabled
+}
+
 /// Which smoother feeds oref when `smoothGlucose` is on. The other one runs in shadow and is logged.
 enum GlucoseSmoother: String, JSON, CaseIterable, Identifiable {
     case exponential
