@@ -75,16 +75,6 @@ extension Stat {
             // Dense charts and stat grids shatter at accessibility sizes; cap tighter than the global bound.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .onAppear(perform: configureView)
-            .onChange(of: state.selectedGlucoseChartType) { _, newValue in
-                // The by-day charts need more than a single day of data. A picked range of
-                // several days qualifies, so only a one-day window has to be left behind.
-                guard newValue.requiresMultipleDays else { return }
-                let isSingleDay = state.selectedIntervalForGlucoseStats == .day
-                    || (state.selectedIntervalForGlucoseStats == .custom && state.selectedStatsRangeDayCount == 1)
-                if isSingleDay {
-                    state.selectedIntervalForGlucoseStats = .week
-                }
-            }
             .sheet(isPresented: $showDayPickerSheet) {
                 dayPickerSheet
             }
@@ -555,8 +545,13 @@ extension Stat {
                             switch state.selectedIntervalForGlucoseStats {
                             case .custom:
                                 // A picked range draws at the granularity closest to its own
-                                // length rather than being forced to a week.
-                                return state.selectedStatsRangeInterval
+                                // length rather than being forced to a week. Never a day: these
+                                // charts put one bar per day, and a one-day spacing lays an
+                                // hourly grid over the whole history, which hangs the app. A
+                                // single picked day (chosen in the sheet, or "Range" tapped
+                                // again) shows the last week instead.
+                                let interval = state.selectedStatsRangeInterval
+                                return interval == .day ? .week : interval
                             case .month,
                                  .total:
                                 return Stat.StateModel.StatsTimeInterval(
