@@ -244,7 +244,7 @@ enum BoostV1Determination {
                 workoutMs: workout.map { $0.timeIntervalSince1970 * 1000 },
                 maxMin: dbl(preferences.boostPreWorkoutMaxMin), target: dbl(preferences.boostPreWorkoutTarget),
                 glucose: dbl(glucoseStatus.glucose), iob: dbl(currentIob.iob),
-                carbs: dbl(mealData.mealCOB) + context.plannedCarbs, isf: isf.variableSens, carbRatio: dbl(carbRatio),
+                carbs: dbl(mealData.mealCOB) + context.plannedCarbs, isf: boostSens, carbRatio: dbl(carbRatio),
                 lastMealMs: (context.lastMeal?.timeIntervalSince1970 ?? 0) * 1000
             )
             if context.persistState { BoostWorkoutTimes.state = state }
