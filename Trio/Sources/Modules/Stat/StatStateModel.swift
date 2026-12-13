@@ -10,6 +10,8 @@ extension Stat {
         @ObservationIgnored @Injected() var apsManager: APSManager!
         @ObservationIgnored @Injected() var fetchGlucoseManager: FetchGlucoseManager!
         @ObservationIgnored @Injected() var storage: FileStorage!
+        /// The running loop-stats fetch. A new pick cancels it, so its late result can't win.
+        @ObservationIgnored var loopSetupTask: Task<Void, Never>?
         var highLimit: Decimal = 180
         var lowLimit: Decimal = 70
         var eA1cDisplayUnit: EstimatedA1cDisplayUnit = .percent
