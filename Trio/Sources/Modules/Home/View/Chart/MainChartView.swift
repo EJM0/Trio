@@ -16,6 +16,16 @@ private enum ZoomSource {
     case dragAfterDoubleTap
 }
 
+/// What one canvas is laid out for: the slice of the domain it covers and the zoom it was laid
+/// out at, as chart time across one viewport width. A canvas is shown at any other zoom by
+/// stretching it (`MainChartView.canvasTransform`), so this can lag the zoom on screen while a
+/// fresh canvas is drawn out of sight.
+private struct CanvasLayout: Equatable {
+    var windowStart: Date
+    var windowEnd: Date
+    var secondsPerViewport: TimeInterval
+}
+
 /// The Home screen chart stack (basal / glucose / COB-IOB).
 ///
 /// Rendering strategy: the three charts are laid out ONCE per (data, zoom) change onto a
@@ -71,27 +81,47 @@ struct MainChartView: View {
     @State var scrollPosition = Date.now
         .addingTimeInterval(-MainChartHelper.Config.defaultVisibleSeconds)
 
-    /// Rendered slice of the domain. The canvas covers only this window (visible
-    /// ± `Config.renderWindowPadFactor` viewports), bounding canvas width and
+    /// The two canvases. The one at `frontSlot` is on screen; the other is either empty or
+    /// being drawn out of sight at a newer layout, which replaces the front one once it has
+    /// drawn — see `requestCanvasLayout`. Each covers only its rendered slice of the domain
+    /// (visible ± `Config.renderWindowPadFactor` viewports), bounding canvas width and
     /// per-layout cost no matter how long the data domain grows.
-    @State private var renderWindowStart = Date.now
-        .addingTimeInterval(-MainChartHelper.Config.defaultVisibleSeconds * 2.5)
-    @State private var renderWindowEnd = Date.now
-        .addingTimeInterval(MainChartHelper.Config.defaultVisibleSeconds * 1.5)
+    @State private var canvasSlots: [CanvasLayout?] = [
+        CanvasLayout(
+            windowStart: Date.now.addingTimeInterval(-MainChartHelper.Config.defaultVisibleSeconds * 2.5),
+            windowEnd: Date.now.addingTimeInterval(MainChartHelper.Config.defaultVisibleSeconds * 1.5),
+            secondsPerViewport: MainChartHelper.Config.defaultVisibleSeconds
+        ),
+        nil
+    ]
+    @State private var frontSlot = 0
+    /// The slot being drawn out of sight, until it is swapped to the front.
+    @State private var pendingSlot: Int?
+    /// A layout asked for while another was still being drawn. It follows as soon as that one
+    /// is swapped in, so a long pinch still swaps several times rather than restarting the wait
+    /// at every request and never swapping at all.
+    @State private var queuedCanvasLayout: CanvasLayout?
+    /// Per slot, whether its canvas has reported everything drawn (`CanvasReadyKey`).
+    @State private var slotReady = [false, false]
+    /// Swaps the pending canvas in once it has had time to draw, then frees the old one.
+    @State private var canvasSwapTask: Task<Void, Never>?
+    /// While an animated scroll runs, the swap waits: a canvas inserted mid-animation would
+    /// start at the destination while the one on screen is still gliding there.
+    @State private var scrollAnimationEnds: Date?
 
     /// Horizontal stretch applied while a pinch is live. The zoom itself is
     /// committed once, on release; between touch-down and release the canvas
     /// is only transformed, never re-laid.
     @State private var pinchScale: CGFloat = 1
 
-    /// When the last mid-gesture zoom commit re-laid the canvas, so the next one cannot
-    /// follow it sooner than `Config.pinchCommitMinInterval`.
+    /// When a zoom gesture last asked for a fresh canvas, so the next request cannot follow it
+    /// sooner than `Config.pinchCommitMinInterval`.
     @State private var lastZoomCommit: Date?
 
     /// True from the moment a zoom gesture takes a touch until its closing commit. It is what
     /// puts the render window on the narrow gesture-time pad — see `updateRenderWindow`.
     /// Which gesture is driving the zoom right now, or nil when none is. Both write
-    /// the same `pinchAnchor` / `pinchScale` and commit through `commitPinchZoom`, so
+    /// the same `pinchAnchor` / `pinchScale` and commit through `finishZoomGesture`, so
     /// this is the only thing that distinguishes them — and what the pan branch reads
     /// to know the touch is not its own.
     @State private var zoomSource: ZoomSource?
@@ -126,7 +156,7 @@ struct MainChartView: View {
     @State private var doubleTapCandidate = false
 
     /// True while a double-tap-and-drag zoom owns the touch. The zoom drives the very
-    /// state a pinch does — `pinchAnchor`, `pinchScale`, `commitPinchZoom` — so this only
+    /// state a pinch does — `pinchAnchor`, `pinchScale`, `finishZoomGesture` — so this only
     /// marks who is holding it.
 
     /// When a double tap was last used up by something other than a preset jump — the drag
@@ -192,29 +222,40 @@ struct MainChartView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                MainChartCanvas(
-                    state: state,
-                    units: units,
-                    highGlucose: highGlucose,
-                    lowGlucose: lowGlucose,
-                    currentGlucoseTarget: currentGlucoseTarget,
-                    glucoseColorScheme: glucoseColorScheme,
-                    displayXgridLines: displayXgridLines,
-                    displayYgridLines: displayYgridLines,
-                    thresholdLines: thresholdLines,
-                    visibleSeconds: visibleSeconds,
-                    windowStart: renderWindowStart,
-                    windowEnd: renderWindowEnd,
-                    canvasWidth: canvasWidth,
-                    basalHeight: basalHeight,
-                    mainHeight: mainHeight,
-                    modeBandHeight: modeBandHeight,
-                    cobIobHeight: cobIobHeight,
-                    glucoseYDomain: paddedGlucoseYDomain
-                )
-                .equatable()
-                .offset(x: -canvasOffsetX)
-                .scaleEffect(x: pinchScale, y: 1, anchor: pinchScaleAnchor)
+                // Stable identities, so swapping which slot is in front changes two opacities and
+                // re-lays nothing.
+                ForEach(0 ..< 2, id: \.self) { slot in
+                    if let layout = canvasSlots[slot] {
+                        let transform = canvasTransform(for: layout)
+                        MainChartCanvas(
+                            state: state,
+                            units: units,
+                            highGlucose: highGlucose,
+                            lowGlucose: lowGlucose,
+                            currentGlucoseTarget: currentGlucoseTarget,
+                            glucoseColorScheme: glucoseColorScheme,
+                            displayXgridLines: displayXgridLines,
+                            displayYgridLines: displayYgridLines,
+                            thresholdLines: thresholdLines,
+                            visibleSeconds: layout.secondsPerViewport,
+                            windowStart: layout.windowStart,
+                            windowEnd: layout.windowEnd,
+                            canvasWidth: canvasWidth(for: layout),
+                            basalHeight: basalHeight,
+                            mainHeight: mainHeight,
+                            modeBandHeight: modeBandHeight,
+                            cobIobHeight: cobIobHeight,
+                            glucoseYDomain: paddedGlucoseYDomain
+                        )
+                        .equatable()
+                        .offset(x: transform.offset)
+                        .scaleEffect(x: transform.scale, y: 1, anchor: .topLeading)
+                        // Not 0: a fully transparent view may not be drawn at all, and drawing it
+                        // out of sight is the point.
+                        .opacity(slot == frontSlot ? 1 : 0.001)
+                        .onPreferenceChange(CanvasReadyKey.self) { slotReady[slot] = $0 }
+                    }
+                }
 
                 glucoseDotsOverlay
 
@@ -303,6 +344,7 @@ struct MainChartView: View {
             momentumTask?.cancel()
             inspectHoldTask?.cancel()
             edgePanTask?.cancel()
+            canvasSwapTask?.cancel()
             if isDoubleTapZooming { endDoubleTapZoom() }
         }
         .onChange(of: scrollPosition) {
@@ -354,7 +396,7 @@ struct MainChartView: View {
 
     /// Spoken summary of the visible glucose: latest value and the min–max range.
     private var chartAccessibilitySummary: String {
-        let visible = state.glucoseFromPersistence.filter { ($0.date ?? .distantPast) >= renderWindowStart }
+        let visible = state.glucoseFromPersistence.filter { ($0.date ?? .distantPast) >= frontLayout.windowStart }
         let sample = visible.isEmpty ? state.glucoseFromPersistence : visible
         guard let latest = sample.last else {
             return String(localized: "Glucose chart, no data", comment: "Accessibility: empty chart")
@@ -408,50 +450,168 @@ extension MainChartView {
     var modeBandHeight: CGFloat { state.showsBoostModeBand ? 34 : 0 }
     var cobIobHeight: CGFloat { chartStackHeight * 0.24 }
 
-    private var windowSeconds: TimeInterval {
-        max(renderWindowEnd.timeIntervalSince(renderWindowStart), 1)
+    /// The canvas on screen.
+    private var frontLayout: CanvasLayout {
+        canvasSlots[frontSlot] ?? canvasSlots.compactMap { $0 }.first ?? CanvasLayout(
+            windowStart: scrollPosition,
+            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds),
+            secondsPerViewport: visibleSeconds
+        )
     }
 
-    /// Width of the pre-laid-out canvas covering the render window.
-    private var canvasWidth: CGFloat {
-        viewportWidth * CGFloat(windowSeconds / visibleSeconds)
+    /// The newest layout asked for: the queued one, else the one being drawn out of sight, else
+    /// the one on screen. Coverage is judged against this, so a window already on its way is not
+    /// asked for again.
+    private var latestCanvasLayout: CanvasLayout {
+        queuedCanvasLayout ?? pendingSlot.flatMap { canvasSlots[$0] } ?? frontLayout
     }
 
-    /// Pixel offset of the canvas for the current leading-edge date. Derived,
-    /// not stored: re-anchoring the window recomputes it consistently.
-    private var canvasOffsetX: CGFloat {
-        CGFloat(scrollPosition.timeIntervalSince(renderWindowStart) / windowSeconds) * canvasWidth
+    /// Width of a canvas laid out for `layout`.
+    private func canvasWidth(for layout: CanvasLayout) -> CGFloat {
+        let seconds = max(layout.windowEnd.timeIntervalSince(layout.windowStart), 1)
+        return viewportWidth * CGFloat(seconds / max(layout.secondsPerViewport, 1))
     }
 
-    /// Re-anchors the render window when the visible window nears its edge.
-    /// Between re-anchors, panning stays a pure offset transform.
+    /// The visible span on screen, live stretch included.
+    private var effectiveVisibleSeconds: TimeInterval {
+        visibleSeconds / TimeInterval(pinchScale > 0 ? pinchScale : 1)
+    }
+
+    /// The stretch and shift that show a canvas laid out for `layout` exactly where the
+    /// overlays put the same dates, whatever zoom it was laid out at.
+    ///
+    /// The overlays map a date `d` to `x = aW + p·((d − S)/V·W − aW)` (`ChartViewport.x`), and the
+    /// canvas lays it out at `c = (d − Ws)/L·W`. Solving for `x` gives `x = k·c + t` with
+    /// `k = p·L/V` and `t = aW·(1 − p) + p·(Ws − S)/V·W`. A canvas laid out at the current zoom
+    /// with no pinch live has `k = 1` and `t` the plain scroll offset, as before. Applied as
+    /// `.offset(t / k)` inside `.scaleEffect(k)`, so the offset stays linear in the scroll
+    /// position and an animated scroll still glides.
+    private func canvasTransform(for layout: CanvasLayout) -> (scale: CGFloat, offset: CGFloat) {
+        let width = viewportWidth
+        let pinch = pinchAnchor == nil ? 1 : pinchScale
+        let anchor = pinchAnchor?.anchorFraction ?? 0
+        let scale = pinch * CGFloat(layout.secondsPerViewport / visibleSeconds)
+        let shift = anchor * width * (1 - pinch)
+            + pinch * CGFloat(layout.windowStart.timeIntervalSince(scrollPosition) / visibleSeconds) * width
+        guard scale > 0 else { return (1, shift) }
+        return (scale, shift / scale)
+    }
+
+    /// Asks for a new canvas when the visible window nears the edge of the one on its way, or
+    /// when `force` says the zoom or the domain changed. Between re-layouts, panning and zooming
+    /// stay pure transforms of the canvas on screen.
     func updateRenderWindow(force: Bool = false) {
         // A zoom in flight re-lays the canvas at every commit, so it holds the window to what
         // the gesture can actually expose; the closing commit restores the full pad.
-        let padFactor = zoomSource != nil
+        let zooming = zoomSource != nil
+        let padFactor = zooming
             ? MainChartHelper.Config.renderWindowPadFactorDuringZoom
             : MainChartHelper.Config.renderWindowPadFactor
-        let pad = padFactor * visibleSeconds
-        let margin = MainChartHelper.Config.renderWindowMarginFactor * visibleSeconds
+        let seconds = effectiveVisibleSeconds
+        let pad = padFactor * seconds
+        let margin = MainChartHelper.Config.renderWindowMarginFactor * seconds
         let domainStart = state.startMarker
         let domainEnd = max(state.endMarker, domainStart.addingTimeInterval(1))
         // Trailing overscan can push the visible window past the domain; the
         // window itself never exceeds the domain, so compare clamped edges.
-        let visibleStart = max(scrollPosition, domainStart)
-        let visibleEnd = min(scrollPosition.addingTimeInterval(visibleSeconds), domainEnd)
+        let leadingEdge = viewport.date(atViewportX: 0)
+        let visibleStart = max(leadingEdge, domainStart)
+        let visibleEnd = min(leadingEdge.addingTimeInterval(seconds), domainEnd)
 
-        let nearLeft = visibleStart.timeIntervalSince(renderWindowStart) < margin
-            && renderWindowStart > domainStart
-        let nearRight = renderWindowEnd.timeIntervalSince(visibleEnd) < margin
-            && renderWindowEnd < domainEnd
-        let uncovered = visibleStart < renderWindowStart || visibleEnd > renderWindowEnd
+        let current = latestCanvasLayout
+        let nearLeft = visibleStart.timeIntervalSince(current.windowStart) < margin
+            && current.windowStart > domainStart
+        let nearRight = current.windowEnd.timeIntervalSince(visibleEnd) < margin
+            && current.windowEnd < domainEnd
+        let uncovered = visibleStart < current.windowStart || visibleEnd > current.windowEnd
         guard force || nearLeft || nearRight || uncovered else { return }
 
-        let newStart = max(visibleStart.addingTimeInterval(-pad), domainStart)
-        let newEnd = min(visibleEnd.addingTimeInterval(pad), domainEnd)
-        guard newStart != renderWindowStart || newEnd != renderWindowEnd else { return }
-        renderWindowStart = newStart
-        renderWindowEnd = newEnd
+        // Mid-gesture, on the zoom grid, so a pinch that wobbles about one zoom does not ask
+        // for a fresh canvas at every wobble; at rest, exactly the zoom on screen.
+        var layoutSeconds = seconds
+        if zooming {
+            let ratio = MainChartHelper.Config.zoomStepRatio
+            let step = (log(seconds / MainChartHelper.Config.defaultVisibleSeconds) / log(ratio)).rounded()
+            layoutSeconds = MainChartHelper.Config.defaultVisibleSeconds * pow(ratio, step)
+        }
+        let layout = CanvasLayout(
+            windowStart: max(visibleStart.addingTimeInterval(-pad), domainStart),
+            windowEnd: min(visibleEnd.addingTimeInterval(pad), domainEnd),
+            secondsPerViewport: layoutSeconds
+        )
+        guard layout != current else { return }
+        requestCanvasLayout(layout)
+    }
+
+    /// Lays `layout` out in the slot that is not on screen, and swaps it to the front once it
+    /// has had time to draw (`Config.canvasSwapDelay`). The front canvas keeps showing the
+    /// right picture meanwhile, stretched by `canvasTransform`, so the swap is between two
+    /// canvases showing the same thing and cannot be seen. A request while one is still being
+    /// drawn waits in `queuedCanvasLayout` and follows right after that swap.
+    private func requestCanvasLayout(_ layout: CanvasLayout) {
+        // Before the chart has drawn anything there is nothing to hide the first layout behind.
+        guard mainChartHasInitialized else {
+            canvasSwapTask?.cancel()
+            pendingSlot = nil
+            queuedCanvasLayout = nil
+            canvasSlots[frontSlot] = layout
+            canvasSlots[1 - frontSlot] = nil
+            slotReady[1 - frontSlot] = false
+            return
+        }
+        if pendingSlot != nil {
+            queuedCanvasLayout = layout
+            return
+        }
+        let back = 1 - frontSlot
+        canvasSlots[back] = layout
+        pendingSlot = back
+
+        let front = frontLayout
+        let leadingEdge = viewport.date(atViewportX: 0)
+        let frontCovers = leadingEdge >= front.windowStart
+            && leadingEdge.addingTimeInterval(effectiveVisibleSeconds) <= front.windowEnd
+        let delay = frontCovers
+            ? MainChartHelper.Config.canvasSwapDelay
+            : MainChartHelper.Config.canvasSwapDelayUncovered
+
+        canvasSwapTask?.cancel()
+        canvasSwapTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            // A canvas built for this swap loads its profile line asynchronously; give it up to a
+            // second, then a frame or two to draw what arrived. A reused one is ready already.
+            var waited: TimeInterval = 0
+            while !slotReady[back], waited < 1, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(16))
+                waited += 0.016
+            }
+            if waited > 0 { try? await Task.sleep(for: .milliseconds(34)) }
+            while let ends = scrollAnimationEnds, ends > Date.now, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(ends.timeIntervalSinceNow + 0.02))
+            }
+            guard !Task.isCancelled, pendingSlot == back else { return }
+            var swap = Transaction()
+            swap.disablesAnimations = true
+            withTransaction(swap) {
+                frontSlot = back
+                pendingSlot = nil
+            }
+            // The next layout goes straight into the slot just vacated; that canvas is still
+            // built, so it only has to be laid out again.
+            if let queued = queuedCanvasLayout {
+                queuedCanvasLayout = nil
+                if queued != frontLayout { requestCanvasLayout(queued) }
+                return
+            }
+            // The old canvas goes once the new one has been on screen for a moment; until then
+            // it costs only memory, and removing it changes nothing anyone can see.
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, pendingSlot == nil, frontSlot == back else { return }
+            withTransaction(swap) {
+                canvasSlots[1 - back] = nil
+                slotReady[1 - back] = false
+            }
+        }
     }
 
     /// The time-to-x mapping every shell overlay draws with — one value, built once per body
@@ -558,7 +718,9 @@ extension MainChartView {
     @ViewBuilder private var scrollToNowButton: some View {
         if isScrolledBack {
             ChartOverlayButton(systemImage: "arrow.right") {
-                // `onChange(of: scrollPosition)` re-anchors the render window for us.
+                // `onChange(of: scrollPosition)` re-anchors the render window for us; the canvas
+                // swap waits for the glide to finish (see `scrollAnimationEnds`).
+                scrollAnimationEnds = Date.now.addingTimeInterval(0.25)
                 withAnimation(.easeOut(duration: 0.25)) {
                     scrollToTrailingEdge()
                 }
@@ -1431,10 +1593,7 @@ extension MainChartView {
                     MainChartHelper.Config.maxVisibleSeconds
                 )
                 pinchScale = CGFloat(visibleSeconds / proposed)
-
-                if shouldCommitMidGesture(stretch: pinchScale) {
-                    commitPinchZoom(proposed)
-                }
+                relayoutMidGestureIfStretched()
             }
             .onEnded { _ in
                 guard pinchAnchor != nil else { return }
@@ -1442,50 +1601,45 @@ extension MainChartView {
             }
     }
 
-    /// Quantizes to the geometric zoom grid and re-lays the canvas exactly
-    /// once: window re-anchor happens in the same transaction, else the
-    /// commit first lays out the OLD window at the new zoom (a canvas up to
-    /// 12x the viewport) before re-laying at the right size.
-    @discardableResult private func commitPinchZoom(_ proposed: TimeInterval) -> Bool {
-        guard let pinch = pinchAnchor else { return false }
-        let ratio = MainChartHelper.Config.zoomStepRatio
-        let step = (log(proposed / MainChartHelper.Config.defaultVisibleSeconds) / log(ratio)).rounded()
-        var quantized = MainChartHelper.Config.defaultVisibleSeconds * pow(ratio, step)
-        quantized = min(
-            max(quantized, MainChartHelper.Config.minVisibleSeconds),
-            MainChartHelper.Config.maxVisibleSeconds
-        )
-        // A no-op commit would just snap the preview back to 1 with no fresh
-        // layout to justify it.
-        guard quantized != visibleSeconds else { return false }
-
-        visibleSeconds = quantized
-        scrollPosition = clampedLeadingEdge(
-            pinch.anchorDate.addingTimeInterval(-quantized * pinch.anchorFraction)
-        )
-        updateRenderWindow(force: true)
-        pinchScale = 1
+    /// While a zoom gesture runs, asks for a crisp canvas at the zoom under the fingers once the
+    /// canvas on its way has been stretched far enough (`shouldCommitMidGesture`). The committed
+    /// zoom itself is left alone until the gesture ends: the canvas is drawn out of sight and
+    /// swapped in by `requestCanvasLayout`, and the live stretch keeps both it and the overlays
+    /// under the fingers in the meantime.
+    private func relayoutMidGestureIfStretched() {
+        guard pinchAnchor != nil else { return }
+        let stretch = CGFloat(latestCanvasLayout.secondsPerViewport / effectiveVisibleSeconds)
+        guard shouldCommitMidGesture(stretch: stretch) else { return }
         lastZoomCommit = Date.now
-        return true
+        updateRenderWindow(force: true)
     }
 
-    /// Ends a zoom gesture: commits whatever the stretch is still previewing, with the render
-    /// window back on its full pad.
+    /// Ends a zoom gesture: commits exactly the zoom under the fingers, anchored where the
+    /// gesture was, and asks for a canvas at it with the full pad.
     ///
-    /// The flag is cleared *before* the commit so that commit is the one that lays the wide
-    /// window out — one re-layout at the end of the gesture rather than two. When it turns out
-    /// to be a no-op (the zoom quantizes back to where it already was) the window still has to
-    /// be widened, or the chart would be left on the gesture-time pad and re-anchor every half
-    /// viewport of the next pan.
+    /// Exactly, not rounded to the zoom grid: rounding made the chart jump by up to half a grid
+    /// step as the fingers lifted. With the anchor kept under the same viewport x, the committed
+    /// state maps every date to where the stretch already had it, so nothing moves.
     private func finishZoomGesture() {
-        zoomSource = nil
-        if !commitPinchZoom(visibleSeconds / TimeInterval(pinchScale)) {
-            updateRenderWindow(force: true)
+        guard let pinch = pinchAnchor else {
+            zoomSource = nil
+            pinchScale = 1
+            return
         }
-        // The commit no-ops when the zoom quantizes back to the current value; the preview
-        // must still un-stretch.
+        let committed = min(
+            max(effectiveVisibleSeconds, MainChartHelper.Config.minVisibleSeconds),
+            MainChartHelper.Config.maxVisibleSeconds
+        )
+        // Cleared first, so the request below gets the full pad rather than the gesture's.
+        zoomSource = nil
+        visibleSeconds = committed
+        scrollPosition = clampedLeadingEdge(
+            pinch.anchorDate.addingTimeInterval(-committed * TimeInterval(pinch.anchorFraction))
+        )
         pinchScale = 1
         pinchAnchor = nil
+        lastZoomCommit = Date.now
+        updateRenderWindow(force: true)
     }
 
     /// Whether a touch starting here is the second tap of a double tap: close enough in
@@ -1503,7 +1657,7 @@ extension MainChartView {
 
     /// Takes over the touch and installs exactly the state a pinch installs, anchored under
     /// the double tap instead of under a centroid. From here the drag feeds
-    /// `commitPinchZoom` like the pinch does, so the live stretch, the mid-gesture commits
+    /// `relayoutMidGestureIfStretched` like the pinch does, so the live stretch, the mid-gesture re-layouts
     /// and every overlay that reads `pinchScale` behave identically.
     private func beginDoubleTapZoom(atViewportX x: CGFloat) {
         momentumTask?.cancel()
@@ -1531,10 +1685,7 @@ extension MainChartView {
             MainChartHelper.Config.maxVisibleSeconds
         )
         pinchScale = CGFloat(visibleSeconds / proposed)
-
-        if shouldCommitMidGesture(stretch: pinchScale) {
-            commitPinchZoom(proposed)
-        }
+        relayoutMidGestureIfStretched()
     }
 
     /// Whether the live stretch has drifted far enough — and long enough since the last one —
@@ -1592,17 +1743,6 @@ extension MainChartView {
     private func endDoubleTapZoom() {
         finishZoomGesture() // clears `zoomSource`
         lastTapEnd = nil
-    }
-
-    /// Anchor for the live-pinch stretch: the centroid's layout position on
-    /// the canvas, so the content under the fingers stays put on screen.
-    private var pinchScaleAnchor: UnitPoint {
-        guard let pinch = pinchAnchor, canvasWidth > 0 else { return .center }
-        // The scale composes on top of the already-offset render, anchored in
-        // the canvas's layout frame (origin at viewport 0) — so the centroid's
-        // viewport position is the anchor and the content under the fingers
-        // stays put on screen.
-        return UnitPoint(x: pinch.anchorFraction * viewportWidth / canvasWidth, y: 0.5)
     }
 }
 
@@ -1703,6 +1843,9 @@ struct MainChartCanvas: View {
     @State var preparedTempBasals: [PreparedTempBasal] = []
     /// Cached, not computed: Swift Charts reads this once per mark, so rescanning both series per read is quadratic.
     @State var basalDomainMax: Double = 0.1
+    /// Whether the profile line, which loads asynchronously, has arrived. Published through
+    /// `CanvasReadyKey`, so the shell swaps a new canvas in only once it is complete.
+    @State var basalsReady = false
 
     // Computed (not stored) on purpose: stored properties participate in SwiftUI's
     // change detection, and a stored reference initialized per-init could mark this view
@@ -1742,11 +1885,20 @@ struct MainChartCanvas: View {
         }
         .frame(width: canvasWidth)
         .coordinateSpace(name: Self.coordinateSpaceName)
+        .preference(key: CanvasReadyKey.self, value: basalsReady)
         .onAppear {
             calculateTempBasals()
             // without pump history nothing else fills the profile line
             calculateBasals()
         }
+    }
+}
+
+/// Whether a canvas has everything it draws, including the asynchronously loaded profile line.
+struct CanvasReadyKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 
