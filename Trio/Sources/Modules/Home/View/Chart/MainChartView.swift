@@ -83,12 +83,11 @@ struct MainChartView: View {
 
     /// The two canvases. The one at `frontSlot` is on screen; the other is either idle or
     /// being drawn out of sight at a newer layout, which replaces the front one once it has
-    /// drawn — see `requestCanvasLayout`. Once built, neither is ever thrown away: a fresh
-    /// canvas reloads its basal data and draws twice (empty, then complete), and doing that
-    /// at every re-layout kept the main thread busy enough to hold up the press-to-inspect
-    /// timer. A kept one only has to be laid out again, as the single canvas used to be. Each covers only its rendered slice of the domain
-    /// (visible ± `Config.renderWindowPadFactor` viewports), bounding canvas width and
-    /// per-layout cost no matter how long the data domain grows.
+    /// drawn — see `requestCanvasLayout`. An idle one keeps its basal data but holds no charts
+    /// (`MainChartCanvas.isIdle`): charts at opacity 0 are still laid out on every state change,
+    /// and that doubled work held up the press-to-inspect timer. Each covers only its rendered
+    /// slice of the domain (visible ± `Config.renderWindowPadFactor` viewports), bounding canvas
+    /// width and per-layout cost no matter how long the data domain grows.
     @State private var canvasSlots: [CanvasLayout?] = [
         CanvasLayout(
             windowStart: Date.now.addingTimeInterval(-MainChartHelper.Config.defaultVisibleSeconds * 2.5),
@@ -147,11 +146,15 @@ struct MainChartView: View {
     /// whole touch: see the guard in `panAndInspectGesture`.
     @State private var touchWasPinching = false
 
+    /// Whether the touch currently down has been an inspect. Outlives `isInspectLatched` until the
+    /// next touch lands, since the drag gesture can report this touch only as it lifts.
+    @State private var touchWasInspecting = false
+
     /// When and where the last clean tap lifted (no pan, no pinch, no inspect). A touch
     /// landing soon after and close by is the second tap of a double tap, which is what
     /// arms the drag zoom — `DragGesture` is the only recognizer that sees touch-down, so
     /// the double tap has to be reconstructed from its events.
-    @State private var lastTapEnd: (time: Date, location: CGPoint)?
+    @State private var lastTapEnd: (time: Date, uptime: TimeInterval, location: CGPoint)?
 
     /// The touch currently down is the second tap of a double tap: it neither pans nor
     /// inspects, it either lifts (the tap recognizer cycles the presets) or travels (the
@@ -172,19 +175,14 @@ struct MainChartView: View {
     /// *new* touch has started — which is what the per-touch state has to be reset on.
     @State private var touchStartLocation: CGPoint?
 
-    /// Most recent finger location, so the hold timer can place the selection even if the
-    /// finger produced no further events after touch-down.
+    /// Most recent location of the finger resting on the chart, for the edge auto-pan.
     @State private var lastTouchLocation: CGPoint?
 
-    /// Armed at touch-down; fires after `Config.inspectHoldDelay` and latches inspect if
-    /// the touch is still down and stationary. A timer is required because `DragGesture`
-    /// only reports *changes* — a perfectly still finger generates no events after
-    /// touch-down, so the hold can never be detected from inside `onChanged` alone.
-    @State private var inspectHoldTask: Task<Void, Never>?
+    /// When the current touch landed, in seconds since boot.
+    @State private var touchDownUptime: TimeInterval = 0
 
-    /// Timestamp of the current touch-down; inspect only engages after
-    /// `Config.inspectHoldDelay` of resting, so starting a drag never triggers it.
-    @State private var touchDownTime: Date?
+    /// Holds back an inspect on the second tap of a double tap, see `handleHold`.
+    @State private var inspectHoldTask: Task<Void, Never>?
 
     /// Drives post-flick deceleration; cancelled by any new touch or data-driven scroll.
     @State private var momentumTask: Task<Void, Never>?
@@ -248,15 +246,15 @@ struct MainChartView: View {
                             mainHeight: mainHeight,
                             modeBandHeight: modeBandHeight,
                             cobIobHeight: cobIobHeight,
-                            glucoseYDomain: paddedGlucoseYDomain
+                            glucoseYDomain: paddedGlucoseYDomain,
+                            isIdle: slot != frontSlot && slot != pendingSlot
                         )
                         .equatable()
                         .offset(x: transform.offset)
                         .scaleEffect(x: transform.scale, y: 1, anchor: .topLeading)
                         // Pending: not 0, since a fully transparent view may not be drawn at all,
-                        // and drawing it out of sight is the point. Idle: 0, as it has nothing to
-                        // draw until the next layout is asked of it.
-                        .opacity(slot == frontSlot ? 1 : slot == pendingSlot ? 0.001 : 0)
+                        // and drawing it out of sight is the point.
+                        .opacity(slot == frontSlot ? 1 : 0.001)
                         .onPreferenceChange(CanvasReadyKey.self) { slotReady[slot] = $0 }
                     }
                 }
@@ -318,6 +316,7 @@ struct MainChartView: View {
         // the x-axis labels.
         .frame(width: viewportWidth, height: chartHeight, alignment: .topLeading)
         .clipped()
+        .background(ChartHoldReader(onTouchDown: handleTouchDown, onHold: handleHold))
         .onPreferenceChange(CobIobPlotFrameKey.self) { cobIobPlotFrame = $0 }
         .onPreferenceChange(GlucosePlotFrameKey.self) { glucosePlotFrame = $0 }
         .onPreferenceChange(YAxisLabelGutterKey.self) { width in
@@ -363,14 +362,14 @@ struct MainChartView: View {
         .onChange(of: state.glucoseFromPersistence.last?.glucose) {
             state.updateStartEndMarkers()
             scrollToTrailingEdge()
-            updateRenderWindow()
+            updateRenderWindow(inPlace: true)
         }
         .onChange(of: state.enactedAndNonEnactedDeterminations.first?.deliverAt) {
             // The forward offset is anchored to this determination, so a new loop moves the
             // domain's trailing edge even when the forecast is the same length as before.
             state.updateStartEndMarkers()
             scrollToTrailingEdge()
-            updateRenderWindow()
+            updateRenderWindow(inPlace: true)
         }
         .onChange(of: state.forecastDisplayType) {
             // Cone and lines have different horizons — the band stops at the shortest curve,
@@ -504,7 +503,10 @@ extension MainChartView {
     /// Asks for a new canvas when the visible window nears the edge of the one on its way, or
     /// when `force` says the zoom or the domain changed. Between re-layouts, panning and zooming
     /// stay pure transforms of the canvas on screen.
-    func updateRenderWindow(force: Bool = false) {
+    ///
+    /// `inPlace` is for new data: the canvas on screen is being re-laid for it anyway, so it takes
+    /// the new window in that same layout instead of a second canvas being laid out as well.
+    func updateRenderWindow(force: Bool = false, inPlace: Bool = false) {
         // A zoom in flight re-lays the canvas at every commit, so it holds the window to what
         // the gesture can actually expose; the closing commit restores the full pad.
         let zooming = zoomSource != nil
@@ -544,6 +546,10 @@ extension MainChartView {
             secondsPerViewport: layoutSeconds
         )
         guard layout != current else { return }
+        if inPlace, pendingSlot == nil, layout.secondsPerViewport == current.secondsPerViewport {
+            canvasSlots[frontSlot] = layout
+            return
+        }
         requestCanvasLayout(layout)
     }
 
@@ -600,9 +606,7 @@ extension MainChartView {
                 frontSlot = back
                 pendingSlot = nil
             }
-            // The next layout goes straight into the slot just vacated; that canvas is still
-            // built, so it only has to be laid out again. Without one it stays as it is, idle,
-            // for the next request to reuse.
+            // The next layout goes straight into the slot just vacated. Without one it goes idle.
             if let queued = queuedCanvasLayout {
                 queuedCanvasLayout = nil
                 if queued != frontLayout { requestCanvasLayout(queued) }
@@ -1278,9 +1282,8 @@ extension MainChartView {
         scrollPosition = clampedLeadingEdge(trailingEdge.addingTimeInterval(-visibleSeconds))
     }
 
-    /// One-finger gesture: movement pans (with momentum on release); a press held in
-    /// place for `Config.inspectHoldDelay` latches into inspect, after which dragging
-    /// scrubs the selection until the finger lifts. Selection is rendered by a shell
+    /// One-finger gesture: movement pans (with momentum on release). A press held in place is
+    /// `ChartHoldReader`'s: it latches into inspect and scrubs until the finger lifts. Selection is rendered by a shell
     /// overlay and panning only mutates `scrollPosition` (a transform), so neither path
     /// ever re-lays the canvas.
     private var panAndInspectGesture: some Gesture {
@@ -1298,7 +1301,6 @@ extension MainChartView {
                     edgePanTask?.cancel()
                     if selection != nil { selection = nil }
                     panBaseline = nil
-                    touchDownTime = nil
                     isInspectLatched = false
                     touchWasPinching = true
                     return
@@ -1317,20 +1319,10 @@ extension MainChartView {
                     touchStartLocation = value.startLocation
                     panBaseline = nil
                     touchWasPinching = false
-                    isInspectLatched = false
-                    touchDownTime = value.time
                     // Second tap of a double tap: this touch is reserved for the zoom, so it
                     // does not pan — lifting it cycles the presets, travelling engages the
                     // drag zoom.
                     doubleTapCandidate = isSecondTap(value)
-                    // It is only reserved for as long as it is going somewhere, though: rest
-                    // it and the hold timer hands it to inspect like any other press, just on
-                    // a longer fuse. Re-arming also clears any hold the first tap left running.
-                    scheduleInspectHold(
-                        after: doubleTapCandidate
-                            ? MainChartHelper.Config.doubleTapHoldToInspectDelay
-                            : MainChartHelper.Config.inspectHoldDelay
-                    )
                 }
 
                 // A touch that has been part of a pinch is spent. Lifting one finger ends the
@@ -1339,16 +1331,13 @@ extension MainChartView {
                 // a pan the moment the pinch ends, and its speed at lift-off as a fling. The
                 // zoom is the gesture; panning starts from a fresh touch — which the reset
                 // above recognises, since that touch brings a new `startLocation`.
-                guard !touchWasPinching else { return }
-                lastTouchLocation = value.location
+                // An inspect likewise keeps its touch to the end, see `handleHold`.
+                guard !touchWasPinching, !touchWasInspecting else { return }
 
                 // Second tap travelling: engage the drag zoom, anchored under the tap.
                 // Vertical movement drives it; horizontal is ignored, since after a double
                 // tap there is nothing else this touch could have meant.
-                // Once the hold has fired, the touch belongs to inspect and falls through to
-                // scrubbing; `doubleTapCandidate` stays set only to mark, at lift, that this
-                // tap has been used up.
-                if doubleTapCandidate, !isInspectLatched {
+                if doubleTapCandidate {
                     let travel = hypot(value.translation.width, value.translation.height)
                     guard travel > MainChartHelper.Config.inspectMovementTolerance else { return }
                     beginDoubleTapZoom(atViewportX: value.startLocation.x)
@@ -1356,19 +1345,10 @@ extension MainChartView {
                     return
                 }
 
-                // Once inspect has engaged, the rest of this touch scrubs the selection —
-                // selection is rendered by a shell overlay, so scrubbing never re-lays
-                // the canvas and stays gesture-rate smooth.
-                if isInspectLatched {
-                    updateSelection(atViewportX: value.location.x)
-                    manageEdgePan(atViewportX: value.location.x)
-                    return
-                }
-
                 let distance = hypot(value.translation.width, value.translation.height)
                 if panBaseline == nil, distance < MainChartHelper.Config.inspectMovementTolerance {
-                    // Finger is stationary: nothing to do here — the hold timer armed at
-                    // touch-down will latch inspect if it stays that way.
+                    // Finger is stationary: nothing to do here, `handleHold` latches inspect if
+                    // it stays that way.
                 } else {
                     // Finger is travelling: pan. The touch can no longer become an inspect.
                     inspectHoldTask?.cancel()
@@ -1390,8 +1370,7 @@ extension MainChartView {
                 inspectHoldTask?.cancel()
                 edgePanTask?.cancel()
                 if selection != nil { selection = nil }
-                touchDownTime = nil
-                let wasInspecting = isInspectLatched
+                let wasInspecting = touchWasInspecting
                 isInspectLatched = false
                 lastTouchLocation = nil
                 let wasPanning = panBaseline != nil
@@ -1414,7 +1393,11 @@ extension MainChartView {
                 let stationary = travel <= MainChartHelper.Config.inspectMovementTolerance
                 let wasClean = !wasPanning && !wasPinching && !wasInspecting && stationary
                 let wasTap = wasClean && !wasDoubleTapCandidate
-                lastTapEnd = wasTap ? (time: value.time, location: value.location) : nil
+                lastTapEnd = wasTap ? (
+                    time: value.time,
+                    uptime: ProcessInfo.processInfo.systemUptime,
+                    location: value.location
+                ) : nil
 
                 // A second tap that lifted without going anywhere is the double tap itself:
                 // no drag zoom came of it, so it jumps a preset.
@@ -1429,27 +1412,55 @@ extension MainChartView {
             }
     }
 
-    /// Arms the inspect hold: after `Config.inspectHoldDelay`, if the touch is still down
-    /// and has neither become a pan nor a pinch, latch into inspect mode at the finger's
-    /// last known position — with a haptic tick so the mode change is felt.
-    private func scheduleInspectHold(after delay: TimeInterval = MainChartHelper.Config.inspectHoldDelay) {
-        inspectHoldTask?.cancel()
-        inspectHoldTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled,
-                  touchDownTime != nil, // finger still down
-                  panBaseline == nil, // touch has not become a pan
-                  zoomSource == nil, // no pinch or drag zoom got there first
-                  !isInspectLatched
-            else { return }
+    /// A finger has landed on the chart. Unlike the drag gesture's first event, this is immediate.
+    private func handleTouchDown(atUptime uptime: TimeInterval) {
+        touchDownUptime = uptime
+        guard !isInspectLatched else { return } // a second finger
+        touchWasInspecting = false
+        momentumTask?.cancel()
+    }
 
-            isInspectLatched = true
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            scrubPointHaptic.prepare()
-            if let location = lastTouchLocation {
-                updateSelection(atViewportX: location.x, withPointHaptic: false)
+    /// Press-to-inspect: latches once the finger has rested for `Config.inspectHoldDelay`, then
+    /// scrubs until it lifts. The second tap of a double tap is reserved for the drag zoom, so it
+    /// has to rest for `Config.doubleTapHoldToInspectDelay` instead.
+    private func handleHold(_ phase: UIGestureRecognizer.State, at location: CGPoint) {
+        switch phase {
+        case .began:
+            lastTouchLocation = location
+            guard isSecondTap(atUptime: touchDownUptime, location: location) else {
+                latchInspect()
+                return
             }
+            inspectHoldTask?.cancel()
+            inspectHoldTask = Task { @MainActor in
+                let remaining = MainChartHelper.Config.doubleTapHoldToInspectDelay - MainChartHelper.Config.inspectHoldDelay
+                try? await Task.sleep(for: .seconds(remaining))
+                guard !Task.isCancelled else { return }
+                latchInspect()
+            }
+        case .changed:
+            lastTouchLocation = location
+            guard isInspectLatched else { return }
+            updateSelection(atViewportX: location.x)
+            manageEdgePan(atViewportX: location.x)
+        default:
+            inspectHoldTask?.cancel()
+            edgePanTask?.cancel()
+            lastTouchLocation = nil
+            isInspectLatched = false
+            if selection != nil { selection = nil }
         }
+    }
+
+    /// Hands the touch to inspect, with a haptic tick so the mode change is felt.
+    private func latchInspect() {
+        // no pinch or drag zoom got there first
+        guard zoomSource == nil, !isInspectLatched, let location = lastTouchLocation else { return }
+        isInspectLatched = true
+        touchWasInspecting = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        scrubPointHaptic.prepare()
+        updateSelection(atViewportX: location.x, withPointHaptic: false)
     }
 
     /// Snaps a viewport x position to the 5-minute glucose cadence and updates the
@@ -1651,6 +1662,12 @@ extension MainChartView {
         return offset <= MainChartHelper.Config.doubleTapSlop
     }
 
+    /// The same for a hold, which knows its touch-down as time since boot.
+    private func isSecondTap(atUptime uptime: TimeInterval, location: CGPoint) -> Bool {
+        guard let last = lastTapEnd, uptime - last.uptime <= MainChartHelper.Config.doubleTapMaxInterval else { return false }
+        return hypot(location.x - last.location.x, location.y - last.location.y) <= MainChartHelper.Config.doubleTapSlop
+    }
+
     /// Takes over the touch and installs exactly the state a pinch installs, anchored under
     /// the double tap instead of under a centroid. From here the drag feeds
     /// `relayoutMidGestureIfStretched` like the pinch does, so the live stretch, the mid-gesture re-layouts
@@ -1812,6 +1829,71 @@ struct StaticYAxisChart: View {
     }
 }
 
+// MARK: - Press-to-inspect recognizer
+
+/// Reports a finger landing on and resting on the chart, through a UIKit long press on the
+/// enclosing scroll view (or screen, in landscape, which has none).
+///
+/// Not SwiftUI's `DragGesture`: for a finger that rests, it delivers its first event only some
+/// 0.7 s after touch-down, which made the hold about three times as long as its delay.
+private struct ChartHoldReader: UIViewRepresentable {
+    /// When the touch landed, in seconds since boot.
+    let onTouchDown: (TimeInterval) -> Void
+    /// The hold's state and its location in the chart.
+    let onHold: (UIGestureRecognizer.State, CGPoint) -> Void
+
+    final class ReaderView: UIView, UIGestureRecognizerDelegate {
+        var onTouchDown: ((TimeInterval) -> Void)?
+        var onHold: ((UIGestureRecognizer.State, CGPoint) -> Void)?
+
+        private lazy var recognizer: UILongPressGestureRecognizer = {
+            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(held))
+            recognizer.minimumPressDuration = MainChartHelper.Config.inspectHoldDelay
+            recognizer.allowableMovement = MainChartHelper.Config.inspectMovementTolerance
+            // Pan and pinch keep receiving the touch.
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesEnded = false
+            recognizer.delegate = self
+            return recognizer
+        }()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            recognizer.view?.removeGestureRecognizer(recognizer)
+            guard window != nil else { return }
+            var host: UIView = self
+            while let parent = host.superview, !(host is UIScrollView), !(host.next is UIViewController) { host = parent }
+            host.addGestureRecognizer(recognizer)
+        }
+
+        @objc private func held() {
+            onHold?(recognizer.state, recognizer.location(in: self))
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard bounds.contains(touch.location(in: self)) else { return false }
+            onTouchDown?(touch.timestamp)
+            return true
+        }
+
+        func gestureRecognizer(
+            _: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+        ) -> Bool { true }
+    }
+
+    func makeUIView(context _: Context) -> ReaderView {
+        let view = ReaderView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context _: Context) {
+        view.onTouchDown = onTouchDown
+        view.onHold = onHold
+    }
+}
+
 // MARK: - Canvas (laid out once per data / zoom change; translated while panning)
 
 struct MainChartCanvas: View {
@@ -1834,6 +1916,8 @@ struct MainChartCanvas: View {
     var modeBandHeight: CGFloat
     var cobIobHeight: CGFloat
     var glucoseYDomain: ClosedRange<Decimal>
+    /// Neither on screen nor being drawn: keeps its basal data current but holds no charts.
+    var isIdle: Bool
 
     @State var basalProfiles: [BasalProfile] = []
     @State var preparedTempBasals: [PreparedTempBasal] = []
@@ -1872,16 +1956,31 @@ struct MainChartCanvas: View {
     static let coordinateSpaceName = "mainChartCanvas"
 
     var body: some View {
-        VStack(spacing: 0) {
-            basalChart
-            mainChart
-            // the Boost band is drawn by the shell, see `boostModeBandOverlay`
-            Color.clear.frame(height: modeBandHeight)
-            cobIobChart
+        ZStack(alignment: .topLeading) {
+            if !isIdle {
+                VStack(spacing: 0) {
+                    basalChart
+                    mainChart
+                    // the Boost band is drawn by the shell, see `boostModeBandOverlay`
+                    Color.clear.frame(height: modeBandHeight)
+                    cobIobChart
+                }
+            }
         }
         .frame(width: canvasWidth)
         .coordinateSpace(name: Self.coordinateSpaceName)
         .preference(key: CanvasReadyKey.self, value: basalsReady)
+        // On the canvas rather than the basal chart, so an idle canvas follows them too.
+        .onChange(of: state.tempBasals) {
+            calculateBasals()
+            calculateTempBasals()
+        }
+        .onChange(of: state.maxBasal) {
+            calculateBasals()
+        }
+        .onChange(of: state.basalProfile) {
+            calculateBasals()
+        }
         .onAppear {
             calculateTempBasals()
             // without pump history nothing else fills the profile line
@@ -2019,7 +2118,8 @@ extension MainChartCanvas: Equatable {
             lhs.mainHeight == rhs.mainHeight &&
             lhs.modeBandHeight == rhs.modeBandHeight &&
             lhs.cobIobHeight == rhs.cobIobHeight &&
-            lhs.glucoseYDomain == rhs.glucoseYDomain
+            lhs.glucoseYDomain == rhs.glucoseYDomain &&
+            lhs.isIdle == rhs.isIdle
     }
 }
 
