@@ -186,17 +186,6 @@ enum MainChartHelper {
         /// Re-anchor when the visible edge gets within this fraction of a
         /// visible-window of the render window's edge.
         static let renderWindowMarginFactor = 0.5
-        /// How long a re-laid canvas is drawn out of sight before it replaces the one on screen.
-        ///
-        /// Swift Charts delivers a re-laid canvas one to three frames after the change that asked
-        /// for it, while its position and the shell's overlays move at once. Shown straight away,
-        /// the old contents sit at the new position for those frames, which is the flash a zoom
-        /// used to make. Drawn hidden for longer than that and only then swapped in, the swap is
-        /// between two canvases showing the same picture.
-        static let canvasSwapDelay: TimeInterval = 0.12
-        /// The same when the canvas on screen no longer covers the visible window (a fast fling,
-        /// a zoom out past its edge): the bare edge is showing already, so it waits less.
-        static let canvasSwapDelayUncovered: TimeInterval = 0.05
         /// Geometric grid for pinch commits (~4 % per step). Every committed zoom step
         /// re-lays the full-width canvas, so this bounds a halving of the visible window
         /// to roughly 18 re-layouts instead of hundreds.

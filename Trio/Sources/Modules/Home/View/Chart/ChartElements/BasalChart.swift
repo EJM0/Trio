@@ -460,9 +460,6 @@ extension MainChartCanvas {
             }
 
             await MainActor.run {
-                // Once only: the shell holds a freshly built canvas out of sight until this is set,
-                // so its profile line is there by the time it is swapped in.
-                if !basalsReady { basalsReady = true }
                 // Reassigning an identical value would invalidate the body and re-enter this method.
                 guard basals != basalProfiles else { return }
 
