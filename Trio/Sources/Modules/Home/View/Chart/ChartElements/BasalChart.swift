@@ -30,15 +30,6 @@ extension MainChartCanvas {
                 drawTempBasals()
                 drawBasalProfile()
                 drawSuspensions()
-            }.onChange(of: state.tempBasals) {
-                calculateBasals()
-                calculateTempBasals()
-            }
-            .onChange(of: state.maxBasal) {
-                calculateBasals()
-            }
-            .onChange(of: state.basalProfile) {
-                calculateBasals()
             }
             .frame(width: canvasWidth, height: basalHeight)
             .chartXScale(domain: windowStart ... windowEnd)
