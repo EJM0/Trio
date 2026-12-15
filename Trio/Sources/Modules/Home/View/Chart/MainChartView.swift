@@ -81,9 +81,12 @@ struct MainChartView: View {
     @State var scrollPosition = Date.now
         .addingTimeInterval(-MainChartHelper.Config.defaultVisibleSeconds)
 
-    /// The two canvases. The one at `frontSlot` is on screen; the other is either empty or
+    /// The two canvases. The one at `frontSlot` is on screen; the other is either idle or
     /// being drawn out of sight at a newer layout, which replaces the front one once it has
-    /// drawn — see `requestCanvasLayout`. Each covers only its rendered slice of the domain
+    /// drawn — see `requestCanvasLayout`. Once built, neither is ever thrown away: a fresh
+    /// canvas reloads its basal data and draws twice (empty, then complete), and doing that
+    /// at every re-layout kept the main thread busy enough to hold up the press-to-inspect
+    /// timer. A kept one only has to be laid out again, as the single canvas used to be. Each covers only its rendered slice of the domain
     /// (visible ± `Config.renderWindowPadFactor` viewports), bounding canvas width and
     /// per-layout cost no matter how long the data domain grows.
     @State private var canvasSlots: [CanvasLayout?] = [
@@ -103,7 +106,7 @@ struct MainChartView: View {
     @State private var queuedCanvasLayout: CanvasLayout?
     /// Per slot, whether its canvas has reported everything drawn (`CanvasReadyKey`).
     @State private var slotReady = [false, false]
-    /// Swaps the pending canvas in once it has had time to draw, then frees the old one.
+    /// Swaps the pending canvas in once it has had time to draw.
     @State private var canvasSwapTask: Task<Void, Never>?
     /// While an animated scroll runs, the swap waits: a canvas inserted mid-animation would
     /// start at the destination while the one on screen is still gliding there.
@@ -249,9 +252,10 @@ struct MainChartView: View {
                         .equatable()
                         .offset(x: transform.offset)
                         .scaleEffect(x: transform.scale, y: 1, anchor: .topLeading)
-                        // Not 0: a fully transparent view may not be drawn at all, and drawing it
-                        // out of sight is the point.
-                        .opacity(slot == frontSlot ? 1 : 0.001)
+                        // Pending: not 0, since a fully transparent view may not be drawn at all,
+                        // and drawing it out of sight is the point. Idle: 0, as it has nothing to
+                        // draw until the next layout is asked of it.
+                        .opacity(slot == frontSlot ? 1 : slot == pendingSlot ? 0.001 : 0)
                         .onPreferenceChange(CanvasReadyKey.self) { slotReady[slot] = $0 }
                     }
                 }
@@ -591,19 +595,11 @@ extension MainChartView {
                 pendingSlot = nil
             }
             // The next layout goes straight into the slot just vacated; that canvas is still
-            // built, so it only has to be laid out again.
+            // built, so it only has to be laid out again. Without one it stays as it is, idle,
+            // for the next request to reuse.
             if let queued = queuedCanvasLayout {
                 queuedCanvasLayout = nil
                 if queued != frontLayout { requestCanvasLayout(queued) }
-                return
-            }
-            // The old canvas goes once the new one has been on screen for a moment; until then
-            // it costs only memory, and removing it changes nothing anyone can see.
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, pendingSlot == nil, frontSlot == back else { return }
-            withTransaction(swap) {
-                canvasSlots[1 - back] = nil
-                slotReady[1 - back] = false
             }
         }
     }
