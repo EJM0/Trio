@@ -1005,9 +1005,11 @@ extension Treatments {
 
             return Section {
                 if shouldDisplayBolusProgress {
+                    // Same row, height, shadow and clip as the button below, which it takes the place of.
                     bolusInProgressView
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(bolusInProgressBackground)
+                        .shadow(radius: 3)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                 } else {
                     Button {
                         if bolusWarning.shouldConfirm {
@@ -1021,9 +1023,8 @@ extension Treatments {
                         }
                         .font(.headline)
                         .foregroundStyle(Color.white)
-                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .frame(minHeight: 50)
+                        .frame(height: TreatmentCardMetrics.height)
                     }
                     .disabled(disableTaskButton)
                     .listRowBackground(treatmentButtonBackground)
@@ -1058,7 +1059,7 @@ extension Treatments {
 
         /// Card-style in-progress visualizer matching Home's `bolusView` look:
         /// insulin-tinted background, cross.vial.fill icon, "Bolusing" + "X of Y U" text,
-        /// xmark.app cancel, gradient progress bar overlaid at the bottom.
+        /// xmark.app cancel. The progress is the row background, see `bolusInProgressBackground`.
         @ViewBuilder private var bolusInProgressView: some View {
             let progress = state.bolusProgress ?? 0
             let bolusTotal = state.lastPumpBolus?.bolus?.amount as Decimal?
@@ -1072,62 +1073,44 @@ extension Treatments {
             }()
             let bolusLabel = state.bolusStatus == .inProgress ? String(localized: "Bolusing") : String(localized: "Initiating…")
 
-            ZStack {
-                // background card
-                RoundedRectangle(cornerRadius: TreatmentCardMetrics.cornerRadius)
-                    .fill(
-                        colorScheme == .dark
-                            ? Color(red: 0.03921568627, green: 0.133333333, blue: 0.2156862745)
-                            : Color.insulin.opacity(0.2)
-                    )
-                    .frame(height: TreatmentCardMetrics.height)
-                    .shadow(
-                        color: colorScheme == .dark
-                            ? Color(red: 0.02745098039, green: 0.1098039216, blue: 0.1411764706)
-                            : Color.black.opacity(0.33),
-                        radius: 3
-                    )
+            HStack {
+                Image(systemName: "cross.vial.fill")
+                    .font(.system(size: 20))
 
-                // bolus content
-                HStack {
-                    Image(systemName: "cross.vial.fill")
-                        .font(.system(size: 25))
+                Spacer()
 
-                    Spacer()
-
-                    VStack {
-                        Text(bolusLabel)
-                            .font(.subheadline)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(bolusString)
-                            .font(.caption)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                // one line, so it fits the button's height
+                Text("\(bolusLabel) · \(bolusString)")
+                    .font(.subheadline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 5)
 
-                    Spacer()
+                Spacer()
 
-                    if state.bolusStatus == .inProgress {
-                        Button { state.cancelBolus() } label: {
-                            Image(systemName: "xmark.app")
-                                .font(.system(size: 25))
-                        }.tint(Color.tabBar)
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Cancel bolus")
-                    } else if state.bolusStatus == .initiating {
-                        ProgressView()
-                    }
+                if state.bolusStatus == .inProgress {
+                    Button { state.cancelBolus() } label: {
+                        Image(systemName: "xmark.app")
+                            .font(.system(size: 20))
+                    }.tint(Color.tabBar)
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Cancel bolus")
+                } else if state.bolusStatus == .initiating {
+                    ProgressView()
                 }
-                .padding(.horizontal, 10)
-                .padding(.trailing, 8)
             }
-            .padding(.horizontal, TreatmentCardMetrics.horizontalInset)
-            .overlay(alignment: .bottom) {
-                BolusProgressBar(progress: progress)
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 1)
+            .frame(height: TreatmentCardMetrics.height)
+        }
+
+        /// The row background has the button's full shape, so the progress drawn in it fills the whole button.
+        private var bolusInProgressBackground: some View {
+            ZStack {
+                colorScheme == .dark
+                    ? Color(red: 0.03921568627, green: 0.133333333, blue: 0.2156862745)
+                    : Color.insulin.opacity(0.2)
+                PanelProgressShade(progress: state.bolusProgress ?? 0, tint: Color.insulin)
             }
-            .clipShape(RoundedRectangle(cornerRadius: TreatmentCardMetrics.cornerRadius))
         }
 
         private var taskButtonLabel: some View {
@@ -1239,9 +1222,7 @@ extension Treatments {
     }
 }
 
-/// Size and corners of the bolus progress card.
+/// Height of the treatment button, and of the bolus progress card that takes its place.
 private enum TreatmentCardMetrics {
-    static let height: CGFloat = 56
-    static let cornerRadius: CGFloat = 15
-    static let horizontalInset: CGFloat = 10
+    static let height: CGFloat = 35
 }
