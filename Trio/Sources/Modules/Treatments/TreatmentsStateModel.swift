@@ -99,7 +99,6 @@ extension Treatments {
         /// bolus calculator settings.
         var mealTimeReminderPresets: [Decimal] = [15, 30]
 
-        var meal: [CarbsEntry]?
         var carbs: Decimal = 0
         var fat: Decimal = 0
         var protein: Decimal = 0
