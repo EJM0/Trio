@@ -20,6 +20,7 @@ extension Treatments {
         @ObservationIgnored @Injected() var determinationStorage: DeterminationStorage!
         @ObservationIgnored @Injected() var bolusCalculationManager: BolusCalculationManager!
         @ObservationIgnored @Injected() var mealTimeReminderService: MealTimeReminderService!
+        @ObservationIgnored @Injected() var watchLoanGate: WatchLoanGate!
 
         var lowGlucose: Decimal = 70
         var highGlucose: Decimal = 180
@@ -171,6 +172,20 @@ extension Treatments {
 
         var showDeterminationFailureAlert = false
         var determinationFailureMessage = ""
+
+        /// Trio on Watch: what the watch said to this screen's bolus, shown until the user answers it.
+        struct WatchBolusNotice {
+            var title: String
+            var message: String
+            /// The bolus to send again once the user confirms.
+            var confirm: WatchLoanBolusAsk?
+            /// False while nothing was saved or sent, so the entry stays for another try.
+            var closesScreen = true
+        }
+
+        var watchBolusNotice: WatchBolusNotice?
+        /// The watch has this screen's treatments: the phone's own determinations don't close the screen.
+        var isTreatingOnWatch = false
 
         // MARK: - NSFetchedResultsControllers
 
@@ -592,6 +607,9 @@ extension Treatments {
                 await MainActor.run {
                     self.addButtonPressed = true
                 }
+                if case let .lent(epoch) = watchLoanGate.phoneState {
+                    return await treatOnWatch(epoch: epoch)
+                }
                 let isInsulinGiven = amount > 0
                 let isCarbsPresent = carbs > 0 || scannedCarbs > 0
                 let isFatPresent = fat > 0 || effectiveScannedFat > 0
@@ -645,6 +663,139 @@ extension Treatments {
                     return hideModal()
                 }
             }
+        }
+
+        // MARK: - Trio on Watch
+
+        /// While the watch holds the pump it gives the bolus, and its loop counts the meal. The meal goes with the bolus:
+        /// sent ahead, the watch's loop would dose for it before the bolus arrives.
+        @MainActor private func treatOnWatch(epoch: Int64) async {
+            isTreatingOnWatch = true
+            let bolus = min(amount, maxBolus)
+            if bolus > 0 {
+                // it would reach only this phone's history, and the watch would dose without it
+                guard !externalInsulin else {
+                    return showWatchNotice(
+                        String(localized: "External insulin can't be logged while Apple Watch is in control."),
+                        closesScreen: false
+                    )
+                }
+                do {
+                    guard try await unlockmanager.unlock() else {
+                        (isTreatingOnWatch, addButtonPressed) = (false, false)
+                        return
+                    }
+                } catch {
+                    warning(.bolus, "Authentication for bolus failed", error: error)
+                    return showWatchNotice(parseAuthenticationError(from: error), closesScreen: false)
+                }
+                guard WatchLoanBolusAsk.watchIsReachable else {
+                    return showWatchNotice(
+                        String(localized: "Open Trio on your watch, then try again. Nothing was saved or sent."),
+                        closesScreen: false
+                    )
+                }
+            }
+
+            let hasMeal = [carbs + scannedCarbs, fat + effectiveScannedFat, protein + effectiveScannedProtein].contains { $0 > 0 }
+            var meal: [CarbsEntry] = []
+            if hasMeal {
+                await saveMeal(reminderArmed: mealTimeReminderMinutes > 0, determines: false)
+                meal = (try? await carbsStorage.storedMeal(id: id_)) ?? []
+                guard !meal.isEmpty else {
+                    return showWatchNotice(
+                        String(
+                            localized: "Trio couldn't save your meal. Nothing was sent. Check your history before trying again."
+                        ),
+                        title: String(localized: "Meal Not Saved")
+                    )
+                }
+            }
+            guard bolus > 0 else {
+                sendMealToWatch(meal)
+                return await finishOnWatch(bolus: 0)
+            }
+            await sendBolusToWatch(
+                WatchLoanBolusAsk(epoch: epoch, sentAt: Date(), units: bolus, meal: meal, phoneIOB: iob)
+            )
+        }
+
+        /// The user saw why the watch asked and wants the bolus anyway.
+        func confirmWatchBolus(_ ask: WatchLoanBolusAsk) {
+            Task { @MainActor in
+                // the next alert only shows once this one is gone
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard WatchLoanBolusAsk.watchIsReachable else {
+                    return showWatchNotice(
+                        String(localized: "Open Trio on your watch, then try again. The bolus wasn't sent."),
+                        title: String(localized: "Bolus Anyway?"),
+                        confirm: ask
+                    )
+                }
+                var again = ask
+                (again.id, again.sentAt) = (UUID(), Date())
+                await sendBolusToWatch(again)
+            }
+        }
+
+        @MainActor private func sendBolusToWatch(_ ask: WatchLoanBolusAsk) async {
+            isAwaitingDeterminationResult = true
+            let answer = await ask.send()
+            isAwaitingDeterminationResult = false
+            switch answer {
+            case .accepted:
+                return await finishOnWatch(bolus: ask.units)
+            case let .needsConfirmation(reason, checks, askedAt):
+                var confirmed = ask
+                (confirmed.confirmedChecks, confirmed.confirmationAskedAt) = (checks, askedAt)
+                return showWatchNotice(reason, title: String(localized: "Bolus Anyway?"), confirm: confirmed)
+            case let .refused(reason):
+                showWatchNotice(reason)
+            case .uncertain:
+                showWatchNotice(
+                    String(
+                        localized: "Your watch didn't confirm the bolus. It may have been given. Check recent doses on your watch before you bolus again."
+                    ),
+                    title: String(localized: "Bolus Not Confirmed")
+                )
+            }
+            // the watch may not have got the meal; it takes each entry once
+            sendMealToWatch(ask.meal)
+        }
+
+        /// Live or queued: carbs keep their own time, so a late delivery is safe.
+        private func sendMealToWatch(_ meal: [CarbsEntry]) {
+            guard !meal.isEmpty else { return }
+            Foundation.NotificationCenter.default.post(
+                name: WatchLoanPhoneChanges.notification,
+                object: WatchLoanPhoneChanges(carbs: meal)
+            )
+        }
+
+        @MainActor private func finishOnWatch(bolus: Decimal) async {
+            if mealTimeReminderMinutes > 0 {
+                await mealTimeReminderService.scheduleEatReminder(
+                    after: TimeInterval(Double(mealTimeReminderMinutes) * 60),
+                    carbs: carbs,
+                    bolusAmount: bolus
+                )
+            }
+            hideModal()
+        }
+
+        @MainActor private func showWatchNotice(
+            _ message: String,
+            title: String = String(localized: "Bolus Not Given"),
+            confirm: WatchLoanBolusAsk? = nil,
+            closesScreen: Bool = true
+        ) {
+            watchBolusNotice = WatchBolusNotice(title: title, message: message, confirm: confirm, closesScreen: closesScreen)
+        }
+
+        /// The notice was dismissed without another try. A saved meal can't be entered twice, so the screen closes then.
+        func closeWatchNotice(_ notice: WatchBolusNotice) {
+            if notice.closesScreen { return hideModal() }
+            (isTreatingOnWatch, addButtonPressed) = (false, false)
         }
 
         // MARK: - Insulin
@@ -836,7 +987,8 @@ extension Treatments {
             return note.isEmpty ? prefix : "\(prefix). \(note)"
         }
 
-        func saveMeal(reminderArmed: Bool) async {
+        /// - Parameter determines: false while the watch has the pump: the phone's determination would stand for its loop.
+        func saveMeal(reminderArmed: Bool, determines: Bool = true) async {
             do {
                 let totalCarbs = min(carbs + scannedCarbs, maxCarbs)
                 let totalFat = min(fat + effectiveScannedFat, maxFat)
@@ -866,7 +1018,7 @@ extension Treatments {
                 info(.treatments, "Meal saved: carbs \(carbs) g, fat \(fat) g, protein \(protein) g")
 
                 // only perform determine basal sync if the user doesn't use the pump bolus, otherwise the enact bolus func in the APSManger does a sync
-                if amount <= 0 {
+                if amount <= 0, determines {
                     await MainActor.run {
                         self.isAwaitingDeterminationResult = true
                     }
@@ -913,6 +1065,7 @@ extension Treatments.StateModel: DeterminationObserver, BolusFailureObserver {
         guard isActive else { return }
 
         DispatchQueue.main.async {
+            guard !self.isTreatingOnWatch else { return }
             self.isAwaitingDeterminationResult = false
             if self.addButtonPressed {
                 self.hideModal()
@@ -923,7 +1076,7 @@ extension Treatments.StateModel: DeterminationObserver, BolusFailureObserver {
     func bolusDidFail() {
         DispatchQueue.main.async {
             // A dismissed instance may still observe until dealloc — don't hide an unrelated modal.
-            guard self.isActive else { return }
+            guard self.isActive, !self.isTreatingOnWatch else { return }
             self.isAwaitingDeterminationResult = false
             if self.addButtonPressed {
                 self.hideModal()

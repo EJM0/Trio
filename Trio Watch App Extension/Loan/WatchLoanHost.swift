@@ -176,7 +176,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     /// The phone's readings, kept until the watch's own sensor had its chance (`phoneReadingWait`).
     @ObservationIgnored var pendingPhoneReadings: [BloodGlucose] = []
     @ObservationIgnored var phoneReadingTimer: Task<Void, Never>?
-    @ObservationIgnored private var inbox = WatchLoanInbox()
+    @ObservationIgnored var inbox = WatchLoanInbox()
     @ObservationIgnored private var snapshotParts = WatchLoanSnapshotAssembler()
     @ObservationIgnored private var tail: Task<Void, Never>?
     @ObservationIgnored private var followUps: [WatchSideLoanEvent] = []
@@ -482,6 +482,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         // until the first reading the watch isn't in control, also before the adopt has run
         if startsLoan { awaitingFirstReading = true }
         state = next
+        // the new session has no loop yet: the complication's loop age starts over now, not with the first reading
+        if startsLoan { WatchState.shared.refreshComplication() }
         // the watch no longer sees the pump, so it can't tell when insulin resumes
         if previous.mayCommandPump, !next.mayCommandPump { cancelSuspendReminders() }
         if case .idle = next, previous != next {

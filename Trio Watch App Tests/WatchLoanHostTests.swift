@@ -382,6 +382,46 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("An SMB after a temp goes in a pod link of its own in the background; a weak link is kept", arguments: [
+        (foreground: false, signal: -70, drops: true),
+        (foreground: false, signal: -90, drops: false),
+        (foreground: true, signal: -70, drops: false)
+    ]) func microBolusLink(foreground: Bool, signal: Int, drops: Bool) async throws {
+        let world = LoanFixture()
+        world.smb = true
+        world.foreground = foreground
+        try await world.startLoan(glucose: 180)
+        let pump = try #require(world.pump)
+        pump.podLink = (pod: UUID().uuidString, since: world.clock.addingTimeInterval(300), signal: signal)
+        pump.busyReleases = 2
+        await world.reading(185)
+
+        let commands = pump.commands
+        let temp = try #require(commands.lastIndex { $0.hasPrefix("temp") }, "\(commands)")
+        let smb = try #require(commands.lastIndex { $0.contains("SMB") }, "\(commands)")
+        #expect(temp < smb)
+        #expect(commands[temp ..< smb].contains("drop link") == drops, "\(commands)")
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A temp the pod already runs isn't sent again, and the cycle still counts as confirmed") func runningTempKept() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        guard case let .tempBasal(sent) = pump.basalDeliveryState, sent.unitsPerHour > 0 else {
+            Issue.record("no temp above zero: \(pump.commands)")
+            return
+        }
+        let confirmedAt = world.host.loop.lastConfirmedCycleAt
+        let temps = pump.commands.filter { $0.hasPrefix("temp") }
+        await world.reading(160)
+        let after = pump.commands.filter { $0.hasPrefix("temp") }
+        // oref may ask for another rate; the same one must not go twice in a row
+        #expect(after.count == temps.count || after.last != temps.last, "\(pump.commands)")
+        #expect(world.host.loop.lastConfirmedCycleAt != confirmedAt)
+    }
+
     private func splitGrant(_ world: LoanFixture) async throws
         -> (grant: WatchLoanMessage, payloads: [[String: Any]], snapshot: WatchLoanSnapshot)?
     {
@@ -546,6 +586,28 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         try await world.startLoan()
         #expect(world.host.loop == WatchLoanHost.LoopStatus())
         #expect(world.host.uiStatus().lastLoopAt == nil)
+    }
+
+    @Test(
+        "The complication shows no previous session: the phone's values until the watch has the pump, then no loop yet"
+    ) func complicationStartsOver() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        await world.reading(160)
+        #expect(world.host.uiStatus().feedsComplication && world.host.uiStatus().lastLoopAt != nil)
+
+        // the phone takes the pump back, and hours later the watch asks for it again
+        await world.host.receive([WatchLoanWireKey.message: try WatchLoanWire.encode(WatchLoanStop(kind: .revoke, epoch: 2))])
+        #expect(world.host.uiStatus().phase == .stopped(.superseded))
+        #expect(!world.host.uiStatus().feedsComplication)
+
+        let next = LoanFixture()
+        next.host.loop.lastConfirmedCycleAt = next.clock.addingTimeInterval(-3 * 3600)
+        await next.host.startTapped()
+        #expect(next.host.uiStatus().phase == .starting)
+        #expect(!next.host.uiStatus().feedsComplication)
+        try await next.startLoan()
+        #expect(next.host.uiStatus().lastLoopAt == nil)
     }
 
     @Test("A pump that answered and then dropped its idle link is not reported unreachable") func idleLinkAfterAnswer() async throws {
@@ -935,7 +997,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         }
         let world = LoanFixture()
         try await world.startLoan()
-        let cgm = WatchLoanCGM()
+        let cgm = WatchLoanCGM(files: world.files)
         cgm.host = world.host
         let failed = alert("sensorFailed", manager: "G7", trigger: .immediate)
         let expiring = alert("sensorExpiringImminently", manager: "G7", trigger: .delayed(interval: 3600))
@@ -1099,6 +1161,45 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.host.requestBolus(units: 0.5)
         #expect(world.host.bolus == .done)
         #expect(world.pump?.commands.filter { $0 == "bolus 0.5 U" }.count == 2)
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A bolus from the iPhone is given once, with its meal; stale, foreign and over-max ones aren't") func phoneBolus(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        func ask(_ units: Decimal, epoch: Int64 = 1, age: TimeInterval = 0, iob: Decimal = 10) -> WatchLoanBolusAsk {
+            WatchLoanBolusAsk(epoch: epoch, sentAt: world.clock.addingTimeInterval(-age), units: units, phoneIOB: iob)
+        }
+        func isRefused(_ answer: WatchLoanBolusAnswer) -> Bool { if case .refused = answer { true } else { false } }
+        var boluses: [String] { world.pump?.commands.filter { $0.hasPrefix("bolus") } ?? [] }
+
+        #expect(isRefused(await world.host.bolusAskedByPhone(ask(0.5, epoch: 2))))
+        #expect(isRefused(await world.host.bolusAskedByPhone(ask(0.5, age: WatchLoanBolusAsk.lifetime + 1))))
+        #expect(isRefused(await world.host.bolusAskedByPhone(ask(11))))
+        #expect(boluses.isEmpty)
+        #expect(world.host.bolus == .idle, "the iPhone shows the refusal, not the watch")
+
+        var meal = ask(0.5)
+        meal.meal = [WatchLoanHost.carbsEntry(20, at: world.clock)]
+        let sent = try WatchLoanBolusAsk.decode(meal.encoded())
+        #expect(sent.id == meal.id && sent.meal.first?.id == meal.meal.first?.id)
+        #expect(await world.host.bolusAskedByPhone(sent) == .accepted)
+        #expect(isRefused(await world.host.bolusAskedByPhone(sent)), "the same ask again")
+        #expect(boluses == ["bolus 0.5 U"])
+        #expect(world.host.records.snapshot.carbs.map(\.carbs) == [20])
+
+        // the watch counts the 0.5 U, an iPhone that hasn't heard of it doesn't: asks, then goes once confirmed
+        var behind = ask(0.5, iob: -5)
+        guard case let .needsConfirmation(_, checks, askedAt) = await world.host.bolusAskedByPhone(behind) else {
+            Issue.record("more insulin on board than the iPhone showed wasn't asked about")
+            return
+        }
+        #expect(boluses.count == 1)
+        (behind.id, behind.confirmedChecks, behind.confirmationAskedAt) = (UUID(), checks, askedAt)
+        #expect(await world.host.bolusAskedByPhone(behind) == .accepted)
+        #expect(boluses.count == 2)
         #expect(world.violations.isEmpty)
     }
 

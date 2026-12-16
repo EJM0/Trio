@@ -16,3 +16,14 @@ struct WatchLoanStartFacts: Codable, Equatable {
         payload[queryKey] != nil
     }
 }
+
+/// The phone's pump and sensor for the Trio on Watch page while the phone is in control. Part of every watch state.
+struct WatchDeviceStatus: Codable, Hashable {
+    var reservoir: Double?
+    /// An Omnipod reports its reservoir only below 50 U.
+    var reservoirAboveReadingLimit = false
+    var pumpLastContact: Date?
+    var pumpEndsAt: Date?
+    var pumpIsPatch = false
+    var sensorEndsAt: Date?
+}

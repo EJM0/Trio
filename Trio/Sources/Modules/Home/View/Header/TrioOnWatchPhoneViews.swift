@@ -74,7 +74,10 @@ struct TrioOnWatchBlockedNote: View {
     }
 
     static var treatments: String {
-        String(localized: "Bolus and carbs are entered on your watch.", comment: "Blocked note on Treatments")
+        String(
+            localized: "Your pump is changing between your iPhone and your watch. If this stays, open Trio on Watch on Home.",
+            comment: "Blocked note on Treatments while Trio on Watch starts, ends or needs attention"
+        )
     }
 
     static var adjustments: String {
@@ -141,7 +144,7 @@ struct TrioOnWatchSheet: View {
                         ))
                     } footer: {
                         Text(String(
-                            localized: "Your iPhone keeps showing glucose and sounding glucose alarms. Insulin and carbs on this iPhone include only what Apple Watch has sent so far. To suspend insulin, use Trio on your watch.",
+                            localized: "Your iPhone keeps showing glucose and sounding glucose alarms. Insulin and carbs on this iPhone include only what Apple Watch has sent so far. A bolus you enter here is given by your watch while Trio is open on it. To suspend insulin, use Trio on your watch.",
                             comment: "Trio on Watch sheet footer"
                         ))
                     }
@@ -249,8 +252,7 @@ struct TrioOnWatchSheet: View {
 
     static var blockedActions: [String] {
         [
-            String(localized: "Give insulin or change basal", comment: "Trio on Watch sheet: blocked on iPhone"),
-            String(localized: "Log carbs", comment: "Trio on Watch sheet: blocked on iPhone"),
+            String(localized: "Loop or change basal", comment: "Trio on Watch sheet: blocked on iPhone"),
             String(
                 localized: "Change pump settings, overrides or temp targets",
                 comment: "Trio on Watch sheet: blocked on iPhone"

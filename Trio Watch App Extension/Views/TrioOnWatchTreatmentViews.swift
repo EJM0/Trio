@@ -196,124 +196,60 @@ struct LoanCarbsSavedView: View {
     }
 }
 
-/// W9 while in control: the loan's override or temp target presets. Tapping one starts it (G-M5); the running one
-/// can be stopped. Starting and stopping use the watch's own record store, synced back to the phone at the loan's end.
+/// W9 while in control: the loan's override or temp target presets. Starting and stopping use the watch's own record
+/// store, synced back to the phone at the loan's end.
 struct LoanAdjustmentSheet: View {
-    enum Kind {
-        case override
-        case tempTarget
-    }
-
-    let kind: Kind
+    let kind: AdjustmentPickerView.Kind
     let adjustment: TrioOnWatchStatus.Adjustment?
     let stop: () async -> Bool
     var presets: [TrioOnWatchStatus.Preset] = []
     var start: (String) async -> Bool = { _ in false }
-    @State private var showingConfirmation = false
-    @State private var presetToStart: TrioOnWatchStatus.Preset?
-    @State private var result: ActionResult?
 
     var body: some View {
-        List {
-            if let adjustment {
-                let name = adjustment.name ?? (
-                    kind == .override
-                        ? String(localized: "Override", comment: "Fallback override name")
-                        : String(localized: "Temp target", comment: "Fallback temp target name")
-                )
-                VStack(alignment: .leading) {
-                    Text(name).font(.headline)
-                    Text(adjustment.endsAt.map {
-                        String(
-                            localized: "Runs until \($0.formatted(date: .omitted, time: .shortened))",
-                            comment: "Watch: end time of the running override or temp target"
-                        )
-                    } ?? String(localized: "No end time", comment: "Watch: override without an end"))
-                        .font(.footnote)
-                }
-                .accessibilityElement(children: .combine)
-
-                Button(kind == .override ? String(localized: "Stop Override") : String(localized: "Stop Temp Target")) {
-                    showingConfirmation = true
-                }
-                .tint(.loopRed)
-                .confirmationDialog(
-                    kind == .override
-                        ? String(localized: "Override to Stop")
-                        : String(localized: "Temp Target to Stop"),
-                    isPresented: $showingConfirmation,
-                    titleVisibility: .visible
-                ) {
-                    Button(String(localized: "Stop"), role: .destructive) {
-                        Task {
-                            result = await stop()
-                                ? .success(
-                                    kind == .override
-                                        ? String(localized: "Override stopped.", comment: "Watch: override stopped")
-                                        : String(localized: "Temp target stopped.", comment: "Watch: temp target stopped")
-                                )
-                                : .failure(String(
-                                    localized: "Trio on Watch couldn't save. Nothing was changed.",
-                                    comment: "Watch: stopping an override or temp target failed"
-                                ))
-                        }
-                    }
-                    Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {}
-                } message: {
-                    Text(
-                        kind == .override
-                            ? "Stop the Override \"\(name)\"?"
-                            : "Stop the Temp Target \"\(name)\"?"
-                    )
-                }
-            } else {
-                Text(
-                    kind == .override
-                        ? String(localized: "No override is running.", comment: "Watch: nothing running")
-                        : String(localized: "No temp target is running.", comment: "Watch: nothing running")
-                )
-                .font(.footnote)
-            }
-            if !presets.isEmpty {
-                Section {
-                    ForEach(presets) { preset in
-                        Button(preset.name) { presetToStart = preset }
-                    }
-                } header: {
-                    Text(kind == .override ? String(localized: "Start an Override") : String(localized: "Start a Temp Target"))
-                }
-            }
-            Text(String(
+        AdjustmentPickerView(
+            kind: kind,
+            running: adjustment.map { .init(name: $0.name ?? fallbackName, detail: detail(of: $0)) },
+            presets: presets,
+            note: String(
                 localized: "Presets come from your iPhone. Changing them needs your iPhone.",
                 comment: "Watch: overrides and temp targets during Trio on Watch"
-            ))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .confirmationDialog(
-            presetToStart.map {
-                kind == .override ? String(localized: "Start the Override \"\($0.name)\"?")
-                    : String(localized: "Start the Temp Target \"\($0.name)\"?")
-            } ?? "",
-            isPresented: Binding(get: { presetToStart != nil }, set: { if !$0 { presetToStart = nil } }),
-            titleVisibility: .visible,
-            presenting: presetToStart
-        ) { preset in
-            Button(String(localized: "Start")) {
-                Task {
-                    result = await start(preset.id)
-                        ? .success(String(localized: "\(preset.name) started.", comment: "Watch: preset started"))
-                        : .failure(String(
-                            localized: "Trio on Watch couldn't save. Nothing was changed.",
-                            comment: "Watch: starting an override or temp target failed"
-                        ))
-                }
+            ),
+            stop: {
+                await stop()
+                    ? .success(
+                        kind == .override
+                            ? String(localized: "Override stopped.", comment: "Watch: override stopped")
+                            : String(localized: "Temp target stopped.", comment: "Watch: temp target stopped")
+                    )
+                    : .failure(String(
+                        localized: "Trio on Watch couldn't save. Nothing was changed.",
+                        comment: "Watch: stopping an override or temp target failed"
+                    ))
+            },
+            start: { preset in
+                await start(preset.id)
+                    ? .success(String(localized: "\(preset.name) started.", comment: "Watch: preset started"))
+                    : .failure(String(
+                        localized: "Trio on Watch couldn't save. Nothing was changed.",
+                        comment: "Watch: starting an override or temp target failed"
+                    ))
             }
-            Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {}
-        }
-        .fullScreenCover(item: $result) { shown in
-            ActionResultView(result: shown) { result = nil }
-        }
+        )
+    }
+
+    private var fallbackName: String {
+        kind == .override
+            ? String(localized: "Override", comment: "Fallback override name")
+            : String(localized: "Temp target", comment: "Fallback temp target name")
+    }
+
+    private func detail(of adjustment: TrioOnWatchStatus.Adjustment) -> String {
+        adjustment.endsAt.map {
+            String(
+                localized: "Runs until \($0.formatted(date: .omitted, time: .shortened))",
+                comment: "Watch: end time of the running override or temp target"
+            )
+        } ?? String(localized: "No end time", comment: "Watch: override without an end")
     }
 }
 

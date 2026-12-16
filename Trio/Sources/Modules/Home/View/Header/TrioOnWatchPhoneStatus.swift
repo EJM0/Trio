@@ -98,6 +98,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
 
     /// The pill replaces the loop ring in every state but home: the phone's own loop age means nothing then.
     var replacesLoopRing: Bool { phase != .home && phase != .podRefused }
+    /// Once the watch has the pump, Treatments hands it the bolus and carbs; on the way there or back nobody can.
+    var blocksTreatments: Bool { replacesLoopRing && phase != .inControl && phase != .noUpdates }
     /// The pill is Home's one Trio on Watch signal; with the pump refused, the phone's loop ring can't run either.
     var showsPill: Bool { phase != .home }
     var offersTakeBack: Bool {
@@ -686,7 +688,7 @@ enum TrioOnWatchPhoneStart {
         return LoanRefusal(rawValue: raw).map { .refused($0) } ?? .noAnswer
     }
 
-    private final class OnceGate: @unchecked Sendable {
+    final class OnceGate: @unchecked Sendable {
         private let lock = NSLock()
         private var passed = false
         func pass() -> Bool {

@@ -99,6 +99,8 @@ enum WatchMessageKeys {
     static let trioOnWatchEnabled = "trioOnWatchEnabled"
     static let trioOnWatchWithoutPhone = "trioOnWatchWithoutPhone"
     static let trioOnWatchFallback = "trioOnWatchFallback"
+    /// The phone's pump and sensor (`WatchDeviceStatus`, JSON), for the Trio on Watch page.
+    static let deviceStatus = "deviceStatus"
     /// Latest CGM export for the watch's own sensor link; can be absent while the phone is starting.
     static let watchSensorConfiguration = "watchSensorConfiguration"
     /// The CGM's Read on Apple Watch; independent of whether the phone's CGM manager is loaded yet.

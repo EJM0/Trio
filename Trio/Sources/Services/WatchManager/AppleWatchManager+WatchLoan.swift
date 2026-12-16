@@ -74,3 +74,39 @@ extension BaseWatchManager: WatchLoanTransport {
         if !loanTransfers.isEmpty { info(.watch, "Cancelled \(loanTransfers.count) queued watch loan messages") }
     }
 }
+
+extension WatchLoanBolusAsk {
+    /// The watch may first finish a loop, then it connects to the pump.
+    static let answerTimeout: TimeInterval = 75
+
+    static var watchIsReachable: Bool {
+        WCSession.isSupported() && WCSession.default.activationState == .activated && WCSession.default.isReachable
+    }
+
+    /// Asks the watch, live. Anything but its own answer is `uncertain`: the ask may have arrived.
+    func send() async -> WatchLoanBolusAnswer {
+        let data: Data
+        do { data = try encoded() } catch {
+            warning(.bolus, "Bolus for Apple Watch not encoded; nothing sent", error: error)
+            return .refused(String(localized: "Nothing was sent to your watch. Try again."))
+        }
+        info(.bolus, "Bolus of \(units) U sent to Apple Watch")
+        let answer: WatchLoanBolusAnswer = await withCheckedContinuation { continuation in
+            let once = TrioOnWatchPhoneStart.OnceGate()
+            func finish(_ answer: WatchLoanBolusAnswer) {
+                if once.pass() { continuation.resume(returning: answer) }
+            }
+            WCSession.default.sendMessage([WatchLoanWireKey.bolusAsk: data], replyHandler: { reply in
+                let answer = (reply[WatchLoanWireKey.bolusAnswer] as? Data)
+                    .flatMap { try? JSONDecoder().decode(WatchLoanBolusAnswer.self, from: $0) }
+                finish(answer ?? .uncertain)
+            }, errorHandler: { error in
+                warning(.bolus, "Apple Watch didn't answer the bolus", error: error)
+                finish(.uncertain)
+            })
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerTimeout) { finish(.uncertain) }
+        }
+        info(.bolus, "Apple Watch answered the bolus: \(answer)")
+        return answer
+    }
+}

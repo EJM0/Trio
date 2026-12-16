@@ -44,6 +44,45 @@ import Testing
         #expect(status.chartMarkers(phone: phone) == [phone[0], status.treatmentMarkers[0]])
     }
 
+    @Test("Before Start the page shows the phone's pump and sensor; in watch mode the watch's own") func phoneDevices() throws {
+        let sent = WatchDeviceStatus(
+            reservoir: 42,
+            pumpLastContact: ago(4),
+            pumpEndsAt: now.addingTimeInterval(5 * 3600),
+            sensorEndsAt: now.addingTimeInterval(30 * 3600)
+        )
+        let devices = try JSONDecoder().decode(WatchDeviceStatus.self, from: JSONEncoder().encode(sent))
+        #expect(devices == sent)
+
+        var phone = status(.phone)
+        phone.show(phoneDevices: devices)
+        #expect(phone.reservoir == 42)
+        #expect(phone.sensorEndsAt == devices.sensorEndsAt)
+        #expect(phone.pumpTimeLeft(now: now)?.endsSoon == true)
+
+        // a pump the phone no longer has leaves no old values behind
+        phone.show(phoneDevices: WatchDeviceStatus())
+        #expect(phone.reservoirText == "--")
+        #expect(phone.pumpTimeLeft(now: now) == nil)
+
+        var watch = status(.inControl)
+        watch.show(phoneDevices: devices)
+        #expect(watch == status(.inControl))
+    }
+
+    @Test("The fallback tile says whether there is a copy and whether it can still be used") func fallbackCopy() {
+        func tier(minutes: Double?, allowed: Bool = true, fallback: Bool = true) -> TrioOnWatchRules.Tier {
+            TrioOnWatchStatus.FallbackCopy(madeAt: minutes.map(ago), isAllowed: allowed, fallbackLoopOn: fallback)
+                .tile(now: now).tier
+        }
+        #expect(tier(minutes: nil, allowed: false) == .unknown)
+        #expect(tier(minutes: nil) == .warning)
+        #expect(tier(minutes: 14) == .fresh)
+        #expect(tier(minutes: 16) == .aging)
+        #expect(tier(minutes: 16, fallback: false) == .stale)
+        #expect(tier(minutes: 61) == .stale)
+    }
+
     @Test("Loop age uses the iOS ring rules, with the 30 s grace") func loopTier() {
         #expect(TrioOnWatchRules.loopTier(lastLoopAt: nil, now: now) == .unknown)
         #expect(TrioOnWatchRules.loopTier(lastLoopAt: now.addingTimeInterval(-330), now: now) == .fresh)

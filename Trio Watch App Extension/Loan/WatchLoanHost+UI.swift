@@ -63,6 +63,11 @@ extension WatchLoanHost {
         if case .idle = state, env.hasFreshOwnReading(), let copy = usableStandingCopy() {
             status.copyMadeAt = copy.phoneTime
         }
+        status.fallbackCopy = .init(
+            madeAt: standingCopy?.phoneTime,
+            isAllowed: UserDefaults.standard.bool(forKey: WatchMessageKeys.trioOnWatchWithoutPhone),
+            fallbackLoopOn: UserDefaults.standard.bool(forKey: WatchMessageKeys.trioOnWatchFallback)
+        )
         status.battery = env.batteryLevel()
         status.podUnreachable = cycleInfo.podLinkNoticeShown
         status.insulinPaused = !intents.isEmpty || pump?.status.deliveryIsUncertain == true

@@ -217,7 +217,7 @@ Branch `feat/tow-ui`. Details and how the screenshots were made: `../implementat
 | DD-2 | A pump condition replaces the loop age on the control line: "Pod stopped", "Insulin suspended", "Can't reach pod" (LoopRed or orange, warning symbol), then "Bolus paused" for an unconfirmed command (G-M3). |
 | DD-6 | Cancel is a labelled "Cancel Bolus" button (G-M16). Carbs show "Saving carbs…" until the save is on disk (G-M14). |
 | DD-8 | Built: `LowGlucoseBolusWarning` (shared, pure) holds the Treatments rule; Treatments and the watch both call it. On the watch the message shows above the button, and with "confirm bolus" on (or a grant from before the setting was sent) the button reads "Ignore Warning and Enact Bolus" before the crown confirmation (G-M6). |
-| DD-12 | Treatments while lent shows only the note at the top (no forecast, recommendation or fields); IOB and COB show "--", the basal pill is hidden and the pump panel reads "On Apple Watch" (G-M9). The Dosing Mode lock (G-M10) is on `fix/tow-watch-embed`. |
+| DD-12 | Treatments while lent shows only the note at the top (no forecast, recommendation or fields); IOB and COB show "--", the basal pill is hidden and the pump panel reads "On Apple Watch" (G-M9). The Dosing Mode lock (G-M10) is on `fix/tow-watch-embed`. Changed 2026-12-16: Treatments works while the watch is in control and sends the bolus to it, see screen inventory P4. |
 | DD-13 | Unchanged. |
 | DD-14 | Built: the accessibility action "Confirm bolus" on the crown confirmation, only while the watch holds the pump. Needs a VoiceOver check on a device (G-M7). |
 

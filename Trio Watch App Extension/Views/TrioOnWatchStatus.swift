@@ -102,6 +102,8 @@ struct TrioOnWatchStatus: Equatable {
     var lastAlert: LoanAlert?
     /// When the phone made the copy Start Without iPhone would use; nil when there is no usable one.
     var copyMadeAt: Date?
+    /// The copy the watch keeps for a start without the phone, usable or not.
+    var fallbackCopy = FallbackCopy()
     /// Pod alerts that went off and wait for an acknowledgement, oldest first.
     var podAlerts: [PodAlert] = []
 
@@ -124,6 +126,9 @@ struct TrioOnWatchStatus: Equatable {
     var isInControl: Bool { phase == .inControl }
     /// Anything but the tethered remote: the main page reads the watch's own values.
     var isLoanActive: Bool { phase != .phone }
+    /// The complication shows the watch's own values. Not while it still asks for the pump or after the phone took it
+    /// back: the phone loops then, and the watch's values are the previous session's.
+    var feedsComplication: Bool { isLoanActive && phase != .starting && phase != .stopped(.superseded) }
 }
 
 // MARK: - Shared rules
@@ -555,6 +560,74 @@ extension TrioOnWatchStatus {
     /// The tiles on top of the status page show loop, sensor, pump and temp basal: from watch mode's start to its end.
     var showsTiles: Bool { phase != .phone && phase != .starting }
 
+    /// Before Start the phone holds the pump and sensor: the page shows what it last sent about them.
+    mutating func show(phoneDevices: WatchDeviceStatus) {
+        guard !showsTiles else { return }
+        reservoir = phoneDevices.reservoir
+        reservoirAboveReadingLimit = phoneDevices.reservoirAboveReadingLimit
+        pumpLastContact = phoneDevices.pumpLastContact
+        podEndsAt = phoneDevices.pumpEndsAt
+        pumpIsPatch = phoneDevices.pumpIsPatch
+        sensorEndsAt = phoneDevices.sensorEndsAt
+    }
+
+    struct FallbackCopy: Equatable {
+        /// When the phone made it; nil when the watch has none.
+        var madeAt: Date?
+        /// Allow Without iPhone: without it the phone sends no copy.
+        var isAllowed = false
+        /// The Fallback Loop starts from an older copy than the button does.
+        var fallbackLoopOn = false
+
+        func tile(now: Date) -> (value: String, detail: String?, tier: TrioOnWatchRules.Tier) {
+            guard isAllowed else {
+                return (
+                    String(localized: "Off", comment: "Watch fallback copy tile: the setting is off"),
+                    String(localized: "Turn on Allow Without iPhone on your iPhone.", comment: "Watch fallback copy tile"),
+                    .unknown
+                )
+            }
+            guard let madeAt else {
+                return (
+                    String(localized: "None", comment: "Watch fallback copy tile: the watch has no copy"),
+                    String(localized: "Your iPhone sends one after its next loop.", comment: "Watch fallback copy tile"),
+                    .warning
+                )
+            }
+            let age = now.timeIntervalSince(madeAt)
+            let value = String(localized: "\(madeAt.formattedTimeAgo()) ago", comment: "Watch loop page: age")
+            if age < WatchLoopPolicy.copyMaxAgeForButton { return (value, nil, .fresh) }
+            if fallbackLoopOn, age < WatchLoopPolicy.copyMaxAgeForFallback {
+                return (
+                    value,
+                    String(localized: "Only the Fallback Loop can still start from it.", comment: "Watch fallback copy tile"),
+                    .aging
+                )
+            }
+            return (
+                value,
+                String(localized: "Too old to start without your iPhone.", comment: "Watch fallback copy tile"),
+                .stale
+            )
+        }
+    }
+
+    /// The pump's time left, and whether it ends soon.
+    func pumpTimeLeft(now: Date) -> (text: String, endsSoon: Bool)? {
+        podEndsAt.map { endsAt in
+            (
+                pumpIsPatch ? String(
+                    localized: "Patch ends in \(TrioOnWatchRules.timeLeft(until: endsAt, now: now))",
+                    comment: "Watch status: patch time left"
+                ) : String(
+                    localized: "Pod ends in \(TrioOnWatchRules.timeLeft(until: endsAt, now: now))",
+                    comment: "Watch status: pod time left"
+                ),
+                endsAt.timeIntervalSince(now) < TrioOnWatchRules.endingSoon
+            )
+        }
+    }
+
     /// The pump tile's reservoir. An Omnipod above the 50 U it reports exactly shows 50+, as on the phone.
     var reservoirText: String {
         if reservoirAboveReadingLimit { return "50+ " + String(localized: "U", comment: "Insulin unit") }
@@ -659,17 +732,10 @@ extension TrioOnWatchStatus {
             pumpLineTints.append(.orange)
             if pumpTint == .secondary { pumpTint = .orange }
         }
-        if let podEndsAt {
-            pumpLines.append(pumpIsPatch ? String(
-                localized: "Patch ends in \(TrioOnWatchRules.timeLeft(until: podEndsAt, now: now))",
-                comment: "Watch status: patch time left"
-            ) : String(
-                localized: "Pod ends in \(TrioOnWatchRules.timeLeft(until: podEndsAt, now: now))",
-                comment: "Watch status: pod time left"
-            ))
-            let soon = podEndsAt.timeIntervalSince(now) < TrioOnWatchRules.endingSoon
-            pumpLineTints.append(soon ? .orange : .secondary)
-            if soon, pumpTint == .secondary { pumpTint = .orange }
+        if let timeLeft = pumpTimeLeft(now: now) {
+            pumpLines.append(timeLeft.text)
+            pumpLineTints.append(timeLeft.endsSoon ? .orange : .secondary)
+            if timeLeft.endsSoon, pumpTint == .secondary { pumpTint = .orange }
         }
         rows.append(Row(
             id: "pump",

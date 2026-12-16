@@ -60,7 +60,19 @@ extension WatchLoanHost {
     /// - Parameter overriding: checks the user dialed the crown to bolus through; max bolus always runs.
     func requestBolus(units: Decimal, carbs: Decimal = 0, overriding: Set<BolusSafetyCheck> = []) async {
         var accepted: LoanPump?
-        await serially { accepted = await self.bolusNow(units: units, carbs: carbs, overriding: overriding) }
+        let entry = carbs > 0 ? Self.carbsEntry(carbs, at: env.now()) : nil
+        await serially {
+            accepted = await self.bolusNow(
+                units: units,
+                storeMeal: entry.map { entry in { try $0.storeCarbs(entry) } },
+                overriding: overriding
+            )
+        }
+        await finishBolus(accepted)
+    }
+
+    /// Follows an accepted bolus until it is delivered, then the phone hears of it.
+    private func finishBolus(_ accepted: LoanPump?) async {
         if let accepted {
             await followDelivery(accepted)
             if cycleSkippedForBolus, accepted.status.bolusState == .noBolus {
@@ -69,6 +81,93 @@ extension WatchLoanHost {
             }
         }
         await serially { await self.sendRecordsIfReachable() }
+    }
+
+    /// A bolus from the phone's Treatments screen, live: given as one entered here, or not at all. Answers as soon as
+    /// the pump took it. Each ask counts once and only while it is fresh.
+    func bolusAskedByPhone(_ ask: WatchLoanBolusAsk) async -> WatchLoanBolusAnswer {
+        await loaded.value
+        let held = env.beginActivity("Trio phone bolus")
+        var accepted: LoanPump?
+        var answer = WatchLoanBolusAnswer.uncertain
+        await serially {
+            self.activity = held
+            defer { self.activity = nil }
+            if let refusal = await self.refusal(of: ask) {
+                WatchLogger.shared.warning(.bolus, "Bolus of \(ask.units) U from the iPhone refused: \(refusal)")
+                answer = .refused(refusal)
+                return
+            }
+            WatchLogger.shared.info(.bolus, "Bolus of \(ask.units) U asked by the iPhone")
+            // the phone has the meal already: stored as acknowledged, and only once when the ask comes again
+            accepted = await self.bolusNow(
+                units: ask.units,
+                storeMeal: ask.meal.isEmpty ? nil : { try $0.apply(WatchLoanPhoneChanges(carbs: ask.meal)) },
+                overriding: BolusSafetyCheck.overridden(
+                    ask.confirmedChecks,
+                    issuedAt: ask.confirmationAskedAt?.timeIntervalSince1970,
+                    now: self.env.now()
+                ),
+                phoneIOB: ask.phoneIOB
+            )
+            switch self.bolus {
+            case .accepted: answer = .accepted
+            case let .failed(reason): answer = .refused(reason)
+            case let .needsConfirmation(reason):
+                let pending = self.pendingBolus
+                answer = .needsConfirmation(
+                    reason,
+                    checks: (pending?.checks ?? []).map(\.rawValue),
+                    askedAt: pending?.issuedAt ?? self.env.now()
+                )
+            default: answer = .uncertain
+            }
+            // the phone shows these; the watch has nothing to confirm or dismiss
+            switch answer {
+            case .needsConfirmation,
+                 .refused:
+                self.pendingBolus = nil
+                self.bolus = .idle
+            case .accepted,
+                 .uncertain: break
+            }
+        }
+        let pump = accepted
+        Task {
+            await self.finishBolus(pump)
+            held.end()
+        }
+        return answer
+    }
+
+    /// Why a phone's ask isn't even tried; nil when it may go. Marks it seen, on disk, before anything is sent.
+    private func refusal(of ask: WatchLoanBolusAsk) async -> String? {
+        guard case let .holding(epoch) = state, epoch == ask.epoch, let pump else {
+            return String(localized: "Trio on Watch doesn't control the pump.", comment: "Watch bolus failure")
+        }
+        guard abs(env.now().timeIntervalSince(ask.sentAt)) <= WatchLoanBolusAsk.lifetime else {
+            return String(
+                localized: "Your watch was busy for too long, so nothing was given. Try again.",
+                comment: "Bolus from the iPhone refused by the watch: the request is too old"
+            )
+        }
+        guard pump.status.bolusState == .noBolus else {
+            return String(localized: "A bolus is running. Try again when it's finished.", comment: "Bolus refusal")
+        }
+        guard inbox.accept(ask.id) else {
+            return String(
+                localized: "Your watch already handled this bolus. Check recent doses before trying again.",
+                comment: "Bolus from the iPhone refused by the watch: it came twice"
+            )
+        }
+        let (files, inbox) = (env.files, inbox)
+        do {
+            try await WatchLoanFiles.io { try files.save(inbox, to: .inbox) }
+        } catch {
+            WatchLogger.shared.error(.treatments, "Saving the loan inbox failed; no bolus sent", error: error)
+            return String(localized: "Trio on Watch couldn't save. Nothing was sent.", comment: "Watch bolus failure")
+        }
+        return nil
     }
 
     /// Sends the bolus waiting for confirmation. After `BolusSafetyCheck.overrideLifetimeMinutes` every check runs
@@ -84,8 +183,17 @@ extension WatchLoanHost {
         await requestBolus(units: pending.units, overriding: overriding)
     }
 
+    /// The phone's IOB may be this much lower than the watch's before the user is asked: the pump audit's tolerance.
+    static let phoneIOBTolerance: Decimal = 0.2
+
     /// The pump when it accepted the bolus.
-    private func bolusNow(units: Decimal, carbs: Decimal, overriding: Set<BolusSafetyCheck>) async -> LoanPump? {
+    /// - Parameter phoneIOB: what the phone showed, for a bolus entered there. It hears of the watch's doses late.
+    private func bolusNow(
+        units: Decimal,
+        storeMeal: ((WatchLoanRecordStore) throws -> Void)?,
+        overriding: Set<BolusSafetyCheck>,
+        phoneIOB: Decimal? = nil
+    ) async -> LoanPump? {
         bolus = .requested
         pendingBolus = nil
         guard case .holding = state, let pump, let snapshot, units > 0 else {
@@ -102,10 +210,10 @@ extension WatchLoanHost {
         }
         let now = env.now()
         // the carbs stay saved if the bolus is refused or waits for confirmation, as on the phone
-        if carbs > 0 {
+        if let storeMeal {
             do {
-                let (records, entry) = (records, Self.carbsEntry(carbs, at: now))
-                try await WatchLoanFiles.io { try records.storeCarbs(entry) }
+                let records = records
+                try await WatchLoanFiles.io { try storeMeal(records) }
             } catch {
                 WatchLogger.shared.error(.treatments, "Storing carbs failed; no bolus sent", error: error)
                 alerts.postNotSaved()
@@ -146,6 +254,15 @@ extension WatchLoanHost {
             )
             pendingBolus = (units, overriding.union([reason.check]), now)
             bolus = .needsConfirmation(Self.text(for: reason))
+            return nil
+        }
+        if let phoneIOB, let currentIOB, currentIOB - phoneIOB > Self.phoneIOBTolerance, !overriding.contains(.phoneIOB) {
+            WatchLogger.shared.info(.bolus, "Bolus of \(units) U needs confirmation: IOB \(currentIOB) U, iPhone \(phoneIOB) U")
+            pendingBolus = (units, overriding.union([.phoneIOB]), now)
+            bolus = .needsConfirmation(String(
+                localized: "Your watch counts \(WatchLoanAlerts.insulin(currentIOB, maxFractionDigits: 2)) on board. Your iPhone showed \(WatchLoanAlerts.insulin(phoneIOB, maxFractionDigits: 2)).",
+                comment: "Bolus from the iPhone: the watch knows of more insulin on board; both values are amounts of insulin with their unit"
+            ))
             return nil
         }
         if !overriding.isEmpty {

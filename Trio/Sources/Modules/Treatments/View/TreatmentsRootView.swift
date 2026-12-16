@@ -33,7 +33,10 @@ extension Treatments {
         @State var state = StateModel()
 
         @State private var showPresetSheet = false
-        @State private var watchHasPump = false
+        /// The pump is on its way to or from the watch, or its holder is unknown: no treatments here.
+        @State private var treatmentsBlocked = false
+        /// Trio on Watch runs: the watch gives the bolus entered here.
+        @State private var watchGivesBolus = false
         @State private var autofocus: Bool = true
         @State private var calculatorDetent = PresentationDetent.large
         @State private var debounce: DispatchWorkItem?
@@ -189,15 +192,17 @@ extension Treatments {
             // subheadline in one row: at body size both labels need ~330 pt, a 6.1" iPhone row has ~321 pt
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
-                    externalInsulinToggle
-                    Spacer(minLength: 8)
-                    Divider().frame(height: 22)
-                    Spacer(minLength: 8)
+                    if !watchGivesBolus {
+                        externalInsulinToggle
+                        Spacer(minLength: 8)
+                        Divider().frame(height: 22)
+                        Spacer(minLength: 8)
+                    }
                     remindToggle
                 }
                 .font(.subheadline)
                 VStack(alignment: .leading, spacing: 12) {
-                    externalInsulinToggle
+                    if !watchGivesBolus { externalInsulinToggle }
                     remindToggle
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -618,7 +623,7 @@ extension Treatments {
 
             if state.mealTimeReminderEnabled {
                 mealTimeReminderRow()
-            } else {
+            } else if !watchGivesBolus {
                 externalInsulinToggle
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -713,11 +718,13 @@ extension Treatments {
         }
 
         @ViewBuilder func listView() -> some View {
-            // the phone's forecast and recommendation are stale while the watch doses (G-M9)
-            if watchHasPump {
+            if treatmentsBlocked {
                 // the screen's only content, so it sits in the middle like an empty state
                 ContentUnavailableView(
-                    String(localized: "Apple Watch Is in Control", comment: "Treatments while Trio on Watch runs"),
+                    String(
+                        localized: "Treatments Are Off",
+                        comment: "Treatments while Trio on Watch starts, ends or needs attention"
+                    ),
                     systemImage: "applewatch",
                     description: Text(TrioOnWatchBlockedNote.treatments)
                 )
@@ -809,7 +816,10 @@ extension Treatments {
                     .blur(radius: state.isAwaitingDeterminationResult ? 5 : 0)
 
                 if state.isAwaitingDeterminationResult {
-                    CustomProgressView(text: progressText.displayName)
+                    CustomProgressView(
+                        text: state.isTreatingOnWatch
+                            ? String(localized: "Waiting for Apple Watch…") : progressText.displayName
+                    )
                 }
             }
             .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
@@ -823,8 +833,10 @@ extension Treatments {
                     } label: {
                         Text("Close")
                     }
+                    // the watch's answer must be seen: the bolus may need a confirmation or may not have gone
+                    .disabled(waitsForWatch)
                 }
-                if showsFoodSearch, !watchHasPump {
+                if showsFoodSearch, !treatmentsBlocked {
                     ToolbarItem(placement: .topBarTrailing) { mealListButton }
                 }
             })
@@ -846,9 +858,16 @@ extension Treatments {
                     mealManager.isInitial = false
                 }
 
-                watchHasPump = resolver.resolve(WatchLoanGate.self)?.phoneMayCommandPump == false
+                switch resolver.resolve(WatchLoanGate.self)?.phoneState {
+                case .home,
+                     nil: break
+                case .lent: watchGivesBolus = true
+                case .lending,
+                     .takingBack,
+                     .unreadable: treatmentsBlocked = true
+                }
                 #if DEBUG
-                    if TrioOnWatchPhoneFixture.showsBlockedNotes { watchHasPump = true }
+                    if TrioOnWatchPhoneFixture.showsBlockedNotes { watchGivesBolus = true }
                 #endif
                 configureView {
                     state.isActive = true
@@ -876,6 +895,24 @@ extension Treatments {
             }
             .sheet(isPresented: $state.showInfo) {
                 PopupView(state: state)
+            }
+            .interactiveDismissDisabled(waitsForWatch)
+            .alert(
+                Text(state.watchBolusNotice?.title ?? ""),
+                isPresented: Binding(
+                    get: { state.watchBolusNotice != nil },
+                    set: { if !$0 { state.watchBolusNotice = nil } }
+                ),
+                presenting: state.watchBolusNotice
+            ) { notice in
+                if let ask = notice.confirm {
+                    Button("Bolus Anyway", role: .destructive) { state.confirmWatchBolus(ask) }
+                    Button("Cancel", role: .cancel) { state.closeWatchNotice(notice) }
+                } else {
+                    Button("OK", role: .cancel) { state.closeWatchNotice(notice) }
+                }
+            } message: { notice in
+                Text(notice.message)
             }
             .alert("Error while processing Treatment", isPresented: $state.showDeterminationFailureAlert)
             {
@@ -955,6 +992,8 @@ extension Treatments {
                 state.refreshInsulinRecommendation(updatingForecasts: true, forceForecasts: true)
             }
         }
+
+        private var waitsForWatch: Bool { state.isTreatingOnWatch && state.isAwaitingDeterminationResult }
 
         var progressText: ProgressText {
             switch (state.amount > 0, (state.carbs + state.scannedCarbs) > 0) {
@@ -1193,7 +1232,7 @@ extension Treatments {
         }
 
         private var disableTaskButton: Bool {
-            watchHasPump || bolusInProgressForEntry || state.addButtonPressed || limitExceeded
+            treatmentsBlocked || bolusInProgressForEntry || state.addButtonPressed || limitExceeded
         }
     }
 

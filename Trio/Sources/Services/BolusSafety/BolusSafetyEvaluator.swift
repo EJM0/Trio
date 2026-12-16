@@ -6,6 +6,8 @@ enum BolusSafetyCheck: String, CaseIterable {
     case iobAvailable = "iob_available"
     case maxIOB = "max_iob"
     case recentBolus = "recent_bolus"
+    /// Trio on Watch, for a bolus entered on the phone: the watch counts more insulin on board than the phone showed.
+    case phoneIOB = "phone_iob"
 
     /// Max bolus is a hard limit, as on the main bolus screen. The other checks only ask the user to confirm.
     var canBeOverridden: Bool {

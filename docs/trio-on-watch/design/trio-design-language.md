@@ -157,7 +157,7 @@ Trend on iOS Home and the watch is a rotated triangle, not an arrow glyph. Live 
 - `NavigationStack` around a `TabView(.verticalPage)` with three pages: 0 glucose bobble, 1 chart, 2 alarm snooze. The Digital Crown pages between them (`.digitalCrownRotation($currentPage, 0...2)`). (`TrioMainWatchView.swift:64-110`, V)
 - Toolbar: IOB (top leading), COB (top trailing); bottom bar: override, "+" treatment, temp target. All three buttons are disabled when the state is stale or the session is not activated (`TrioMainWatchView.swift:116-169`, V).
 - Treatment menu: full-screen cover with Meal, Bolus, Meal & Bolus. Inputs and confirmation are pushed on the navigation path (`TreatmentMenuView.swift`, `TrioMainWatchView.swift:171-225`, V).
-- Override and temp target presets: sheets with a red "Stop <name>" row at the top, then the presets; the running one has a gradient row and the caption "is running" (`OverridePresetsView.swift:24-75`, V).
+- Override and temp target presets: one picker for Trio on Watch and companion mode (`AdjustmentPickerView.swift`): the running one in a translucent blue gradient row, a translucent red stop row, then the presets to start. Start and stop ask first.
 - After any request: `AcknowledgementPendingView` (toolbar hidden, back button hidden), which returns to root when the banner clears (`AcknowledgementPendingView.swift:25-57`, V).
 - Chart page: tap cycles the time window; optional forecast as lines or cone; no axis on X (`GlucoseChartView.swift:153-232`, V).
 - Complication: static Trio icon only, `accessoryCircular` and `accessoryCorner`, timeline `.never` (`Trio Watch Complication/TrioWatchComplication.swift:12-101`, V). No data.
@@ -436,7 +436,7 @@ All paths are relative to `/Users/dnzxy/workspaces/Trio-on-watch` at `ad6c66876`
 | Watch bobble and loop ring | `Trio Watch App Extension/Views/GlucoseTrendView.swift:14-163`, `Views/TrendShape.swift:62-88` |
 | Watch bolus flow | `Trio Watch App Extension/Views/BolusInputView.swift:15-176`, `Views/BolusConfirmationView.swift:19-103` |
 | Watch bolus progress (disabled) | `Trio Watch App Extension/Views/BolusProgressOverlay.swift:1-86` (all commented) |
-| Watch carbs, menu, presets, snooze, chart | `Views/CarbsInputView.swift`, `Views/TreatmentMenuView.swift`, `Views/OverridePresetsView.swift`, `Views/TempTargetPresetsView.swift`, `Views/AlarmSnoozeView.swift`, `Views/GlucoseChartView.swift:153-232` |
+| Watch carbs, menu, presets, snooze, chart | `Views/CarbsInputView.swift`, `Views/TreatmentMenuView.swift`, `Views/Treatments/AdjustmentPickerView.swift`, `Views/AlarmSnoozeView.swift`, `Views/GlucoseChartView.swift:153-232` |
 | Watch state, timeouts, messages | `Trio Watch App Extension/WatchState.swift:7-228`, `WatchState+Requests.swift:9-222` |
 | Watch enums, sizes, button styles | `Trio Watch App Extension/Helper/Helper+Enums.swift`, `Helper+ButtonStyles.swift`, `Helper+Extensions.swift` |
 | Watch complication | `Trio Watch Complication/TrioWatchComplication.swift:1-114` |

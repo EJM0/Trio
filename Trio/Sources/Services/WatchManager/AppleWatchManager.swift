@@ -2,6 +2,7 @@ import Combine
 import CoreData
 import CryptoKit
 import Foundation
+import G7SensorKit
 import LoopKit
 import Swinject
 import UIKit
@@ -339,6 +340,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     )
                 }
                 watchState.watchNightscout = self.watchNightscoutCredentials()
+                watchState.deviceStatus = self.watchDeviceStatus()
 
                 // A glucose of 0 is physiologically impossible: it marks a gap or sensor error, never a real
                 // reading. Drop such rows so the latest value, the chart and the delta never show a false 0.
@@ -706,6 +708,25 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         }
     }
 
+    /// End times as a loan reports them, so the page shows the same ones before and after Start.
+    private func watchDeviceStatus() -> WatchDeviceStatus {
+        let pump = apsManager.pumpManager
+        let cgm = fetchGlucoseManager.cgmManager
+        let reservoir = pump?.currentReservoir
+        let isAboveReadingLimit = reservoir == 0xDEAD_BEEF
+        return WatchDeviceStatus(
+            reservoir: isAboveReadingLimit ? nil : reservoir.map { NSDecimalNumber(decimal: $0).doubleValue },
+            reservoirAboveReadingLimit: isAboveReadingLimit,
+            pumpLastContact: pump?.lastSync,
+            pumpEndsAt: WatchLoanPumpAdapter(pump)?.endsAt,
+            pumpIsPatch: pump?.pluginIdentifier == "Medtrum",
+            sensorEndsAt: (cgm as? G7CGMManager)?.sensorEndsAt ?? CGMSensorLifecycle.resolveSensorExpiresAt(
+                manager: cgm,
+                glucoseSource: fetchGlucoseManager.glucoseSource
+            )
+        )
+    }
+
     private func watchNightscoutCredentials() -> WatchNightscoutCredentials? {
         let settings = settingsManager.settings
         guard settings.uploadWatchReadingsToNightscout, settings.isUploadEnabled, settings.uploadGlucose,
@@ -815,6 +836,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         dictionary[WatchMessageKeys.trioOnWatchEnabled] = state.trioOnWatchEnabled
         dictionary[WatchMessageKeys.trioOnWatchWithoutPhone] = state.trioOnWatchWithoutPhone
         dictionary[WatchMessageKeys.trioOnWatchFallback] = state.trioOnWatchFallback
+        dictionary[WatchMessageKeys.deviceStatus] = try? JSONEncoder().encode(state.deviceStatus)
         dictionary[WatchMessageKeys.watchBatteryToNightscout] = state.watchBatteryToNightscout
         dictionary[WatchMessageKeys.watchSensorConfiguration] = state.watchSensorConfiguration
         dictionary[WatchMessageKeys.watchReadsSensor] = state.watchReadsSensor

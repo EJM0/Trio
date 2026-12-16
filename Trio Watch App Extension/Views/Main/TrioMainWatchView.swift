@@ -409,10 +409,7 @@ struct TrioMainWatchView: View {
                         start: loanActions.startOverride
                     )
                 } else {
-                    OverridePresetsView(
-                        state: state,
-                        overridePresets: state.overridePresets
-                    ) {
+                    PhoneAdjustmentSheet(kind: .override, state: state) {
                         showingOverrideSheet = false
                         navigationPath.append(NavigationDestinations.acknowledgmentPending)
                     }
@@ -428,10 +425,7 @@ struct TrioMainWatchView: View {
                         start: loanActions.startTempTarget
                     )
                 } else {
-                    TempTargetPresetsView(
-                        state: state,
-                        tempTargetPresets: state.tempTargetPresets
-                    ) {
+                    PhoneAdjustmentSheet(kind: .tempTarget, state: state) {
                         showingTempTargetSheet = false
                         navigationPath.append(NavigationDestinations.acknowledgmentPending)
                     }

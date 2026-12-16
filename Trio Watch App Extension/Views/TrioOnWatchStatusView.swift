@@ -64,7 +64,9 @@ struct TrioOnWatchActions {
         guard let host = WatchLoanRuntime.host else { return nil }
         // the setting hides the page; a loan that still runs keeps it, so it can be ended here
         if !WatchState.shared.trioOnWatchEnabled, case .idle = host.state { return nil }
-        return host.uiStatus()
+        var status = host.uiStatus()
+        if let devices = WatchState.shared.phoneDevices { status.show(phoneDevices: devices) }
+        return status
     }
 
     static var actions: TrioOnWatchActions {
@@ -242,14 +244,12 @@ struct TrioOnWatchStatusView: View {
                 }
 
                 let rows = status.rows(now: now)
-                if status.showsTiles {
-                    Section {
-                        TrioOnWatchTiles(
-                            status: status,
-                            now: now,
-                            notes: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                        )
-                    }
+                Section {
+                    TrioOnWatchTiles(
+                        status: status,
+                        now: now,
+                        notes: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    )
                 }
 
                 ForEach(rows.filter { !TrioOnWatchTiles.mergedRowIDs.contains($0.id) }) { row in
@@ -675,8 +675,9 @@ extension Color {
 
 // MARK: - Tiles
 
-/// Watch mode only, on top of the status page: one full-width row each for the loop, sensor, pump and temp basal, with
-/// that row's warnings under it. Tapping the loop row shows its reasoning.
+/// On top of the status page: one full-width row each for the loop, sensor, pump and temp basal, with that row's
+/// warnings under it. Tapping the loop row shows its reasoning. Before Start the phone's sensor and pump, and the
+/// copy for a start without it.
 struct TrioOnWatchTiles: View {
     let status: TrioOnWatchStatus
     let now: Date
@@ -689,6 +690,55 @@ struct TrioOnWatchTiles: View {
     static let mergedRowIDs: Set<String> = ["loop", "sensor", "pump"]
 
     var body: some View {
+        if status.showsTiles {
+            watchModeTiles
+        } else {
+            phoneTiles
+        }
+    }
+
+    @ViewBuilder private var phoneTiles: some View {
+        let sensorEndsSoon = status.sensorEndsAt.map { $0.timeIntervalSince(now) < TrioOnWatchRules.endingSoon } ?? false
+        Tile(
+            symbol: "sensor.tag.radiowaves.forward",
+            title: String(localized: "Sensor", comment: "Watch loop page tile"),
+            value: status.sensorEndsAt.map { TrioOnWatchRules.timeLeft(until: $0, now: now) } ?? "--",
+            detail: nil,
+            tint: sensorEndsSoon ? .orange : .secondary
+        )
+        .id("sensor")
+        let timeLeft = status.pumpTimeLeft(now: now)
+        Tile(
+            symbol: "keyboard.onehanded.left",
+            title: String(localized: "Pump", comment: "Watch loop page tile: reservoir and last contact"),
+            value: status.reservoirText,
+            // a reservoir the phone read a while ago says so
+            detail: status.pumpLastContact.map { now.timeIntervalSince($0) > 15 * 60 } ?? false ? pumpContactDetail : nil,
+            tint: reservoirTint,
+            notes: timeLeft.map {
+                .init(
+                    id: "pump",
+                    symbol: "",
+                    title: "",
+                    lines: [$0.text],
+                    tint: $0.endsSoon ? .orange : .secondary,
+                    accessibilityLabel: $0.text
+                )
+            }
+        )
+        .id("pump")
+        let copy = status.fallbackCopy.tile(now: now)
+        Tile(
+            symbol: "doc.on.doc",
+            title: String(localized: "Fallback", comment: "Watch status tile: the copy for a start without the iPhone"),
+            value: copy.value,
+            detail: copy.detail.map { .init(text: $0, spoken: $0) },
+            tint: copy.tier.color
+        )
+        .id("fallback")
+    }
+
+    @ViewBuilder private var watchModeTiles: some View {
         if status.lastCycleResult != nil || status.reason != nil {
             Button { showingResult = true } label: { loopTile(showsChevron: true) }
                 .sheet(isPresented: $showingResult) { resultSheet }

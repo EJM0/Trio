@@ -74,6 +74,13 @@
             ]
 
             var idle = TrioOnWatchStatus()
+            idle.show(phoneDevices: .init(
+                reservoir: 86,
+                pumpLastContact: ago(2),
+                pumpEndsAt: ahead(27),
+                sensorEndsAt: ahead(52)
+            ))
+            idle.fallbackCopy = .init(madeAt: ago(4), isAllowed: true, fallbackLoopOn: true)
             var stopped = holding
             stopped.phase = .stopped(.superseded)
             stopped.lastLoopAt = ago(14)

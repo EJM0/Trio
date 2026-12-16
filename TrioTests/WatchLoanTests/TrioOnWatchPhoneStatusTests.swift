@@ -192,7 +192,16 @@ import Testing
         for message in [TrioOnWatchBlockedNote.treatments, TrioOnWatchBlockedNote.adjustments, TrioOnWatchBlockedNote.settings] {
             #expect(!message.isEmpty)
         }
-        #expect(TrioOnWatchSheet.blockedActions.count == 4)
+        #expect(TrioOnWatchSheet.blockedActions.count == 3)
+    }
+
+    @Test("Treatments opens while the watch has the pump, not on the way there or back") func treatmentsGate() {
+        for phase in [TrioOnWatchPhoneStatus.Phase.home, .podRefused, .inControl, .noUpdates] {
+            #expect(!TrioOnWatchPhoneStatus(phase: phase).blocksTreatments)
+        }
+        for phase in [TrioOnWatchPhoneStatus.Phase.starting, .startUnconfirmed, .takingBack, .takingBackStuck, .unreadable] {
+            #expect(TrioOnWatchPhoneStatus(phase: phase).blocksTreatments)
+        }
     }
 
     @Test("Low-glucose bolus warning: the Treatments rule, shared with the watch (DD-8)") func lowGlucoseWarning() {

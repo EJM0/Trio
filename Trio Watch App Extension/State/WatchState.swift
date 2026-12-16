@@ -34,6 +34,8 @@ import WidgetKit
     var overridePresets: [OverridePresetWatch] = []
     var tempTargetPresets: [TempTargetPresetWatch] = []
     var snoozeUntilDate: Date = .distantPast
+    /// The phone's pump and sensor, as it last sent them.
+    var phoneDevices: WatchDeviceStatus?
 
     /// treatments inputs
     /// used to store carbs for combined meal-bolus-treatments
@@ -439,12 +441,29 @@ import WidgetKit
         }
     }
 
-    /// Messages that wait for an answer: only the phone's drag-to-watch Start asks for one
+    /// Messages that wait for an answer: the phone's drag-to-watch Start, and a bolus from its Treatments screen
     func session(
         _ session: WCSession,
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
+        if let data = message[WatchLoanWireKey.bolusAsk] as? Data {
+            Task { @MainActor in
+                // no answer reads as "may have been given", so an ask that can't be read is refused outright
+                guard let host = WatchLoanRuntime.host, let ask = try? WatchLoanBolusAsk.decode(data) else {
+                    WatchLogger.shared.error(.bolus, "Bolus from the iPhone can't be read; nothing given")
+                    let refusal = WatchLoanBolusAnswer.refused(String(
+                        localized: "Trio on Watch doesn't control the pump.",
+                        comment: "Watch bolus failure"
+                    ))
+                    return replyHandler((try? JSONEncoder().encode(refusal)).map { [WatchLoanWireKey.bolusAnswer: $0] } ?? [:])
+                }
+                let answer = await host.bolusAskedByPhone(ask)
+                let encoded = try? JSONEncoder().encode(answer)
+                replyHandler(encoded.map { [WatchLoanWireKey.bolusAnswer: $0] } ?? [:])
+            }
+            return
+        }
         guard message[WatchLoanWireKey.startAsk] != nil else {
             self.session(session, didReceiveMessage: message)
             replyHandler([:])
@@ -1038,6 +1057,11 @@ import WidgetKit
         if let fallback = message[WatchMessageKeys.trioOnWatchFallback] as? Bool, fallback != trioOnWatchFallback {
             trioOnWatchFallback = fallback
         }
+        if let data = message[WatchMessageKeys.deviceStatus] as? Data,
+           let devices = try? JSONDecoder().decode(WatchDeviceStatus.self, from: data), devices != phoneDevices
+        {
+            phoneDevices = devices
+        }
 
         if let low = message[WatchMessageKeys.glucoseRangeLow] as? Double,
            let high = message[WatchMessageKeys.glucoseRangeHigh] as? Double
@@ -1425,7 +1449,7 @@ extension WatchState {
     /// reading, insulin on board and loop instead.
     private func loanComplicationSnapshot() -> ComplicationState? {
         let loan = Thread.isMainThread ? MainActor.assumeIsolated { TrioOnWatchSource.status } : nil
-        guard let loan, loan.isLoanActive, let latest = loan.readings.first else { return nil }
+        guard let loan, loan.feedsComplication, let latest = loan.readings.first else { return nil }
         let range = glucoseRange
         let units: GlucoseUnits = range.isMmol ? .mmolL : .mgdL
         let previous = loan.readings.dropFirst().first.flatMap { latest.date.timeIntervalSince($0.date) <= 15 * 60 ? $0 : nil }

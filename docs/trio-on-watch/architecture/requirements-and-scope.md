@@ -34,7 +34,7 @@ The user starts Trio on Watch while the iPhone is nearby. The watch then takes o
 | Party | Responsibility while the watch is in control |
 |---|---|
 | Apple Watch | Sole pump commander. Reads G7 directly. Runs oref every reading. Persists its loan state and records before acting. Raises alerts. Streams records to the phone when reachable. |
-| iPhone | Data home. Builds the grant snapshot. Holds no pump control (released). Refuses all pump commands, boluses (all paths) and loop enactment. Keeps receiving G7 for display and its glucose alarms. Merges records. Offers Take Back. |
+| iPhone | Data home. Builds the grant snapshot. Holds no pump control (released). Refuses all pump commands, boluses and loop enactment. A bolus from Treatments is sent to the watch, live only, and the watch checks and gives it; every other bolus path is refused. Keeps receiving G7 for display and its glucose alarms. Merges records. Offers Take Back. |
 | Shared Trio code | oref (`OpenAPSSwift`), the pure oref run over an inputs struct, the loan state machine and messages, the record types. |
 | Pump (pod) | Fail-safe: temp basals expire (30 min high, 120 min zero), then scheduled basal. One BLE session at a time (kit claim, unverified). Delivered-units odometer. |
 | CGM (G7) | Paired on the phone; the watch reads it in the watch display slot via `DeviceConfigurationSharing`. Its 5-min BLE link is the watch's wake source. |

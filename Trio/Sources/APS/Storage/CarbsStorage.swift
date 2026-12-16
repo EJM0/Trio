@@ -17,6 +17,8 @@ protocol CarbsStorage {
     /// Swaps a stored meal in one Core Data transaction.
     func replaceCarbs(_ treatmentObjectID: NSManagedObjectID, with entry: CarbsEntry) async throws
     func deleteCarbsEntryStored(_ treatmentObjectID: NSManagedObjectID) async
+    /// A stored meal with its carb equivalents, as oref reads them; empty when it isn't stored.
+    func storedMeal(id: String) async throws -> [CarbsEntry]
     func syncDate() -> Date
     func getCarbsForAlgorithm(additionalCarbs: Decimal?, carbsDate: Date?) async throws -> [CarbsEntry]
     func getCarbsNotYetUploadedToNightscout() async throws -> [NightscoutTreatment]
@@ -559,6 +561,32 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
             id: entry.id, createdAt: date, actualDate: date, carbs: entry.carbs, fat: entry.fat, protein: entry.protein,
             note: entry.note, enteredBy: entry.enteredBy, isFPU: entry.isFPU, fpuID: entry.fpuID
         )
+    }
+
+    func storedMeal(id: String) async throws -> [CarbsEntry] {
+        guard let uuid = UUID(uuidString: id) else { return [] }
+        let context = makeContext()
+        context.name = "storedMeal"
+        return try await context.perform {
+            let request: NSFetchRequest<CarbEntryStored> = CarbEntryStored.fetchRequest()
+            request.predicate = NSPredicate(format: "id == %@", uuid as CVarArg)
+            request.fetchLimit = 1
+            guard let root = try context.fetch(request).first else { return [] }
+            var rows = [root]
+            if let fpuID = root.fpuID {
+                request.predicate = NSPredicate(format: "fpuID == %@ AND isFPU == YES", fpuID as CVarArg)
+                request.fetchLimit = 0
+                rows += try context.fetch(request)
+            }
+            return rows.compactMap { row in
+                guard let rowID = row.id?.uuidString, let date = row.date else { return nil }
+                return CarbsEntry(
+                    id: rowID, createdAt: date, actualDate: date, carbs: Decimal(row.carbs), fat: Decimal(row.fat),
+                    protein: Decimal(row.protein), note: row.note, enteredBy: CarbsEntry.local, isFPU: row.isFPU,
+                    fpuID: row.fpuID?.uuidString
+                )
+            }
+        }
     }
 
     func deleteCarbsEntryStored(_ treatmentObjectID: NSManagedObjectID) async {

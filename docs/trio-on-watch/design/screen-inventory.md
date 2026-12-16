@@ -72,7 +72,7 @@ Nine watch items and four phone items, against roughly eight new screens plus co
 
 **Purpose:** the one place for control, devices and Start/End.
 **Entry/exit:** last page of the vertical `TabView` (after Snooze), or tap the W1 control line. Exit by crown or swipe.
-**Reuses:** `List` sheet style from `OverridePresetsView.swift`; pill colors from `PumpView.swift:185-242`; `DosingMode.displayName` / `icon` (`Trio/Sources/Models/DosingMode.swift`).
+**Reuses:** `List` sheet style from `AdjustmentPickerView.swift`; pill colors from `PumpView.swift:185-242`; `DosingMode.displayName` / `icon` (`Trio/Sources/Models/DosingMode.swift`).
 
 **Content (top to bottom):**
 1. Header: control symbol plus "Your watch is in control" / "Your iPhone is in control" / state text.
@@ -217,7 +217,7 @@ Eventual glucose below it shows "--". Pull-to-force-loop is disabled.
 **Purpose:** explain the state and offer Take Back.
 **Entry:** header pill, banner, or pump panel while not `home`. **Exit:** "Done", or Take Back leading to P3.
 **Reuses:** sheet chrome and "Got it!" style of `LoopStatusView.swift`.
-**Content:** state title as in the banner; "Last heard from Apple Watch: 14:05 (3 min ago)"; latest glucose and IOB the phone has from records, labelled "From Apple Watch at 14:05"; a list of what the iPhone won't do now ("Give insulin or change basal", "Change settings, overrides or temp targets", "Log carbs"); "Your iPhone keeps showing glucose and sounding glucose alarms."
+**Content:** state title as in the banner; "Last heard from Apple Watch: 14:05 (3 min ago)"; latest glucose and IOB the phone has from records, labelled "From Apple Watch at 14:05"; a list of what the iPhone won't do now ("Loop or change basal", "Change settings, overrides or temp targets"); "Your iPhone keeps showing glucose and sounding glucose alarms."
 **Buttons:** while the watch is reachable: primary text "End Trio on Watch on your watch to bring everything back." and a secondary destructive "Take Back Pump". While not reachable: "Take Back Pump" primary (destructive role).
 
 ## P3. Take Back confirmation (new dialog)
@@ -239,7 +239,7 @@ After any Take Back, if insulin was found that no record explains: notice "Your 
 **Purpose:** say why an action is off, where the action is.
 **Reuses:** the pattern of `DosingModeOverrideNote.swift` (symbol plus footnote, secondary).
 **Copy:** `applewatch` "Apple Watch is in control. <specific line>":
-- Treatments: "Bolus and carbs are entered on your watch."
+- Treatments, only while the pump changes hands or its holder is unknown: "Your pump is changing between your iPhone and your watch. If this stays, open Trio on Watch on Home." While the watch is in control the screen works: carbs are logged and sent to the watch (queued if needed); a bolus goes to the watch live, with its meal, and the watch checks and gives it. That needs Trio open on the watch. There is no banner; without it open, the screen says so when the bolus is sent. External insulin is hidden.
 - Adjustments: "Overrides and temp targets can't be changed until you end Trio on Watch."
 - Settings root: "Settings can't be changed until you end Trio on Watch."
 - Shortcuts / remote command refusal text: "Trio on Watch is running. Use your watch."

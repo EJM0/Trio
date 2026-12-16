@@ -54,6 +54,7 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
     var trioOnWatchEnabled: Bool = false
     var trioOnWatchWithoutPhone: Bool = false
     var trioOnWatchFallback: Bool = false
+    var deviceStatus = WatchDeviceStatus()
     var watchNightscout: WatchNightscoutCredentials? = nil
     var watchBatteryToNightscout: Bool = false
     /// The range and color scheme the watch colors its own readings by.
@@ -93,7 +94,7 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
             lhs.glucoseRangeTarget == rhs.glucoseRangeTarget &&
             lhs.glucoseColorScheme == rhs.glucoseColorScheme &&
             lhs.watchUsageMode == rhs.watchUsageMode
-        guard watchSensorIsEqual else { return false }
+        guard watchSensorIsEqual, lhs.deviceStatus == rhs.deviceStatus else { return false }
         let chartIsEqual = lhs.chartBoluses == rhs.chartBoluses &&
             lhs.chartSMBs == rhs.chartSMBs &&
             lhs.chartCarbs == rhs.chartCarbs &&
@@ -194,6 +195,7 @@ struct WatchState: Hashable, Equatable, Sendable, Encodable, Decodable {
         hasher.combine(trioOnWatchEnabled)
         hasher.combine(trioOnWatchWithoutPhone)
         hasher.combine(trioOnWatchFallback)
+        hasher.combine(deviceStatus)
         hasher.combine(watchNightscout)
         hasher.combine(watchBatteryToNightscout)
         hasher.combine(glucoseRangeLow)
