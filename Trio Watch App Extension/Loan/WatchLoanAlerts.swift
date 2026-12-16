@@ -213,6 +213,23 @@ final class WatchLoanAlerts {
         WatchLogger.shared.warning(.loop, "Bluetooth background limit near or reached")
     }
 
+    func postPodLinkLimitNear() {
+        notifier.post(
+            id: "trio.loan.podLinkLimit",
+            title: String(
+                localized: "Restart Your Watch Soon",
+                comment: "Watch alert title near watchOS's limit for the pod connection"
+            ),
+            body: String(
+                localized: "watchOS may soon block Trio's connection to your pod. Take the pump back on your iPhone, then restart your watch.",
+                comment: "Watch alert body near watchOS's limit for the pod connection"
+            ),
+            at: nil,
+            timeSensitive: true,
+            category: nil
+        )
+    }
+
     static func isBluetoothBudgetError(_ error: Error) -> Bool {
         var current: NSError? = error as NSError
         while let error = current {

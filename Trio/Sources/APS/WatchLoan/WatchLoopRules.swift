@@ -20,6 +20,8 @@ enum WatchLoopPolicy {
     /// A cycle confirms the pump's state only with a status at most this old; the kit refreshes older ones.
     static let pumpStatusMaxAge: TimeInterval = 6 * 60
     static let quietWakeStatusAge: TimeInterval = 2 * 60
+    /// At or below this (dBm) a pod link that is up is kept: a new connect may fail.
+    static let weakPodSignal = -90
     static let batteryWarningLevel: Float = 0.15
     static let batteryCriticalLevel: Float = 0.1
     /// Readings closer than this to the previous one are dropped, as the phone's glucose store does.
@@ -151,6 +153,67 @@ enum WatchDosingGate {
             }
         }
         return plan
+    }
+
+    /// Loop's `continuationInterval`: a temp with more than this left needs no renewal yet.
+    static let continuationInterval: TimeInterval = 11 * 60
+
+    /// True when the pod already runs `temp` with time to spare, so it isn't sent again. Rates are compared as the pump
+    /// rounds them. A zero temp always goes: if looping stops, it must last its full time.
+    static func isAlreadyRunning(
+        _ temp: TempCommand,
+        runningRate: Decimal,
+        endsAt: Date,
+        now: Date,
+        round: (Decimal) -> Decimal
+    ) -> Bool {
+        let rate = round(temp.unitsPerHour)
+        return temp.minutes > 0 && rate > 0 && rate == round(runningRate)
+            && endsAt.timeIntervalSince(now) > continuationInterval
+    }
+}
+
+/// An estimate of watchOS's count for one pod: packets sent more than about 5 s into a background connection. Near 200
+/// watchOS cuts the app's links, and only a restart of the watch clears it. Trio can't read the real count.
+/// Fitted to one night (15 December 2026, Ultra): 88 against the real 90 over 114 connections.
+struct PodLinkCount: Codable, Equatable {
+    static let startsAfter: TimeInterval = 5.2
+    static let perSecond = 6.0
+    /// One connection adds at most this; the most in that night was 13.
+    static let mostPerLink = 20
+    static let warnAt = 120
+
+    var pod: String
+    var bootedAt: Date
+    var total = 0
+
+    static func added(linkRan seconds: TimeInterval) -> Int {
+        guard seconds > startsAfter else { return 0 }
+        return Int(min((seconds - startsAfter) * perSecond, Double(mostPerLink)).rounded(.up))
+    }
+
+    /// This count for the same pod since the same start of the watch, else a new one. The kernel's boot time moves a
+    /// little when the clock is set.
+    func current(pod: String, bootedAt: Date) -> PodLinkCount {
+        self.pod == pod && abs(self.bootedAt.timeIntervalSince(bootedAt)) < 60 ? self : PodLinkCount(pod: pod, bootedAt: bootedAt)
+    }
+
+    private static let key = "trio.loan.podLinkCount"
+
+    static func load(pod: String, bootedAt: Date) -> PodLinkCount {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(PodLinkCount.self, from: $0) }?
+            .current(pod: pod, bootedAt: bootedAt) ?? PodLinkCount(pod: pod, bootedAt: bootedAt)
+    }
+
+    func save() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key)
+    }
+
+    static var systemBootedAt: Date {
+        var boot = timeval()
+        var size = MemoryLayout<timeval>.stride
+        guard sysctlbyname("kern.boottime", &boot, &size, nil, 0) == 0 else { return .distantPast }
+        return Date(timeIntervalSince1970: TimeInterval(boot.tv_sec))
     }
 }
 

@@ -263,7 +263,7 @@ extension WatchLoanHost {
         logMeal(outputs.meal, inputs: inputs, now: now)
         evaluateDeterminationAlarms(determination, now: now)
 
-        let plan = WatchDosingGate.plan(
+        var plan = WatchDosingGate.plan(
             automation: inputs.dosingMode.automation,
             rate: determination.rate,
             durationMinutes: determination.duration,
@@ -272,6 +272,18 @@ extension WatchLoanHost {
             suspended: pump.status.basalDeliveryState?.isSuspended ?? false,
             deliveryUncertain: uncertain
         )
+        if !uncertain, let temp = plan.tempBasal, case let .tempBasal(running) = pump.status.basalDeliveryState,
+           WatchDosingGate.isAlreadyRunning(
+               temp,
+               runningRate: Decimal(running.unitsPerHour),
+               endsAt: running.endDate,
+               now: now,
+               round: { Decimal(pump.roundToSupportedBasalRate(unitsPerHour: $0.nearestDouble)) }
+           )
+        {
+            WatchLogger.shared.info(.loop, "Temp basal \(temp.unitsPerHour) U/h not sent: the pod already runs it")
+            plan.tempBasal = nil
+        }
         var confirmed = plan.heldBack.allSatisfy { $0 == .pumpSuspended }
         if !plan.heldBack.isEmpty {
             WatchLogger.shared.warning(.loop, "Held back: \(plan.heldBack.map { "\($0)" }.joined(separator: ", "))")
@@ -284,12 +296,14 @@ extension WatchLoanHost {
             confirmed = tempOutcome == .confirmed && confirmed
         }
         if let units = plan.bolus {
+            if tempOutcome == .confirmed { await dropPodLinkBeforeMicroBolus(pump) }
             bolusOutcome = await command(.bolus(units: units, automatic: true))
             confirmed = bolusOutcome == .confirmed && confirmed
         }
         if plan.tempBasal == nil, plan.bolus == nil {
             await readPodAheadOfNextWake(pump)
         }
+        if let link = pump.podLink { notePodLink(link.pod, ran: env.now().timeIntervalSince(link.since)) }
         releasePodLinkInBackground(pump)
 
         updateLoopStatus(outputs, pump: pump)
@@ -361,6 +375,45 @@ extension WatchLoanHost {
     private func releasePodLinkInBackground(_ pump: LoanPump) {
         guard !env.isForeground() else { return }
         pump.releaseLink()
+    }
+
+    /// An SMB after a temp basal goes in a pod connection of its own. watchOS counts the packets sent more than about
+    /// 5 s into a background connection and cuts the app's links near 200; on one link the temp is done after about
+    /// 4.3 s and the SMB after 5.7 s. The kit keeps a link whose session is still ending, so ask until it is down. A
+    /// weak link stays: the new connect may fail.
+    private func dropPodLinkBeforeMicroBolus(_ pump: LoanPump) async {
+        guard !env.isForeground(), activity?.isExpired != true, let link = pump.podLink else { return }
+        guard let signal = link.signal, signal > WatchLoopPolicy.weakPodSignal else {
+            WatchLogger.shared.info(.loop, "Pod link kept for the SMB: signal \(link.signal.map { "\($0) dBm" } ?? "unknown")")
+            return
+        }
+        let ran = env.now().timeIntervalSince(link.since)
+        for _ in 0 ..< 20 where pump.podLink?.since == link.since {
+            pump.releaseLink()
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard pump.podLink?.since != link.since else {
+            WatchLogger.shared.warning(.loop, "Pod link still up after 2 s; the SMB goes on it")
+            return
+        }
+        notePodLink(link.pod, ran: ran)
+        WatchLogger.shared.info(.loop, "Pod link dropped for the SMB, \(signal) dBm")
+    }
+
+    /// Estimates watchOS's count from how long a background pod link ran until its last command, and warns once.
+    private func notePodLink(_ pod: String, ran: TimeInterval) {
+        guard !env.isForeground() else { return }
+        let added = PodLinkCount.added(linkRan: ran)
+        guard added > 0 else { return }
+        let before = PodLinkCount.load(pod: pod, bootedAt: PodLinkCount.systemBootedAt)
+        var after = before
+        after.total += added
+        after.save()
+        WatchLogger.shared.info(
+            .loop,
+            "Pod link ran \(String(format: "%.1f", ran)) s: about \(added) more toward the watchOS limit, about \(after.total) of 200"
+        )
+        if before.total < PodLinkCount.warnAt, after.total >= PodLinkCount.warnAt { alerts.postPodLinkLimitNear() }
     }
 
     private func finish(start: Date, confirmed: Bool, result: String) {

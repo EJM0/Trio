@@ -13,11 +13,14 @@ protocol LoanPump: PumpManager, ExclusiveDeviceControl, PumpDeliveryOdometer {
     func readStatusIfOlder(than age: TimeInterval, completion: @escaping (Date?) -> Void)
     /// Drops the pump's link now instead of after the kit's idle delay, for a wake that sends it nothing more.
     func releaseLink()
+    /// The pump's live link: its identifier, since when it is up, and the signal at the connect (dBm). Nil while down.
+    var podLink: (pod: String, since: Date, signal: Int?)? { get }
 }
 
 extension LoanPump {
     /// Kits that keep no idle link after a session (Medtrum connects on demand) have nothing to drop.
     func releaseLink() {}
+    var podLink: (pod: String, since: Date, signal: Int?)? { nil }
 }
 
 extension OmniPumpManager: LoanPump {}

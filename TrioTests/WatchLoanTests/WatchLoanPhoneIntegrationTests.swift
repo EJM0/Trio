@@ -603,7 +603,7 @@ import Testing
     }
 
     @Test(
-        "A snooze change re-issues the pending \"No updates from Apple Watch\" steps from the same anchor"
+        "A snooze change re-issues the pending \"No Loop from Apple Watch\" steps from the same anchor"
     ) func silenceStepsAfterSnooze() async throws {
         let spy = SpyAlertManager()
         let rig = try await Self.makeRig(alertManager: spy)

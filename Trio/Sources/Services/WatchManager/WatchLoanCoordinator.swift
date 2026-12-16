@@ -101,6 +101,8 @@ struct WatchLoanLedger: Codable, Equatable {
     var audits: [Audit] = []
     var inbox = WatchLoanInbox()
     var lastBatchAt: Date?
+    /// When the watch got the pump: the watch-silence alarm counts from here until its first loop.
+    var lentAt: Date?
     /// The watch's last confirmed loop, from its newest record batch.
     var watchLoop: WatchLoop?
     /// The watch's latest loop and pump readings, from its newest record batch.
@@ -163,8 +165,6 @@ actor WatchLoanCoordinator {
     /// Record batches are merged one at a time: each checks what is stored before storing, so batches that arrive
     /// together would otherwise each store the readings and carbs the others are about to store.
     private var recordsChain: Task<Void, Never>?
-    /// When the watch-silence alarm was last armed; a burst of queued batches arms it once.
-    private var silenceArmedAt: Date?
 
     init(
         host: WatchLoanPhoneHost,
@@ -323,14 +323,18 @@ actor WatchLoanCoordinator {
         }
         if case let .lent(epoch) = state, epoch == batch.epoch {
             ledger.lastBatchAt = now()
-            if silenceArmedAt.map({ now().timeIntervalSince($0) >= Self.silenceRearmInterval }) ?? true {
-                setAlarm(.phoneNoWatchUpdates, armed: true, anchor: now())
-            }
         }
         if let at = batch.lastLoopAt, ledger.watchLoop.map({ ($0.epoch, $0.at) < (batch.epoch, at) }) ?? true {
             ledger.watchLoop = WatchLoanLedger.WatchLoop(epoch: batch.epoch, at: at)
             // the phone doesn't loop while the watch holds the pump, so its loop timer follows the watch's loop
             host.noteWatchLoop(at: at)
+            // only a newer loop moves the alarm: batches also come while the watch can't loop. Loops older than its
+            // first warning leave it as it is, so a backlog re-arms it a few times at most
+            if case let .lent(epoch) = state, epoch == batch.epoch,
+               now().timeIntervalSince(at) < Self.silenceRearmMaxAge
+            {
+                setAlarm(.phoneNoWatchUpdates, armed: true, anchor: at)
+            }
             announceWatchMode()
         }
         if let status = batch.loopStatus,
@@ -405,11 +409,10 @@ actor WatchLoanCoordinator {
         debug(.watch, "Sent the watch \(readings.count) phone readings, newest \(newest)")
     }
 
-    /// Batches closer together than this re-arm the watch-silence alarm once: its first warning is 30 min out.
-    static let silenceRearmInterval: TimeInterval = 60
+    /// The watch-silence alarm's first warning, 30 min after the watch's last loop.
+    static let silenceRearmMaxAge: TimeInterval = 30 * 60
 
     private func setAlarm(_ alarm: LoanAlarm, armed: Bool, anchor: Date) {
-        if alarm == .phoneNoWatchUpdates { silenceArmedAt = armed ? now() : nil }
         host.setAlarm(alarm, armed: armed, anchor: anchor)
     }
 
@@ -584,9 +587,10 @@ actor WatchLoanCoordinator {
                 anchor = .distantPast
             }
             if alarm == .phoneNoWatchUpdates {
-                if case .relaunched = event, let lastBatchAt = ledger.lastBatchAt {
-                    anchor = lastBatchAt
+                if case .relaunched = event, let last = watchLoopAt ?? ledger.lentAt ?? ledger.lastBatchAt {
+                    anchor = last
                 } else {
+                    ledger.lentAt = anchor
                     ledger.lastBatchAt = anchor
                     saveLedger()
                 }

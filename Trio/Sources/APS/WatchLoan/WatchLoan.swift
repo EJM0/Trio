@@ -4,7 +4,7 @@ import Foundation
 enum LoanAlarm: String, Codable, CaseIterable, Equatable, Hashable {
     /// The phone's existing `NotLoopingMonitor`. Armed in every phone state except `lent`.
     case phoneNotLooping
-    /// "No updates from Apple Watch". Armed only in `lent`.
+    /// "No Loop from Apple Watch". Armed only in `lent`.
     case phoneNoWatchUpdates
     /// The watch's not-looping series. Armed from `holding` until `idle`, except once superseded.
     case watchNotLooping

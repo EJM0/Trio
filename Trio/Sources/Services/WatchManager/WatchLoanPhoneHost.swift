@@ -560,7 +560,7 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
     // MARK: Alarms and alerts
 
     private static let managerIdentifier = "trio.watchloan"
-    /// No record batch from the watch for this long while it holds the pump: notify, then repeat.
+    /// No confirmed loop from the watch for this long while it holds the pump: notify, then repeat.
     static let watchSilenceMinutes = [30, 60, 90]
     static let watchSilenceCriticalMinutes = 120
 
@@ -581,8 +581,8 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
                 let remaining = anchor.addingTimeInterval(TimeInterval(minutes * 60)).timeIntervalSinceNow
                 guard remaining > 0 else { continue }
                 let content = Alert.Content(
-                    title: String(localized: "No updates from Apple Watch"),
-                    body: String(localized: "No update from Trio on Watch for \(minutes) min. Check your watch."),
+                    title: String(localized: "No Loop from Apple Watch"),
+                    body: String(localized: "No loop from Trio on Watch for \(minutes) min. Check your watch."),
                     acknowledgeActionButtonLabel: String(localized: "OK")
                 )
                 trioAlertManager.issueAlert(Alert(

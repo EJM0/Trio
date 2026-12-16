@@ -783,22 +783,32 @@ final class FakeLoanHost: WatchLoanPhoneHost {
 
     // MARK: Alarms (V2-12, V2-14)
 
-    @Test("Queued batches that arrive together arm the watch-silence alarm once") func silenceAlarmBurst() async throws {
+    @Test("Only a newer loop of the watch moves the watch-silence alarm, not a batch on its own") func silenceAlarmFollowsLoop(
+    ) async throws {
         let rig = try Rig()
         try await rig.lend()
-        rig.clock.advance(1800)
-        func silenceArms() -> Int { rig.host.alarms.filter { $0.alarm == .phoneNoWatchUpdates && $0.armed }.count }
-        let before = silenceArms()
-        for _ in 0 ..< 5 {
-            await rig.coordinator.receive(try rig.batch(epoch: 1, doses: []))
-            rig.clock.advance(1)
-        }
-        #expect(silenceArms() == before + 1)
-        #expect(rig.host.alarms.last { $0.alarm == .phoneNoWatchUpdates }?.anchor == rig.clock.now.addingTimeInterval(-5))
+        let lentAt = rig.clock.now
+        func anchors() -> [Date] { rig.host.alarms.filter { $0.alarm == .phoneNoWatchUpdates && $0.armed }.map(\.anchor) }
+        #expect(anchors() == [lentAt])
 
-        rig.clock.advance(WatchLoanCoordinator.silenceRearmInterval)
-        await rig.coordinator.receive(try rig.batch(epoch: 1, doses: []))
-        #expect(silenceArms() == before + 2)
+        rig.clock.advance(300)
+        let loopedAt = rig.clock.now
+        await rig.coordinator.receive(try rig.batch(epoch: 1, doses: [], lastLoopAt: loopedAt))
+        #expect(anchors() == [lentAt, loopedAt])
+
+        // the sensor stopped: the watch still sends batches, but doesn't loop
+        for _ in 0 ..< 5 {
+            rig.clock.advance(300)
+            await rig.coordinator.receive(try rig.batch(epoch: 1, doses: [], lastLoopAt: loopedAt))
+        }
+        #expect(anchors() == [lentAt, loopedAt])
+
+        // a backlog: a loop older than the first warning doesn't re-arm, the newest does
+        rig.clock.advance(3600)
+        let newest = rig.clock.now
+        await rig.coordinator.receive(try rig.batch(epoch: 1, doses: [], lastLoopAt: newest.addingTimeInterval(-2400)))
+        await rig.coordinator.receive(try rig.batch(epoch: 1, doses: [], lastLoopAt: newest))
+        #expect(anchors() == [lentAt, loopedAt, newest])
     }
 
     @Test("Live Activity: one chart reading per interval, whole seconds, and an update that fits in 4 KB") func liveActivitySize(
@@ -838,7 +848,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(fromEveryMinute.change == LiveActivityAttributes.ContentState.calculateChange(chart: everyMinute, units: .mgdL))
     }
 
-    @Test("Lent: not-looping off, watch silence armed from the last batch, kept across a relaunch") func silenceAlarm() async throws {
+    @Test("Lent: not-looping off, watch silence armed from the last loop, kept across a relaunch") func silenceAlarm() async throws {
         let rig = try Rig()
         try await rig.receive(F.message(0, .request(requestID: F.requestA)))
         try await rig.receive(F.message(1, .holding))
@@ -847,16 +857,22 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(rig.host.alarms.last { $0.alarm == .phoneNoWatchUpdates }?.anchor == lentAt)
         #expect(rig.host.alarms.last { $0.alarm == .phoneNotLooping }?.armed == false)
 
-        rig.clock.advance(900)
+        // a batch without a loop, then a relaunch: still from the start
+        rig.clock.advance(300)
         await rig.coordinator.receive(try rig.batch(epoch: 1, doses: []))
-        let batchAt = rig.clock.now
+        await rig.relaunched().start()
+        #expect(rig.host.alarms.last { $0.alarm == .phoneNoWatchUpdates }?.anchor == lentAt)
+
+        rig.clock.advance(600)
+        let loopedAt = rig.clock.now
+        await rig.coordinator.receive(try rig.batch(epoch: 1, doses: [], lastLoopAt: loopedAt))
         #expect(rig.host.alarms.last?.alarm == .phoneNoWatchUpdates)
-        #expect(rig.host.alarms.last?.anchor == batchAt)
+        #expect(rig.host.alarms.last?.anchor == loopedAt)
 
         rig.clock.advance(600)
         let relaunched = rig.relaunched()
         await relaunched.start()
-        #expect(rig.host.alarms.last { $0.alarm == .phoneNoWatchUpdates }?.anchor == batchAt)
+        #expect(rig.host.alarms.last { $0.alarm == .phoneNoWatchUpdates }?.anchor == loopedAt)
         #expect(rig.host.alarms.last { $0.alarm == .phoneNotLooping }?.armed == false)
 
         await relaunched.takeBack()

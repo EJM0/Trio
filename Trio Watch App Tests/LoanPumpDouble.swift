@@ -114,6 +114,17 @@ final class LoanPumpDouble: LoanPump {
     var linkUp = true
     var isControlReady: Bool { holdsPod && linkUp }
 
+    /// The kit's link. It ignores `releaseLink` while a session is still ending: `busyReleases` times.
+    var podLink: (pod: String, since: Date, signal: Int?)?
+    var busyReleases = 0
+
+    func releaseLink() {
+        guard podLink != nil else { return }
+        guard busyReleases == 0 else { return busyReleases -= 1 }
+        commands.append("drop link")
+        podLink = nil
+    }
+
     // MARK: Odometer
 
     var deliveredUnits: (units: Double, at: Date)? { (pod.delivered, now()) }

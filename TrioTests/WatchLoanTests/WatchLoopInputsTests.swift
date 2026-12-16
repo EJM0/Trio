@@ -588,6 +588,36 @@ import Testing
         #expect(openLoop == .init(heldBack: [.automationOff]))
     }
 
+    @Test("A temp the pod already runs with over 11 minutes left isn't sent again; a zero temp always is") func runningTemp() {
+        let round: (Decimal) -> Decimal = { rounded($0 * 20, scale: 0, roundingMode: .plain) / 20 }
+        func running(_ rate: Decimal, _ minutes: Int = 30, pod: Decimal, left: Double) -> Bool {
+            WatchDosingGate.isAlreadyRunning(
+                .init(unitsPerHour: rate, minutes: minutes),
+                runningRate: pod,
+                endsAt: now.addingTimeInterval(left * 60),
+                now: now,
+                round: round
+            )
+        }
+        #expect(running(1.5, pod: 1.5, left: 20))
+        #expect(running(1.51, pod: 1.5, left: 20))
+        #expect(!running(1.55, pod: 1.5, left: 20))
+        #expect(!running(1.5, pod: 1.5, left: 11))
+        #expect(!running(0, pod: 0, left: 29))
+        #expect(!running(0.02, pod: 0, left: 29), "rounds to zero")
+        #expect(!running(0, 0, pod: 1.5, left: 20), "a cancel")
+    }
+
+    @Test(
+        "The watchOS count estimate: nothing up to 5 s, about 6 per second after, per pod and per start of the watch"
+    ) func podLinkCount() {
+        #expect([3, 5.2, 5.25, 5.7, 7.27, 60].map(PodLinkCount.added) == [0, 0, 1, 3, 13, 20])
+        let count = PodLinkCount(pod: "A", bootedAt: now, total: 50)
+        #expect(count.current(pod: "A", bootedAt: now.addingTimeInterval(5)).total == 50)
+        #expect(count.current(pod: "B", bootedAt: now).total == 0)
+        #expect(count.current(pod: "A", bootedAt: now.addingTimeInterval(3600)).total == 0)
+    }
+
     func intent(_ kind: WatchDoseIntent.Kind, addsInsulin: Bool = true, before: Double? = 10) -> WatchDoseIntent {
         WatchDoseIntent(id: UUID(), kind: kind, createdAt: now, epoch: 1, addsInsulin: addsInsulin, deliveredBefore: before)
     }
