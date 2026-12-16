@@ -262,29 +262,28 @@ extension Settings {
             return hasCgm && hasPump
         }
 
-        /// Runs auto-config now and reloads the values it can write, so the screen shows them and a
-        /// slider moved next starts from them rather than overwriting the run.
+        /// Runs auto-config now and reloads the values it can write, so the screen shows them.
         @MainActor func runBoostAutoConfigNow(overrideHypoProtections: Bool) async -> [String] {
             let lines = await apsManager.runBoostAutoConfigNow(overrideHypoProtections: overrideHypoProtections)
             reloadAutoConfigValues()
             return lines
         }
 
-        /// Reset auto-config values: a preview, or with `apply` the reset, then the screen reloads the values.
+        /// Reset raised values: a preview, or with `apply` the reset, then the screen reloads the values.
         @MainActor func boostAutoConfigReset(apply: Bool) async -> BoostAutoConfigAction {
             let result = await apsManager.boostAutoConfigReset(apply: apply)
             if apply { reloadAutoConfigValues() }
             return result
         }
 
-        /// Re-run auto-config: a preview, or with `apply` the re-run, then the screen reloads the values.
+        /// Set from history: a preview, or with `apply` the re-run, then the screen reloads the values.
         @MainActor func boostAutoConfigRerun(apply: Bool) async -> BoostAutoConfigAction {
             let result = await apsManager.boostAutoConfigRerun(apply: apply)
             if apply { reloadAutoConfigValues() }
             return result
         }
 
-        /// The values auto-config can write, reloaded so the screen shows them and a slider moved next starts
+        /// The values auto-config can write, reloaded so the screen shows them and an edit made next starts
         /// from them rather than overwriting the run.
         @MainActor private func reloadAutoConfigValues() {
             let p = settingsManager.preferences
@@ -304,16 +303,7 @@ extension Settings {
         /// First set-up again from factory defaults; reloads the values shown.
         @MainActor func redoBoostFirstSetup() -> [String] {
             let lines = apsManager.redoBoostFirstSetup()
-            let p = settingsManager.preferences
-            boostV5Aggression = p.boostV5Aggression
-            boostV5HypoCaution = p.boostV5HypoCaution
-            boostV5ConfirmedCapU = p.boostV5ConfirmedCapU
-            boostV5CommittedCapU = p.boostV5CommittedCapU
-            boostCumulativeSmbCap60Min = p.boostCumulativeSmbCap60Min
-            boostV5PrimerCapU = p.boostV5PrimerCapU
-            boostV5PrimerTbrFallback = p.boostV5PrimerTbrFallback
-            boostV5AggressiveEarlyConfirm = p.boostV5AggressiveEarlyConfirm
-            boostV5FastCarbConfirm = p.boostV5FastCarbConfirm
+            reloadAutoConfigValues()
             return lines
         }
 
@@ -340,9 +330,9 @@ extension Settings {
             }
         }
 
-        // The user moved a V5 dosing-cap slider — record it so first-activation auto-config never
+        // The user picked a V5 dosing cap — record it so first-activation auto-config never
         // overrides a deliberately-set cap (Swift parity with Android's getIfExists==null). Called
-        // from the slider's onEditingChanged (genuine user interaction only, never programmatic).
+        // from the wheel's setter (genuine user interaction only, never programmatic).
         func markBoostV5ConfirmedCapUserSet() { settingsManager.preferences.boostV5ConfirmedCapUUserSet = true }
         func markBoostV5CommittedCapUserSet() { settingsManager.preferences.boostV5CommittedCapUUserSet = true }
         func markBoostCumulativeSmbCap60MinUserSet() { settingsManager.preferences.boostCumulativeSmbCap60MinUserSet = true }

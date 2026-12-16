@@ -181,7 +181,7 @@ struct Preferences: JSON, Equatable {
     var boostActivityPct: Decimal = 80
     var boostInactivitySteps: Decimal = 500
     var boostInactivityPct: Decimal = 130
-    // What the other activity states do, and the person's own ones (Boost > Biomarkers > Activity States).
+    // What the other activity states do, and the person's own ones (Boost > Exercise > Activity States).
     var boostActivityTargetsEnabled: Bool = false
     var boostActivityTarget: Decimal = 150
     var boostVigorousPct: Decimal = 70
@@ -728,15 +728,20 @@ extension Preferences: Decodable {
         if let v = try? container.decode(Decimal.self, forKey: .boostPreWorkoutMaxMin) {
             preferences.boostPreWorkoutMaxMin = max(30, min(210, v))
         }
-        if let v = try? container.decode(Decimal.self, forKey: .boostActivitySteps5) { preferences.boostActivitySteps5 = max(0, min(5000, v)) }
-        if let v = try? container.decode(Decimal.self, forKey: .boostActivitySteps15) { preferences.boostActivitySteps15 = max(0, min(10000, v)) }
-        if let v = try? container.decode(Decimal.self, forKey: .boostActivitySteps30) { preferences.boostActivitySteps30 = max(0, min(10000, v)) }
-        if let v = try? container.decode(Decimal.self, forKey: .boostActivitySteps60) { preferences.boostActivitySteps60 = max(0, min(10000, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostActivitySteps5) { preferences.boostActivitySteps5 = max(0, min(5000, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostActivitySteps15) { preferences.boostActivitySteps15 = max(0, min(10000, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostActivitySteps30) { preferences.boostActivitySteps30 = max(0, min(10000, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostActivitySteps60) { preferences.boostActivitySteps60 = max(0, min(10000, v)) }
         // >0 critical: the activity profile % divides the ISF (ISF × 100/profile %).
         if let v = try? container.decode(Decimal.self, forKey: .boostActivityPct) {
             preferences.boostActivityPct = max(30, min(150, v))
         }
-        if let v = try? container.decode(Decimal.self, forKey: .boostInactivitySteps) { preferences.boostInactivitySteps = max(0, min(1000, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostInactivitySteps) { preferences.boostInactivitySteps = max(0, min(1000, v)) }
         if let v = try? container.decode(Decimal.self, forKey: .boostInactivityPct) {
             preferences.boostInactivityPct = max(100, min(200, v))
         }
@@ -764,19 +769,24 @@ extension Preferences: Decodable {
         }
         if let v = try? container
             .decode(Bool.self, forKey: .boostHrIntegrationEnabled) { preferences.boostHrIntegrationEnabled = v }
-        if let v = try? container.decode(Decimal.self, forKey: .boostHrMaxBpm) { preferences.boostHrMaxBpm = max(150, min(220, v)) }
-        if let v = try? container.decode(Decimal.self, forKey: .boostHrRestingBpm) { preferences.boostHrRestingBpm = max(30, min(100, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostHrMaxBpm) { preferences.boostHrMaxBpm = max(150, min(220, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostHrRestingBpm) { preferences.boostHrRestingBpm = max(30, min(100, v)) }
         if let v = try? container.decode(Bool.self, forKey: .boostHrStressDetection) { preferences.boostHrStressDetection = v }
         if let v = try? container
             .decode(Bool.self, forKey: .boostPostExerciseEnabled) { preferences.boostPostExerciseEnabled = v }
-        if let v = try? container.decode(Decimal.self, forKey: .boostPostExerciseHours) { preferences.boostPostExerciseHours = max(0.5, min(8, v)) }
+        if let v = try? container
+            .decode(Decimal.self, forKey: .boostPostExerciseHours) { preferences.boostPostExerciseHours = max(0.5, min(8, v)) }
         if let v = try? container
             .decode(Decimal.self, forKey: .boostPostExerciseTarget) { preferences.boostPostExerciseTarget = max(90, min(200, v)) }
         if let v = try? container.decode(Decimal.self, forKey: .boostPostExerciseScale) {
             preferences.boostPostExerciseScale = max(0, min(1, v))
         }
         if let v = try? container
-            .decode(Decimal.self, forKey: .boostPostExerciseMinDuration) { preferences.boostPostExerciseMinDuration = max(1, min(120, v)) }
+            .decode(Decimal.self, forKey: .boostPostExerciseMinDuration)
+        {
+            preferences.boostPostExerciseMinDuration = max(1, min(120, v)) }
 
         self = preferences
     }

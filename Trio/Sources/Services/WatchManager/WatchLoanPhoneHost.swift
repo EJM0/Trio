@@ -429,7 +429,11 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
         // nothing else ran on the watch then, but its cancel of an earlier target may never have arrived; a second
         // earlier, since the file keeps one entry per start time
         do {
-            try await adjustmentManager.cancelTempTarget(source: .watch, waitForUpload: false, at: change.at.addingTimeInterval(-1))
+            try await adjustmentManager.cancelTempTarget(
+                source: .watch,
+                waitForUpload: false,
+                at: change.at.addingTimeInterval(-1)
+            )
         } catch AdjustmentError.nothingActive {}
         let endsAt = change.at.addingTimeInterval(recovery.minutes.nearestDouble * 60)
         try await tempTargetStorage.startBoostRecovery(

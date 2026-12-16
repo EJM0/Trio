@@ -4,8 +4,9 @@ import SwiftUI
 /// Each fact appears once: the activity block is the loop status sheet's, and the reason shows only what the
 /// rows above do not already say.
 struct BoostLastRunView: View {
-    let units: GlucoseUnits
+    let state: Settings.StateModel
 
+    @State private var decision: (at: Date, lines: [String])?
     @State private var entry = BoostCycleLog.last
     @State private var activity = BoostActivityStore.shared.snapshot
     @State private var night = BoostNightWindow.last
@@ -26,6 +27,12 @@ struct BoostLastRunView: View {
                     Text(
                         "\(e.t.formatted(date: .abbreviated, time: .shortened)) · \(e.device == "watch" ? "Apple Watch" : "iPhone") · \(e.mode)"
                     )
+                }
+
+                if let decision {
+                    Section {
+                        ForEach(Array(decision.lines.enumerated()), id: \.offset) { _, line in Text(line).font(.footnote) }
+                    } header: { Text("Decision of the loop at \(decision.at.formatted(date: .omitted, time: .shortened))") }
                 }
 
                 Section {
@@ -101,9 +108,17 @@ struct BoostLastRunView: View {
             }
         }
         .navigationTitle("Last Boost Run")
-        .refreshable { reload() }
-        .onAppear { reload() }
+        .refreshable { await reload() }
+        // Again each minute: a loop can mark its dose given after the screen opens, and new loops arrive.
+        .task {
+            while !Task.isCancelled {
+                await reload()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
     }
+
+    private var units: GlucoseUnits { state.units }
 
     /// Boost's reason without what the rows above already show: the V5 header and the ML scores.
     static func notes(_ boost: String) -> [String] {
@@ -122,7 +137,8 @@ struct BoostLastRunView: View {
             .flatMap { try? JSONDecoder().decode(BoostInsulinNeed.Result.self, from: $0) }
     }
 
-    private func reload() {
+    private func reload() async {
+        decision = await state.latestBoostCycle()
         entry = BoostCycleLog.last
         activity = BoostActivityStore.shared.snapshot
         night = BoostNightWindow.last

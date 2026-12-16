@@ -10,17 +10,18 @@ used and what differs from AAPS.
 
 ### Settings
 
-The Boost settings are under Settings › Features. They do not appear in the settings search.
+The Boost settings are under Settings › Algorithm › Boost, and in the settings search.
 
 | Where | What is there |
 |---|---|
-| Boost (V6) | Off, Shadow or Active. Shadow logs what Boost would have done and doses as plain Trio. |
-| Boost V6 Tuning | Aggression, Hypo Caution, Boost max IOB and Allow Boost with High Temp Targets. |
-| Boost Night Mode | Overnight SMB limits. |
-| Advanced Boost Settings › Auto-config | Run auto-config now, described below. |
-| Advanced Boost Settings › Latest Boost cycle | What Boost decided on the last loop, in words. |
-| Advanced Boost Settings › Dosing (advanced) | Sensitivity, the dose caps, the switches (Fast-carb confirm, Phase-3 composed brake floor, Confirm sooner, Velocity-budget floor), the primer and the confirm tranche. |
-| Advanced Boost Settings, other sections | Night Mode timing and gating (with the high temp target that switches Boost off), V6 Pre-Meal, and Exercise (steps, heart rate, post-exercise). |
+| Boost | Off, Shadow or Active (Shadow logs what Boost would have done and doses as plain Trio), Last Boost Run, Aggression and Hypo Caution. |
+| Meals | The target before meals, how meals are confirmed, the early primer. |
+| Exercise | Activity states, the target before workouts, recovery after exercise. |
+| Night & Sleep | The night window, what pauses Boost, the limit near target, the lie-in. |
+| Dose Limits | Boost max IOB, the dose caps, and the high target that pauses Boost. |
+| Steps & Heart Rate | When steps and heart rate count as activity, from Apple Health or set by hand. |
+| Auto-Config | When it ran, what it manages, and Update now, described below. |
+| Expert | Sensitivity, the base engine, the brakes and the split meal dose. |
 
 Each setting shows its description under its title. The SMB basal minutes settings are Trio's own,
 under Settings › Algorithm › Super Micro Bolus (SMB). The first time Boost runs in Active mode it
@@ -73,13 +74,13 @@ each setting did.
 | Hypo Caution | 1.0, plus 0.25 for each point that time below 70 is over 4 %, plus 0.5 for each point that time below 54 is over 1 %, rounded to 0.1 | 1.0 to 2.0 | Moves by the same amount as the derived value, at most 25 % of its value in one check. A new value must come out twice in a row. |
 | Confirmed dose cap | The larger of your 90th percentile manual bolus (with at least 10 of them) and your 95th percentile SMB | 1.5 to 7.5 U | Moves in proportion to the derived value, at most 25 % in one check. A change of 0.47 U or less is not written. |
 | Committed dose cap | The larger of your 75th percentile SMB and your daily dose divided by 40 | 0.25 to 5.0 U | As the confirmed cap. A change of 0.07 U or less is not written. |
-| Cumulative SMB cap (60 min) | Confirmed cap plus twice the committed cap | 1.0 to 10.0 U | Worked out again from the two caps |
-| Acceleration primer (Early primer ceiling) | Committed cap times 0.75 (well controlled), 0.6 (default) or 0.375 (hypo-prone) | Up to the committed cap, and at most 2.5 U | Worked out again from the committed cap. A change of 0.056 U or less is not written. |
+| Hourly SMB cap | Confirmed cap plus twice the committed cap | 1.0 to 10.0 U | Worked out again from the two caps |
+| Early primer ceiling | Committed cap times 0.75 (well controlled), 0.6 (default) or 0.375 (hypo-prone) | Up to the committed cap, and at most 2.5 U | Worked out again from the committed cap. A change of 0.056 U or less is not written. |
 | Primer delivery (bolus or temp basal) | Bolus when well controlled, temp basal otherwise | | Temp basal after one check that is not well controlled. Bolus again only after two well-controlled checks in a row, and only when auto-config set the temp basal. "Force primer as bolus" overrides it, and auto-config never changes that setting. |
 | Fast-carb fast-path (Fast-carb confirm) | On, except when hypo-prone | | Off on the first check that does not allow it. On again only after two checks in a row that allow it. |
 | Aggressive early confirm (Confirm sooner) | On only when well controlled | | As the fast-carb fast-path |
 | Velocity-budget floor (high tail) | On only when well controlled | | Not checked again |
-| Boost Bolus Cap (no setting on the screen) | Copied from your Trio maximum bolus | 0.1 to 10.0 U | Not checked again |
+| Boost bolus cap | Copied from your Trio maximum bolus | 0.1 to 10.0 U | Not checked again |
 
 The confirm tranche release threshold (Tranche release threshold) is not set by auto-config in Trio, unlike AAPS 6.3.3, and stays
 at its default of 0.48 unless you change it.
@@ -115,14 +116,14 @@ Your time below range decides whether auto-config may add insulin, not only how 
 Your time below range does not change how the caps are sized. That comes from your SMB sizes and
 your daily dose. It decides whether a higher value may be written, and the size of the primer.
 
-#### Run auto-config now
+#### Update now
 
-Advanced Boost Settings › Auto-config › Run auto-config now runs the weekly check straight away, on
+Auto-Config › Update now runs the weekly check straight away, on
 the last 28 days, and restarts the 7-day clock. It needs Boost in Active mode, the first setup
 finished, and 24 hours since the last weekly check, scheduled or run by hand (one skipped for too little
 history counts). The wait is there because each check moves a setting by at most 25 % of its value
-and some changes wait for two checks to agree. Its dialog has an "Override hypo
-protections" switch, off each time the dialog opens. With it on, that one run does not apply the
+and some changes wait for two checks to agree. Its sheet has an "Override hypo
+protections" switch, off each time the sheet opens. With it on, that one run does not apply the
 limits on adding insulin above to the caps, Aggression, Hypo Caution, the cumulative cap, the primer
 or the two switches. The other rules and every setting's own limits still apply, and scheduled
 checks never take the override. This can add insulin, and only when you choose it.

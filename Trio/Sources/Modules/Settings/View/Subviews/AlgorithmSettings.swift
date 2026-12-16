@@ -31,7 +31,7 @@ struct AlgorithmSettings: BaseView {
 
             Section(
                 header: Text("Boost"),
-                footer: Text("Adds a meal-aware SMB, its own dynamic ISF and activity and sleep sensing on top of oref.")
+                footer: Text("Adds a meal-aware SMB and activity and sleep sensing on top of oref.")
             ) {
                 Text("Boost").navigationLink(to: .boostSettings, from: self)
             }

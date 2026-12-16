@@ -28,7 +28,7 @@ When Active, V5's computed SMB **overrides** the stock determination's SMB on cy
 
 ## Modes (the safety gate)
 
-Set under **Settings → Features → Boost (V6)**:
+Set under **Settings → Algorithm → Boost → Boost Mode**:
 
 | Mode | Behaviour |
 |------|-----------|
@@ -63,7 +63,7 @@ Trio/Sources/Services/HealthKit/BoostActivityMonitor.swift  ← steps + HR → s
 
 ## Enabling it
 
-1. **Settings → Features → Boost (V6)** → pick **Shadow** first.
+1. **Settings → Algorithm → Boost → Boost Mode** → pick **Shadow** first.
 2. Review the determination `reason` (and Nightscout devicestatus) — Boost logs its hypothesis state, score, and would‑be SMB each cycle.
 3. Tune the V6 knobs if needed (see below).
 4. Only switch to **Active** once you understand the shadow behaviour and accept the risk.
@@ -125,24 +125,45 @@ Trio finds the face by its app id, `c87388c1-f2c7-4b3b-aec0-ed1d11af74de` in `Ga
 
 ## Settings
 
-Under **Settings → Features**, the Boost sections are:
+Everything is under **Settings → Algorithm → Boost**, and in the settings search. The Boost screen holds the mode,
+Last Boost Run (with the newest loop's decision in words), Aggression and Hypo Caution; each other part has its page:
 
-- **Boost (V6)** — mode (Off / Shadow / Active).
-- **Boost V6 Tuning** — Aggression, Hypo Caution, Boost max IOB, Allow Boost with High Temp Targets.
-- **Advanced Boost** — auto-config (Reset, Re-run, run now), the latest Boost cycle, the base-engine SMB sizing (Boost Bolus Cap, Insulin Required %, Boost Scale), and Dosing (advanced): Sensitivity, the Confirmed, Committed and 60-minute cumulative caps, fast-carb confirm, the opt-in switches, the primer and the confirm tranche.
-- **High temp target above** (in Night Mode timing and gating) — a temp target above it switches Boost off, and so does an override's target when no temp target is set (from 13 December 2026, by the owner's decision; AAPS has no override target, so this is a Trio addition); formerly the Boost Dynamic ISF normal target, whose other settings were removed on 8 December 2026.
-- **Boost Night Mode** — overnight SMB suppression: window, BG offset, disable‑with‑COB / low‑TT, auto‑by‑sleep.
-- **Boost V6 Pre‑Meal** — anticipatory lower‑only target before learned meal times.
-- **Boost Exercise — Steps / Heart Rate / Post‑Exercise** — activity classification inputs (see *Deferred* below).
+| Page | Settings |
+|---|---|
+| Meals | Pre-meal target and the learned meal times, Fast-carb confirm, Confirm sooner, the early primer |
+| Exercise | Activity States, pre-workout target and the learned workout times, recovery after exercise |
+| Night & Sleep | Night window, what pauses Boost, No SMBs near target (Night Mode), the lie-in |
+| Dose Limits | Boost max IOB, Confirmed, Committed, Hourly SMB and Boost bolus cap, and the high target that pauses Boost |
+| Steps & Heart Rate | Step thresholds and heart-rate values, from Apple Health or set by hand |
+| Auto-Config | When it ran and runs next, the managed settings, the adjustment history (the last 50 runs, old and new values), Update now, Reset raised values, Set from history, Redo first set-up |
+| Expert | Sensitivity, Insulin required, Boost scale, Brake floor, High-glucose hold, Split meal dose |
 
-Glucose‑valued settings respect your mmol/L vs mg/dL display unit.
+Some names differ from AAPS's:
 
-Each setting shows its description under its title, as AAPS Boost does. The texts are the AAPS
-Boost 6.3.2 preference summaries, with Health Connect and Wear OS replaced by Apple Health and night
-times given in hours. The primer has one switch, Force primer as bolus, as in AAPS; the temp-basal
-route behind it is auto-config's and no longer appears on the screen. The re-evaluation still treats a
-temp-basal route it did not record writing as the person's, which now covers only values set before
-the switch was removed.
+| Trio | AAPS Boost |
+|---|---|
+| Hourly SMB cap | Cumulative SMB cap / 60 min |
+| No SMBs near target | Night Mode |
+| Allow with carbs on board, Allow with a low temp target | Disable with COB, Disable with low TT |
+| Follow sleep detection | Auto by sleep |
+| Lie-in | Sleep-in |
+| Brake floor | Phase-3 composed brake floor |
+| High-glucose hold | Velocity-budget floor |
+| Split meal dose: First part, Release above | Confirm tranche: immediate fraction, release threshold |
+| Primer delivery | Force primer as bolus |
+| High target starts above | Dynamic ISF normal target |
+| Reset raised values, Set from history | Reset auto-config values, Re-run auto-config |
+
+An override's target above "High target starts above" pauses Boost as a temp target does when no temp target is set
+(13 December 2026, by the owner's decision; AAPS has no override target).
+
+The night window pauses Boost whether or not Night Mode is on. Sleep times learned from Health move the sleep
+detection and the lie-in only, not the window.
+
+A setting auto-config manages carries an Auto badge, one set from Apple Health a Health badge. Each setting shows
+two lines of its description; a tap shows the rest. The texts follow the AAPS Boost preference summaries. The
+primer's temp-basal route is auto-config's and is not on the screen; the re-evaluation treats a route it did not
+record writing as the person's, which covers only values set before its switch was removed.
 
 ## Auto‑configuration (first activation)
 
@@ -154,7 +175,7 @@ works from **standard oref** — you don't need to have come from a Boost instal
 
 **How it behaves (the guard‑rails):**
 - Runs in the background on Active cycles, with **per‑knob resolution** (`boostV5AutoConfigResolved`, mirrors AAPS b2c0705e5e): each knob is attempted until it has either been **applied once** or been **skipped because you tuned it** — both mark it resolved and it is never revisited. Knobs added to auto‑config in a later update still get derived on existing installs. The legacy global one‑shot flag (`boostV5AutoConfigDone`) migrates on first run: knobs you moved off factory default stay untouched forever; knobs still at stock become derivable again.
-- **Suggestion‑only.** Aggression / Hypo‑Caution / fast‑carb only ever move in the *protective* direction, and seed only while still **at a factory default** — *any* factory default that setting ever shipped with (the cap defaults changed on 2026‑06‑26, so a value carried over from an older build still counts as untouched; a value merely *persisted at* a default — e.g. a settings import — never blocks a suggestion). The two **dosing caps** and the cumulative cap are additionally gated on an explicit **per‑knob “user‑touched” flag** — set only when you move that cap's slider (`onEditingChanged`, never programmatically) — so auto‑config can seed a cap (and raise it for a genuine new user) but **never overrides a cap you set yourself**, even one you set to the default value.
+- **Suggestion‑only.** Aggression / Hypo‑Caution / fast‑carb only ever move in the *protective* direction, and seed only while still **at a factory default** — *any* factory default that setting ever shipped with (the cap defaults changed on 2026‑06‑26, so a value carried over from an older build still counts as untouched; a value merely *persisted at* a default — e.g. a settings import — never blocks a suggestion). The two **dosing caps** and the cumulative cap are additionally gated on an explicit **per‑knob “user‑touched” flag** — set only when you pick that cap's value (never programmatically) — so auto‑config can seed a cap (and raise it for a genuine new user) but **never overrides a cap you set yourself**, even one you set to the default value.
 - Needs **≥ 7 days of data and ≥ 1500 CGM readings**, or it does nothing and **retries on a later cycle**.
 - **Never raises aggression** above neutral on day one; safety knobs only ever *tighten*.
 - **Wrapped so any failure is logged and swallowed** — it can never block or alter the dose path.
@@ -171,7 +192,7 @@ sizes** (split from pump history), your **time‑below‑range** (% < 70 and % <
 | **Aggression** (0.7–1.6) | `0.85` if hypo‑prone (TBR<54% > 1.5 **or** TBR<70% > 6%); `0.92` if TBR<70% > 4%; else **1.0**. Never above 1.0. |
 | **Confirmed cap** (0–7.5 U) | `clamp(max(p90 meal boluses, p95 SMBs), 1.5, 7.5)` — the meal‑bolus p90 only participates with **≥ 10 manual boluses** in the window (a percentile of a handful of boluses is noise, not a habit); below that the cap comes from the SMB p95 alone. |
 | **Committed cap** (0–5.0 U) | `clamp(max(p75 SMBs, TDD/40), 0.25, 5.0)` — whichever of the two terms is larger, so above 2.5 U only for a median TDD above 100 U or an SMB 75th percentile above 2.5 U. Re-derivation scales the current cap, including one set by hand, with the derivation, at most 25% a run and never above 5.0 U. |
-| **Cumulative SMB cap / 60 min** | `clamp(Confirmed + 2×Committed, 1.0, 10.0)` — one confirm shot plus two holds per hour, clamped only to the preference range. Computed from the **final operative** per‑shot caps (kept‑or‑derived), so a kept user value sizes the hourly budget, not a derivation that never applied. Written to `boostCumulativeSmbCap60Min`; the active override enforces it as the rolling‑60‑min anti‑stacking cap. |
+| **Hourly SMB cap** (AAPS: cumulative SMB cap / 60 min) | `clamp(Confirmed + 2×Committed, 1.0, 10.0)` — one confirm shot plus two holds per hour, clamped only to the preference range. Computed from the **final operative** per‑shot caps (kept‑or‑derived), so a kept user value sizes the hourly budget, not a derivation that never applied. Written to `boostCumulativeSmbCap60Min`; the active override enforces it as the rolling‑60‑min anti‑stacking cap. |
 | **Bolus cap** | carried from your pump's max bolus (clamped). Boost max IOB is not auto-configured: at its 12 U default Boost uses your max IOB. |
 | **Fast‑carb confirm** | **off** if hypo‑prone, otherwise on. |
 
@@ -180,13 +201,13 @@ current value) is **not auto‑applied when 14‑day time‑below‑70 exceeds 4
 suggestion in the notification instead (set it manually if desired). Lowerings and all non‑cap
 tightenings always apply.
 
-Run now, and the override (November 2026, Trio and AAPS). Advanced Boost has a "Run auto-config now"
+Run now, and the override (November 2026, Trio and AAPS). The Auto-Config page has an "Update now"
 action. It runs the weekly re-derivation immediately (28-day window, which restarts the 7-day clock)
 with Boost Active, once first set-up has resolved every knob and at least 24 hours after the last run
 of either kind, and lists what each setting did. The 24 hours is there because each run moves a cap
 at most a quarter of the way and some changes wait for two runs to agree, so repeated presses would
-otherwise step a cap up within minutes. Its dialog has an
-"Override hypo protections" switch, off each time the dialog opens. With it on, that one run does not
+otherwise step a cap up within minutes. Its sheet has an
+"Override hypo protections" switch, off each time the sheet opens. With it on, that one run does not
 apply the raise guard (time below 70 mg/dL over 4.0%, or below 54 mg/dL at 1.0% or more) to the dose
 caps, aggression, hypo caution, the cumulative cap, the primer, or the two insulin-adding switches. The
 deadband, the confirmation filter and every value's own bounds still apply. Scheduled runs never take

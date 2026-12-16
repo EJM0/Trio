@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Trio
 
-/// Boost › Boost off only when asleep: inside the night window Boost stays on until the detector reads sleep, and a
+/// Boost › Night & Sleep › Pause Boost, Only when asleep: inside the night window Boost stays on until the detector reads sleep, and a
 /// stale reading leaves the window in charge.
 @Suite("BoostOffOnlyWhenAsleepTests", .serialized) struct BoostOffOnlyWhenAsleepTests {
     private func closedBy(_ state: SleepState, offOnlyWhenAsleep: Bool, readingAgeMin: Double = 2) -> BoostLimit? {

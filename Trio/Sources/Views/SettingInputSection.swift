@@ -263,6 +263,9 @@ struct PickerSettingRow: View {
     var units: GlucoseUnits
     /// When nil the row owns its picker-visibility state; pass a binding to control it from outside.
     var displayPicker: Binding<Bool>?
+    var badge: SettingBadge?
+    /// Nil is the system's padding.
+    var topPadding: CGFloat?
 
     @State private var ownDisplayPicker = false
     @ObservedObject private var pickerSettingsProvider = PickerSettingsProvider.shared
@@ -276,10 +279,11 @@ struct PickerSettingRow: View {
             HStack {
                 Text(label)
                 Spacer()
+                badge
                 displayText(for: setting, decimalValue: decimalValue)
                     .foregroundColor(!isPickerShown.wrappedValue ? .primary : .accentColor)
             }
-            .padding(.top)
+            .padding(.top, topPadding)
             // whole row is the tap target and reads as one element: "label, value, button"
             .contentShape(Rectangle())
             .onTapGesture {
@@ -298,7 +302,10 @@ struct PickerSettingRow: View {
 
             if isPickerShown.wrappedValue {
                 Picker(selection: $decimalValue, label: Text(label)) {
-                    ForEach(pickerSettingsProvider.generatePickerValues(from: setting, units: units), id: \.self) { value in
+                    ForEach(
+                        pickerSettingsProvider.pickerValues(from: setting, units: units, including: decimalValue),
+                        id: \.self
+                    ) { value in
                         displayText(for: setting, decimalValue: value).tag(value)
                     }
                 }
@@ -332,6 +339,12 @@ struct PickerSettingRow: View {
             return "\(decimalValue) \(String(localized: "min", comment: "Minutes abbreviation"))"
         case .hour:
             return "\(decimalValue) \(String(localized: "hr", comment: "Hours abbreviation"))"
+        case .percent:
+            return (decimalValue / 100).formatted(.wholePercent)
+        case .steps:
+            return String(localized: "\(decimalValue.formatted()) steps", comment: "A number of steps walked")
+        case .bpm:
+            return String(localized: "\(decimalValue.formatted()) bpm", comment: "Heart rate in beats per minute")
         }
     }
 
@@ -357,6 +370,10 @@ struct PickerSettingRow: View {
             return "\(decimalValue) \(UnitSpelling.spoken("min"))"
         case .hour:
             return "\(decimalValue) \(UnitSpelling.spoken("hr"))"
+        case .bpm,
+             .percent,
+             .steps:
+            return displayString(for: setting, decimalValue: decimalValue)
         }
     }
 }

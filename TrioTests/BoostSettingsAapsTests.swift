@@ -131,3 +131,69 @@ import Testing
         }
     }
 }
+
+/// The wheels of the Boost screens: the stored value is always on the wheel, exactly once, and no wheel offers a
+/// value that `Preferences` would change on the next launch.
+@Suite("Boost setting wheels") struct BoostSettingPickerTests {
+    @Test("A value off the steps is on the wheel once, in order") func wheelHoldsTheStoredValue() throws {
+        let cases: [(setting: PickerSetting, stored: Decimal, units: GlucoseUnits)] = [
+            (BoostPicker.committedCap, 0.53, .mgdL), // auto-config writes 0.01 U
+            (BoostPicker.confirmedCap, try #require(Decimal(string: "2.5000000000000001")), .mgdL), // an old slider's noise
+            (BoostPicker.preMealLead, 30, .mgdL), // below the range the wheel offers
+            (BoostPicker.hourlyCap, 10, .mgdL),
+            (BoostPicker.preMealTarget, 72, .mmolL),
+            (BoostPicker.preMealTarget, 73, .mmolL)
+        ]
+        for (setting, stored, units) in cases {
+            let values = PickerSettingsProvider.shared.pickerValues(from: setting, units: units, including: stored)
+            #expect(values.filter { $0 == stored }.count == 1, "\(stored)")
+            #expect(values.filter { abs($0 - stored) < 0.0005 }.count == 1, "\(stored)")
+            #expect(values == values.sorted(), "\(stored)")
+            if units == .mmolL {
+                let shown = values.map { $0.formatted(for: units) }
+                #expect(Set(shown).count == shown.count, "\(stored)")
+            }
+        }
+    }
+
+    @Test("Every wheel lies inside the stored range") func wheelsLieInsideTheStoredRange() throws {
+        let wheels: [String: PickerSetting] = [
+            "boostDynIsfNormalTarget": BoostPicker.highTarget, "boostBolus": BoostPicker.bolusCap,
+            "boostMaxIOB": BoostPicker.maxIob, "boostInsulinReqPct": BoostPicker.insulinReqPct,
+            "boostScale": BoostPicker.boostScale, "boostV5ConfirmedCapU": BoostPicker.confirmedCap,
+            "boostV5CommittedCapU": BoostPicker.committedCap, "boostCumulativeSmbCap60Min": BoostPicker.hourlyCap,
+            "boostV5PrimerCapU": BoostPicker.primerCap, "boostV5TrancheFraction": BoostPicker.trancheFraction,
+            "boostV5TrancheThreshold": BoostPicker.trancheThreshold, "boostNightModeBgOffset": BoostPicker.nightOffset,
+            "boostSleepInHours": BoostPicker.lieInHours, "boostSleepInSteps": BoostPicker.lieInSteps,
+            "boostV6PreMealTargetMgdl": BoostPicker.preMealTarget, "boostV6PreMealLeadMin": BoostPicker.preMealLead,
+            "boostActivitySteps5": BoostPicker.steps5, "boostActivitySteps15": BoostPicker.steps15,
+            "boostActivitySteps30": BoostPicker.steps30, "boostActivitySteps60": BoostPicker.steps60,
+            "boostActivityPct": BoostPicker.activityPct, "boostInactivitySteps": BoostPicker.inactiveSteps,
+            "boostInactivityPct": BoostPicker.inactivityPct, "boostHrMaxBpm": BoostPicker.maxHr,
+            "boostHrRestingBpm": BoostPicker.restingHr, "boostPostExerciseHours": BoostPicker.recoveryHours,
+            "boostPostExerciseTarget": BoostPicker.recoveryTarget, "boostPostExerciseScale": BoostPicker.recoveryScale,
+            "boostPostExerciseMinDuration": BoostPicker.recoveryMinDuration
+        ]
+        for (field, wheel) in wheels {
+            let row = try #require(BoostSettingsAapsTests.numeric.first { $0.field == field }, "\(field)")
+            #expect(wheel.min >= row.min && wheel.max <= row.max, "\(field)")
+            #expect(wheel.min <= row.def && row.def <= wheel.max, "\(field)")
+        }
+    }
+}
+
+/// What the Auto-Config page's adjustment history lists for a run.
+@Suite("Boost auto-config history") struct BoostAutoConfigHistoryTests {
+    @Test("Only the settings a run changed are listed, with old and new value") func changesOfARun() {
+        let before = Preferences()
+        var after = before
+        #expect(BaseAPSManager.boostChanges(before, after).isEmpty)
+        after.boostV5CommittedCapU = 0.75
+        after.boostV5FastCarbConfirm = false
+        after.boostV5Sensitivity = 1.1 // not auto-config's
+        #expect(BaseAPSManager.boostChanges(before, after) == [
+            .init(setting: BoostAutoConfigKnob.committedCapU.rawValue, old: 0.5, new: 0.75),
+            .init(setting: BoostAutoConfigKnob.fastCarbConfirm.rawValue, old: 1, new: 0)
+        ])
+    }
+}

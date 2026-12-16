@@ -65,7 +65,7 @@ struct BoostAutoConfigRow: Equatable {
     let held: Bool
 }
 
-/// What the Reset and Re-run auto-config screens show.
+/// What the Reset raised values and Set from history screens show.
 enum BoostAutoConfigAction: Equatable {
     case ready([BoostAutoConfigRow], applied: Bool)
     case nothingToReset([BoostAutoConfigRow])
@@ -1145,7 +1145,7 @@ final class BaseAPSManager: APSManager, Injectable {
         }
     }
 
-    /// The run-now action in Advanced Boost. The same re-derivation as the scheduled one, at least a
+    /// Update now on the Auto-Config page. The same re-derivation as the scheduled one, at least a
     /// day after the last run of either kind: each run moves a setting at most a quarter of the way
     /// and some changes wait for two runs to agree, so repeated presses would otherwise step a cap
     /// up within minutes.
@@ -1173,6 +1173,7 @@ final class BaseAPSManager: APSManager, Injectable {
         prefs.boostCumulativeSmbCap60MinUserSet = false
         prefs.boostV5AutoConfigResolved = []
         prefs.boostV5AutoConfigDone = false
+        recordBoostAutoConfig(.redoFirstSetup, prefs)
         settingsManager.preferences = prefs
         BoostRedriveStore.reset()
         info(.loop, "BoostV5 auto-config: first set-up reset by hand; it runs again on the next Active loop")
@@ -1205,23 +1206,23 @@ final class BaseAPSManager: APSManager, Injectable {
                 hours, (24 - hours).rounded(.up)
             )]
         }
-        return await redriveBoostAutoConfig(overrideHypoProtections: overrideHypoProtections)
+        return await redriveBoostAutoConfig(overrideHypoProtections: overrideHypoProtections, source: .updateNow)
     }
 
     /// The setting's title as the Boost screens show it.
-    private static func boostKnobTitle(_ knob: BoostAutoConfigKnob) -> String {
+    static func boostKnobTitle(_ knob: BoostAutoConfigKnob) -> String {
         switch knob {
-        case .aggression: return "Aggression"
-        case .hypoCaution: return "Hypo Caution"
-        case .confirmedCapU: return "Confirmed cap (U)"
-        case .committedCapU: return "Committed cap (U)"
-        case .cumulativeSmbCap60Min: return "Cumulative SMB cap / 60 min (U)"
-        case .boostBolus: return "Boost Bolus Cap (U)"
-        case .primerCapU: return "Early primer ceiling (U)"
-        case .fastCarbConfirm: return "Fast-carb confirm"
-        case .aggressiveEarlyConfirm: return "Confirm sooner"
-        case .velocityBudgetFloor: return "Velocity-budget floor"
-        case .primerTbrFallback: return "Primer as a temp basal"
+        case .aggression: return String(localized: "Aggression")
+        case .hypoCaution: return String(localized: "Hypo Caution")
+        case .confirmedCapU: return String(localized: "Confirmed cap")
+        case .committedCapU: return String(localized: "Committed cap")
+        case .cumulativeSmbCap60Min: return String(localized: "Hourly SMB cap")
+        case .boostBolus: return String(localized: "Boost bolus cap")
+        case .primerCapU: return String(localized: "Early primer ceiling")
+        case .fastCarbConfirm: return String(localized: "Fast-carb confirm")
+        case .aggressiveEarlyConfirm: return String(localized: "Confirm sooner")
+        case .velocityBudgetFloor: return String(localized: "High-glucose hold")
+        case .primerTbrFallback: return String(localized: "Primer as a temp basal")
         }
     }
 
@@ -1267,14 +1268,42 @@ final class BaseAPSManager: APSManager, Injectable {
         _ now: Preferences, _ after: Preferences, held: Set<BoostAutoConfigKnob> = []
     ) -> [BoostAutoConfigRow] {
         func num(_ k: BoostAutoConfigKnob, _ p: Preferences) -> String { String(format: "%.2f", boostKnobValue(k, p)) }
-        func sw(_ k: BoostAutoConfigKnob, _ p: Preferences) -> String { boostSwitch(k, p) ? "On" : "Off" }
-        func tranche(_ p: Preferences) -> String { String(format: "%.2f", Double(truncating: p.boostV5TrancheThreshold as NSNumber)) }
+        func sw(_ k: BoostAutoConfigKnob, _ p: Preferences) -> String {
+            boostSwitch(k, p) ? String(localized: "On") : String(localized: "Off") }
+        func tranche(_ p: Preferences)
+            -> String { String(format: "%.2f", Double(truncating: p.boostV5TrancheThreshold as NSNumber)) }
         return BoostAutoConfigKnob.doubleKnobs.map {
             BoostAutoConfigRow(title: boostKnobTitle($0), now: num($0, now), new: num($0, after), held: held.contains($0))
-        } + [BoostAutoConfigRow(title: "Tranche release threshold", now: tranche(now), new: tranche(after), held: false)]
+        } + [BoostAutoConfigRow(
+            title: String(localized: "Split meal dose: release above"), now: tranche(now), new: tranche(after), held: false
+        )]
             + BoostAutoConfigKnob.booleanKnobs.map {
                 BoostAutoConfigRow(title: boostKnobTitle($0), now: sw($0, now), new: sw($0, after), held: false)
             }
+    }
+
+    /// What differs between the managed settings before and after a run.
+    static func boostChanges(_ before: Preferences, _ after: Preferences) -> [BoostAutoConfigHistory.Change] {
+        func tranche(_ p: Preferences) -> Double { Double(truncating: p.boostV5TrancheThreshold as NSNumber) }
+        var changes = BoostAutoConfigKnob.doubleKnobs.map {
+            BoostAutoConfigHistory.Change(
+                setting: $0.rawValue, old: boostKnobValue($0, before), new: boostKnobValue($0, after)
+            )
+        }
+        changes.append(.init(setting: BoostAutoConfigHistory.trancheThreshold, old: tranche(before), new: tranche(after)))
+        changes += BoostAutoConfigKnob.booleanKnobs.map {
+            BoostAutoConfigHistory.Change(
+                setting: $0.rawValue, old: boostSwitch($0, before) ? 1 : 0, new: boostSwitch($0, after) ? 1 : 0
+            )
+        }
+        return changes.filter { abs($0.old - $0.new) > BoostV5AutoConfigApply.defaultEps }
+    }
+
+    /// Call before storing `next`: the stored preferences are the old values.
+    private func recordBoostAutoConfig(_ source: BoostAutoConfigHistory.Source, _ next: Preferences) {
+        BoostAutoConfigHistory.add(.init(
+            date: Date(), source: source, changes: Self.boostChanges(settingsManager.preferences, next)
+        ))
     }
 
     /// Whether Reset would change anything, compared on the values rather than their two-decimal display.
@@ -1324,6 +1353,7 @@ final class BaseAPSManager: APSManager, Injectable {
         defer { BoostRedriveStore.endRun() }
         let p = settingsManager.preferences
         let next = Self.boostResetPreferences(p)
+        recordBoostAutoConfig(.reset, next)
         settingsManager.preferences = next
         BoostRedriveStore.clearMovementLedgers()
         BoostRedriveStore.lastResetMs = Date().timeIntervalSince1970 * 1000
@@ -1389,6 +1419,7 @@ final class BaseAPSManager: APSManager, Injectable {
         for k in BoostAutoConfigKnob.allCases where !next.boostV5AutoConfigResolved.contains(k.rawValue) {
             next.boostV5AutoConfigResolved.append(k.rawValue)
         }
+        recordBoostAutoConfig(.setFromHistory, next)
         settingsManager.preferences = next
         for (k, v) in plan.written { BoostRedriveStore.recordWritten(k, v) }
         for k in BoostAutoConfigKnob.booleanKnobs where Self.boostSwitch(k, p) == Self.boostSwitch(k, stock) {
@@ -1429,7 +1460,9 @@ final class BaseAPSManager: APSManager, Injectable {
     /// Note the window differs from onboarding's 14 days. Two independent 14-day derivations of the
     /// same fortnight differ by 0.69 U [0.30, 1.17] on the confirmed cap, which is noise-dominated
     /// for tracking a drift.
-    @discardableResult private func redriveBoostAutoConfig(overrideHypoProtections: Bool = false) async -> [String] {
+    @discardableResult private func redriveBoostAutoConfig(
+        overrideHypoProtections: Bool = false, source: BoostAutoConfigHistory.Source = .weekly
+    ) async -> [String] {
         BoostRedriveStore.markRun(now: Date())
         do {
             let since = Date().addingTimeInterval(-Double(BoostRedriveStore.windowDays) * 86400)
@@ -1566,6 +1599,7 @@ final class BaseAPSManager: APSManager, Injectable {
                 debug(.loop, "BoostV5 re-derivation: \(knob.rawValue) → \(r.reason)")
                 switchLines.append("\(knob.rawValue): \(r.reason)")
             }
+            recordBoostAutoConfig(source, prefs)
             settingsManager.preferences = prefs
             for r in resolutions {
                 debug(.loop, "BoostV5 re-derivation: \(r.knob.rawValue) → \(r.reason)")
@@ -1846,6 +1880,7 @@ final class BaseAPSManager: APSManager, Injectable {
                 }
                 markResolved(.primerTbrFallback)
             }
+            recordBoostAutoConfig(.firstSetup, prefs)
             settingsManager.preferences = prefs // persists + notifies via SettingsManager.didSet
 
             // Log every classification verbatim so field diagnosis never needs inference

@@ -135,13 +135,13 @@ enum BoostLimit: String, CaseIterable {
     /// change on a screen are named, so brakes, the confirm hold and meal sizing have none.
     var settingWords: String? {
         switch self {
-        case .committedCap: return "setting: Committed cap (U)"
-        case .confirmedCap: return "setting: Confirmed cap (U)"
+        case .committedCap: return "setting: Committed cap"
+        case .confirmedCap: return "setting: Confirmed cap"
         // V6's IOB ceiling is min(Boost max IOB, Max IOB), so either can be the one that binds.
-        case .maxIobHeadroom: return "settings: Boost max IOB (U), or Maximum Insulin on Board (IOB) if lower"
-        case .cumulative60m: return "setting: Cumulative SMB cap / 60 min (U)"
-        case .nightMode: return "setting: Boost Night Mode"
-        case .recoveryTt: return "settings: SMB scale and Boost Bolus Cap (U)"
+        case .maxIobHeadroom: return "settings: Boost max IOB, or Maximum Insulin on Board (IOB) if lower"
+        case .cumulative60m: return "setting: Hourly SMB cap"
+        case .nightMode: return "setting: No SMBs near target"
+        case .recoveryTt: return "settings: SMB scale and Boost bolus cap"
         default: return nil
         }
     }
@@ -201,7 +201,7 @@ enum BoostRaise: String {
 
     func words(activityPct: Double) -> String {
         switch self {
-        case .inactivity: return "Raised to \(Int(activityPct.rounded()))% for low activity (setting: Inactivity profile %)"
+        case .inactivity: return "Raised to \(Int(activityPct.rounded()))% for low activity (setting: Activity States, Inactive)"
         case .brakeFloor: return "The brake floor raised it"
         case .velocityBudget: return "The high-glucose hold raised it"
         case .primerBolus,

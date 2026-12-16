@@ -489,7 +489,7 @@ enum BoostV5Adapter {
             lastBoundaryExitMs: sleep.lastBoundaryExitMs,
             holdMin: sleepBoundaryHoldMin
         )
-        // Boost › Boost off only when asleep: the window and winding down only time the detector; sleeping, or the
+        // Boost › Night & Sleep › Pause Boost, Only when asleep: the window and winding down only time the detector; sleeping, or the
         // hold after it, is what closes the gate. Only on a live reading: a stale one reads awake, and the window
         // decides then.
         let liveSleepReading = BoostActivityStore.shared.snapshot.map { $0.isFresh(at: clock) }

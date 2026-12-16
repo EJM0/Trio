@@ -5187,6 +5187,9 @@
         }
       }
     },
+    "–" : {
+
+    },
     "– –" : {
       "localizations" : {
         "bg" : {
@@ -7847,6 +7850,16 @@
         }
       }
     },
+    "* Not raised, because of time low in the last 14 days." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "* Nicht erhöht, wegen der Zeit in Hypos in den letzten 14 Tagen."
+          }
+        }
+      }
+    },
     "/" : {
       "localizations" : {
         "bg" : {
@@ -10010,6 +10023,17 @@
         }
       }
     },
+    "%@ bpm" : {
+      "comment" : "Heart rate in beats per minute",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bpm"
+          }
+        }
+      }
+    },
     "%@ cannot be activated again until it is edited: %@" : {
 
     },
@@ -11219,6 +11243,16 @@
         }
       }
     },
+    "%@ per hour" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pro Stunde"
+          }
+        }
+      }
+    },
     "%@ protein" : {
       "comment" : "Accessibility: treatments face",
       "extractionState" : "stale",
@@ -11380,6 +11414,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ stays active until %2$@ starts %3$@."
+          }
+        }
+      }
+    },
+    "%@ steps" : {
+      "comment" : "A number of steps walked",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Schritte"
           }
         }
       }
@@ -26131,6 +26176,26 @@
         }
       }
     },
+    "0: any." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0: beliebig."
+          }
+        }
+      }
+    },
+    "0: any. Above it the built-in states apply, so a hard walk still counts as exercise." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0: beliebig. Darüber gelten die eingebauten Zustände, sodass anstrengendes Gehen weiter als Sport zählt."
+          }
+        }
+      }
+    },
     "0.1 U and over" : {
       "comment" : "Name to display for the 0.1 U and over threshold in the bolus display settings.",
       "localizations" : {
@@ -29951,7 +30016,14 @@
       }
     },
     "30 days before" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Tage davor"
+          }
+        }
+      }
     },
     "43.21 U" : {
       "localizations" : {
@@ -32445,6 +32517,26 @@
     "A profile named %@ already exists." : {
 
     },
+    "A state raises Boost's target to the one set for it, on top of its percentage. It only raises, and a temp or override target you set stands. Off, only the percentages change insulin. Boost Active only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Zustand hebt das Ziel von Boost auf das für ihn gesetzte an, zusätzlich zu seinem Prozentwert. Er hebt nur an, und ein Ziel aus einem temporären Ziel oder Override von dir gilt weiter. Aus: Nur die Prozentwerte ändern das Insulin. Nur mit Boost Aktiv."
+          }
+        }
+      }
+    },
+    "A temp or override target above this pauses Boost. Default: 99 mg/dL (5.5 mmol/L)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein temporäres oder Override-Ziel über diesem Wert pausiert Boost. Standard: 99 mg/dL (5,5 mmol/L)."
+          }
+        }
+      }
+    },
     "A Temporary Target replaces the current Target Glucose specified in Therapy settings." : {
       "localizations" : {
         "bg" : {
@@ -34701,6 +34793,46 @@
         }
       }
     },
+    "Active in 5 min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv in 5 min"
+          }
+        }
+      }
+    },
+    "Active in 15 min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv in 15 min"
+          }
+        }
+      }
+    },
+    "Active in 30 min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv in 30 min"
+          }
+        }
+      }
+    },
+    "Active in 60 min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv in 60 min"
+          }
+        }
+      }
+    },
     "Active profile %@" : {
 
     },
@@ -34843,22 +34975,50 @@
       }
     },
     "Active with a high heart rate. Needs HR integration." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv mit hoher Herzfrequenz. Braucht die Herzfrequenz-Auswertung."
+          }
+        }
+      }
     },
     "Active: Boost drives the SMB." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv: Boost steuert die SMBs."
+          }
+        }
+      }
     },
     "Activity" : {
 
     },
     "Activity and Sleep" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivität und Schlaf"
+          }
+        }
+      }
     },
     "Activity map" : {
 
     },
     "Activity States" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivitätszustände"
+          }
+        }
+      }
     },
     "Activity target: %@" : {
 
@@ -39911,7 +40071,14 @@
       }
     },
     "Add State" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zustand hinzufügen"
+          }
+        }
+      }
     },
     "Add Temp Target" : {
       "localizations" : {
@@ -41368,8 +41535,15 @@
         }
       }
     },
-    "Adds a meal-aware SMB, its own dynamic ISF and activity and sleep sensing on top of oref." : {
-
+    "Adds a meal-aware SMB and activity and sleep sensing on top of oref." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergänzt oref um einen SMB, der Mahlzeiten erkennt, und um Aktivitäts- und Schlaferkennung."
+          }
+        }
+      }
     },
     "Adds Phone Battery" : {
       "extractionState" : "manual",
@@ -42964,6 +43138,16 @@
         }
       }
     },
+    "Adjustment history" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anpassungsverlauf"
+          }
+        }
+      }
+    },
     "Adjustment Tabs" : {
       "localizations" : {
         "bg" : {
@@ -43495,9 +43679,6 @@
         }
       }
     },
-    "Advanced Boost" : {
-
-    },
     "Advanced Target Adjustments" : {
       "comment" : "Headline ”Advanced Target Adjustments\"",
       "extractionState" : "manual",
@@ -43900,10 +44081,27 @@
 
     },
     "After Exercise" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach dem Sport"
+          }
+        }
+      }
     },
     "After the meal" : {
 
+    },
+    "Aggression" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggressivität"
+          }
+        }
+      }
     },
     "Agree and continue" : {
       "extractionState" : "manual",
@@ -46429,7 +46627,14 @@
 
     },
     "All of these must hold. Never while asleep." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles muss zutreffen. Nie im Schlaf."
+          }
+        }
+      }
     },
     "All Omnipod Types" : {
       "extractionState" : "stale",
@@ -46955,9 +47160,6 @@
       }
     },
     "All starts are paused." : {
-
-    },
-    "All values below are the ones set here." : {
 
     },
     "Allow" : {
@@ -49990,6 +50192,26 @@
         }
       }
     },
+    "Allow with a low temp target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit niedrigem temporärem Ziel erlauben"
+          }
+        }
+      }
+    },
+    "Allow with carbs on board" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit aktiven Kohlenhydraten erlauben"
+          }
+        }
+      }
+    },
     "Allow Without iPhone" : {
 
     },
@@ -51581,6 +51803,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "總是"
+          }
+        }
+      }
+    },
+    "Always bolus" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immer Bolus"
           }
         }
       }
@@ -55476,7 +55708,14 @@
       "comment" : "Watch stop reason: another device used the pod"
     },
     "Any" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beliebig"
+          }
+        }
+      }
     },
     "API secret" : {
       "comment" : "API secret in NS",
@@ -57462,6 +57701,16 @@
         }
       }
     },
+    "Applies the limit near target while you sleep too, not only in the night window. It begins 60 minutes before the window and lasts past its end while you are still asleep. Waking takes a higher heart rate and steps. Needs a heart-rate source such as a watch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Grenze nahe am Ziel gilt auch, während du schläfst, nicht nur im Nachtfenster. Sie beginnt 60 Minuten vor dem Fenster und gilt nach seinem Ende weiter, solange du noch schläfst. Als wach giltst du erst mit höherer Herzfrequenz und Schritten. Braucht eine Herzfrequenzquelle wie eine Uhr."
+          }
+        }
+      }
+    },
     "Applies To" : {
 
     },
@@ -57597,7 +57846,24 @@
       }
     },
     "Applies When" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gilt, wenn"
+          }
+        }
+      }
+    },
+    "Apply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernehmen"
+          }
+        }
+      }
     },
     "Apply a Temporary Target" : {
       "localizations" : {
@@ -60119,11 +60385,45 @@
         }
       }
     },
-    "Auto-config" : {
-
+    "Auto" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        }
+      }
     },
-    "Auto-config, caps, dynamic ISF" : {
-
+    "Auto-Config" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-Konfiguration"
+          }
+        }
+      }
+    },
+    "Auto-config is running now. Try again in a minute. Nothing was changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Auto-Konfiguration läuft gerade. Versuche es in einer Minute erneut. Nichts wurde geändert."
+          }
+        }
+      }
+    },
+    "Auto-config runs only with Boost Active." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Auto-Konfiguration läuft nur mit Boost Aktiv."
+          }
+        }
+      }
     },
     "Auto-sensitivity (Autosens) adjusts insulin delivery based on observed sensitivity or resistance." : {
       "localizations" : {
@@ -60785,6 +61085,16 @@
     },
     "Automatic dosing is off: nothing sent." : {
       "comment" : "Watch loop result"
+    },
+    "Automatic: auto-config chooses a temp basal, which can be withdrawn if the rise fades, if you go low more often, and otherwise a bolus. Always bolus: never a temp basal. Default: automatic." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch: Die Auto-Konfiguration wählt eine temporäre Basalrate, die sich zurücknehmen lässt, wenn der Anstieg abklingt, falls du häufiger zu niedrig bist, sonst einen Bolus. Immer Bolus: nie eine temporäre Basalrate. Standard: automatisch."
+          }
+        }
+      }
     },
     "Autosens" : {
       "localizations" : {
@@ -63813,6 +64123,16 @@
     },
     "Average of the Last 7 Days" : {
       "comment" : "Stats banner subtitle"
+    },
+    "Average of the last 15 min. 0: any." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durchschnitt der letzten 15 min. 0: beliebig."
+          }
+        }
+      }
     },
     "Average of the Last 24 Hours" : {
       "comment" : "Stats banner subtitle"
@@ -67548,6 +67868,16 @@
         }
       }
     },
+    "Base Engine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grundberechnung"
+          }
+        }
+      }
+    },
     "Based on SMB boluses from the last 24 hours." : {
 
     },
@@ -69004,6 +69334,26 @@
     "Below %@" : {
 
     },
+    "Below 100 % lowers insulin, above raises it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter 100 % senkt das Insulin, darüber erhöht es."
+          }
+        }
+      }
+    },
+    "Below 100 % lowers insulin." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter 100 % senkt das Insulin."
+          }
+        }
+      }
+    },
     "Below is the exact JSON object Trio would send right now. No glucose, insulin, carbs, credentials, or settings values are included." : {
       "localizations" : {
         "bg" : {
@@ -69261,6 +69611,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "低於範圍"
+          }
+        }
+      }
+    },
+    "Below target plus" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter Ziel plus"
+          }
+        }
+      }
+    },
+    "Below this many steps in an hour you count as inactive. Default: 500." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter so vielen Schritten in einer Stunde giltst du als inaktiv. Standard: 500."
           }
         }
       }
@@ -69527,9 +69897,6 @@
           }
         }
       }
-    },
-    "Biomarkers" : {
-
     },
     "Biometric accessory is missing or not connected. Please reconnect it and try again." : {
       "localizations" : {
@@ -75237,13 +75604,77 @@
       }
     },
     "Boost" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost"
+          }
+        }
+      }
+    },
+    "Boost at Night" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost in der Nacht"
+          }
+        }
+      }
+    },
+    "Boost bolus cap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost-Bolus-Limit"
+          }
+        }
+      }
     },
     "Boost insulin need" : {
 
     },
+    "Boost keeps dosing under a high temp or override target, for example for exercise. Off, such a target pauses Boost and Trio's standard SMBs continue. Default: off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost dosiert auch bei einem hohen temporären oder Override-Ziel weiter, zum Beispiel beim Sport. Aus: Ein solches Ziel pausiert Boost, und die normalen SMBs von Trio laufen weiter. Standard: aus."
+          }
+        }
+      }
+    },
+    "Boost max IOB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost Max IOB"
+          }
+        }
+      }
+    },
     "Boost Mode" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost-Modus"
+          }
+        }
+      }
+    },
+    "Boost scale" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost-Faktor"
+          }
+        }
+      }
     },
     "Boost SMB limits" : {
 
@@ -75252,7 +75683,14 @@
 
     },
     "Boost's auto-config settings go back to their factory defaults until the next loop sets them from your history." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die verwalteten Einstellungen von Boost gehen auf ihre Standardwerte zurück, bis der nächste Loop sie aus deinem Verlauf setzt."
+          }
+        }
+      }
     },
     "Bottom target" : {
       "comment" : "Bottom target temp",
@@ -75518,6 +75956,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下限值"
+          }
+        }
+      }
+    },
+    "Brake floor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untergrenze der Bremsen"
+          }
+        }
+      }
+    },
+    "Brakes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bremsen"
           }
         }
       }
@@ -76060,7 +76518,14 @@
       }
     },
     "Built-In States" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingebaute Zustände"
+          }
+        }
+      }
     },
     "By default, Trio collects crash reports and other anonymized data related to errors, exceptions, and overall app performance." : {
       "extractionState" : "stale",
@@ -84975,7 +85440,14 @@
       }
     },
     "Change" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderung"
+          }
+        }
+      }
     },
     "Change CR" : {
       "extractionState" : "manual",
@@ -92168,6 +92640,16 @@
         }
       }
     },
+    "Committed cap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit bei laufender Mahlzeit"
+          }
+        }
+      }
+    },
     "Companion (Default):" : {
 
     },
@@ -94955,6 +95437,16 @@
         }
       }
     },
+    "Confirm sooner" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Früher bestätigen"
+          }
+        }
+      }
+    },
     "Confirm to apply override '%@'" : {
       "localizations" : {
         "bg" : {
@@ -95211,6 +95703,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "確認應用臨時目標 '%@'"
+          }
+        }
+      }
+    },
+    "Confirmed cap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit bei bestätigter Mahlzeit"
+          }
+        }
+      }
+    },
+    "Confirms a meal in one loop when glucose rises fast and keeps speeding up, so fast carbs are covered about 15 minutes earlier. Only while you are awake and not exercising. Off, Boost watches first, then confirms." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätigt eine Mahlzeit in einem Loop, wenn der Glukosewert schnell und immer schneller steigt, sodass schnelle Kohlenhydrate etwa 15 Minuten früher abgedeckt sind. Nur wenn du wach bist und keinen Sport machst. Aus: Boost beobachtet erst und bestätigt dann."
+          }
+        }
+      }
+    },
+    "Confirms a meal one loop sooner when its signal is strong twice in a row. The dose is the same, only earlier. It sometimes doses for a rise that would have faded, so auto-config turns it on only if you rarely go low. Default: off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätigt eine Mahlzeit einen Loop früher, wenn ihr Signal zweimal in Folge stark ist. Die Dosis ist dieselbe, nur früher. Manchmal wird so für einen Anstieg dosiert, der abgeklungen wäre, deshalb schaltet die Auto-Konfiguration es nur ein, wenn du selten zu niedrig bist. Standard: aus."
           }
         }
       }
@@ -99324,7 +99846,14 @@
       }
     },
     "Counts as exercise" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zählt als Sport"
+          }
+        }
+      }
     },
     "CR" : {
       "comment" : "Option for Carb Ratio",
@@ -102902,7 +103431,14 @@
       }
     },
     "Cycling" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radfahren"
+          }
+        }
+      }
     },
     "d" : {
       "comment" : "Abbreviation for Days",
@@ -103432,6 +103968,16 @@
     },
     "Daily goals will appear here once glucose data is available." : {
 
+    },
+    "Daily Life" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alltag"
+          }
+        }
+      }
     },
     "Dana(RS/-i)" : {
       "extractionState" : "stale",
@@ -106860,6 +107406,16 @@
         }
       }
     },
+    "Decision of the loop at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entscheidung des Loops um %@"
+          }
+        }
+      }
+    },
     "Decrease sensitivity when glucose is below target if a manual Temp Target < %@ %@ is set." : {
       "localizations" : {
         "bg" : {
@@ -107122,6 +107678,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "預設"
+          }
+        }
+      }
+    },
+    "Default %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard %@"
           }
         }
       }
@@ -116630,7 +117196,15 @@
 
     },
     "Delivered" : {
-      "comment" : "Watch history detail: pump confirmed the dose"
+      "comment" : "Watch history detail: pump confirmed the dose",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgegeben"
+          }
+        }
+      }
     },
     "delivering" : {
       "comment" : "Watch history: bolus still being delivered"
@@ -126680,17 +127254,51 @@
         }
       }
     },
+    "Done. Boost now uses the new values; the old values are in the Now column." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertig. Boost verwendet jetzt die neuen Werte; die alten stehen in der Spalte Jetzt."
+          }
+        }
+      }
+    },
+    "Done. Raised values are back at their defaults; the old values are in the Now column. You can now use Set from history." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fertig. Erhöhte Werte sind wieder auf dem Standard; die alten Werte stehen in der Spalte Jetzt. Du kannst nun Aus dem Verlauf setzen verwenden."
+          }
+        }
+      }
+    },
     "Doorbell" : {
 
+    },
+    "Dose Limits" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosislimits"
+          }
+        }
+      }
     },
     "Doses cannot be changed. Your iPhone gets them when it connects." : {
       "comment" : "Watch history detail: watch doses"
     },
     "Dosing" : {
-
-    },
-    "Dosing (advanced)" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosierung"
+          }
+        }
+      }
     },
     "Dosing Mode" : {
       "localizations" : {
@@ -127745,7 +128353,14 @@
       }
     },
     "Driving" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autofahren"
+          }
+        }
+      }
     },
     "Drop in 5 Minutes" : {
 
@@ -130507,6 +131122,26 @@
     "Each scheduled switch needs its own id." : {
 
     },
+    "Early Primer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Früher Primer"
+          }
+        }
+      }
+    },
+    "Early primer ceiling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obergrenze für den frühen Primer"
+          }
+        }
+      }
+    },
     "Eating now" : {
       "comment" : "Text for the \"Eating now\" button on the meal-time reminder countdown alert.",
       "isCommentAutoGenerated" : true
@@ -131714,7 +132349,14 @@
       }
     },
     "Effect" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirkung"
+          }
+        }
+      }
     },
     "Electronic" : {
       "comment" : "Themed alarm sound catalog for electronic sounds.",
@@ -143511,7 +144153,14 @@
       }
     },
     "Eventual BG" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erwarteter Glukosewert"
+          }
+        }
+      }
     },
     "Eventual glucose" : {
       "comment" : "A label displayed under the loop status icon",
@@ -144327,6 +144976,36 @@
         }
       }
     },
+    "Every managed setting that gives more insulin than its default, raised by you or by auto-config, goes back to its default. Lowered settings stay. Nothing changes until you tap Reset. Export your settings first if you may want your current values back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede verwaltete Einstellung, die mehr Insulin gibt als ihr Standardwert, ob von dir oder der Auto-Konfiguration erhöht, geht auf den Standardwert zurück. Gesenkte Einstellungen bleiben. Nichts ändert sich, bis du auf Zurücksetzen tippst. Exportiere vorher deine Einstellungen, wenn du die jetzigen Werte vielleicht zurückhaben willst."
+          }
+        }
+      }
+    },
+    "Every managed setting that is at its default is set from your last 14 days. The others stay, except an Hourly SMB cap that auto-config set, which follows the new caps. While you go low more often than auto-config's limit, the meal caps and the Hourly SMB cap are not raised from their defaults; the Boost bolus cap and the primer are. Max IOB and Boost max IOB do not change. Nothing changes until you tap Apply." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede verwaltete Einstellung auf ihrem Standardwert wird aus deinen letzten 14 Tagen gesetzt. Die anderen bleiben, außer einem SMB-Limit pro Stunde, das die Auto-Konfiguration gesetzt hat: Es folgt den neuen Limits. Solange du häufiger zu niedrig bist, als die Auto-Konfiguration erlaubt, werden die Mahlzeitenlimits und das SMB-Limit pro Stunde nicht über den Standard erhöht, das Boost-Bolus-Limit und der Primer schon. Max IOB und Boost Max IOB ändern sich nicht. Nichts ändert sich, bis du auf Übernehmen tippst."
+          }
+        }
+      }
+    },
+    "Every raised value goes back to its default. Boost doses with these values from the next loop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder erhöhte Wert geht auf den Standardwert zurück. Boost dosiert ab dem nächsten Loop damit."
+          }
+        }
+      }
+    },
     "Everything you enter here can be adjusted later in the app." : {
       "localizations" : {
         "bg" : {
@@ -144732,7 +145411,14 @@
 
     },
     "Exercise" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sport"
+          }
+        }
+      }
     },
     "Exercise Mode" : {
       "comment" : "Headline \"Exercise Mode\"",
@@ -145144,6 +145830,36 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "EXPERIMENTAL FEATURE! Enables new, fully Swift-based algorithm version."
+          }
+        }
+      }
+    },
+    "Experimental: gives part of the confirmed meal dose at once and holds the rest for ten minutes, released only if the rise goes on. It can only give less insulin, never more. Default: off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentell: gibt einen Teil der Dosis einer bestätigten Mahlzeit sofort und hält den Rest zehn Minuten zurück; er wird nur freigegeben, wenn der Anstieg weitergeht. Es kann nur weniger Insulin geben, nie mehr. Standard: aus."
+          }
+        }
+      }
+    },
+    "Experimental: learns your usual meal times from the meals Boost detects and lowers the target shortly before them, so insulin is working when the carbs arrive. Exercise, the recovery after it, the night and a temp or override target of yours go first. Boost Active only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentell: lernt deine üblichen Essenszeiten aus den Mahlzeiten, die Boost erkennt, und senkt das Ziel kurz davor, damit das Insulin wirkt, wenn die Kohlenhydrate kommen. Sport, die Erholung danach, die Nacht und ein Ziel aus einem temporären Ziel oder Override von dir haben Vorrang. Nur mit Boost Aktiv."
+          }
+        }
+      }
+    },
+    "Expert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experte"
           }
         }
       }
@@ -150162,6 +150878,16 @@
         }
       }
     },
+    "Fast-carb confirm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnelle Kohlenhydrate sofort bestätigen"
+          }
+        }
+      }
+    },
     "Fat" : {
       "comment" : "Watch history detail: fat entered with the carbs",
       "localizations" : {
@@ -152140,7 +152866,14 @@
       }
     },
     "Few steps in the last hour. Above 100 % adds insulin." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenige Schritte in der letzten Stunde. Über 100 % gibt mehr Insulin."
+          }
+        }
+      }
     },
     "Fill in any of these so the team can follow up with you." : {
 
@@ -153727,8 +154460,35 @@
         }
       }
     },
+    "First part" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erster Teil"
+          }
+        }
+      }
+    },
     "First pass" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erster Durchgang"
+          }
+        }
+      }
+    },
+    "First set-up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersteinrichtung"
+          }
+        }
+      }
     },
     "Fix now by turning Notifications ON." : {
       "extractionState" : "stale",
@@ -153863,6 +154623,16 @@
     },
     "Flutter" : {
 
+    },
+    "Follow sleep detection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlaferkennung folgen"
+          }
+        }
+      }
     },
     "Follower" : {
 
@@ -155560,6 +156330,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "適用於需要立即注意的情況。這類通知可突破靜音模式、勿擾模式與任何已啟用的專注模式。範例：幫浦故障、阻塞，或 Trio 長時間未進行閉環控制。提醒：如果你這個版本的 Trio 具有 Apple 的「重要通知」權限，iOS 會播放其內建的重要通知音效，你為此警示類別所選的音效將被忽略。"
+          }
+        }
+      }
+    },
+    "For the exercise zones. A common estimate is 220 minus your age. Default: 180 bpm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für die Trainingszonen. Eine übliche Schätzung ist 220 minus dein Alter. Standard: 180 bpm."
           }
         }
       }
@@ -158205,6 +158985,46 @@
         }
       }
     },
+    "From Apple Health" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Apple Health"
+          }
+        }
+      }
+    },
+    "From Apple Health, the active, inactive and lie-in steps come from your last 28 days and are worked out again each week." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Apple Health: Die Schrittgrenzen für aktiv, inaktiv und das Ausschlafen kommen aus deinen letzten 28 Tagen und werden jede Woche neu berechnet."
+          }
+        }
+      }
+    },
+    "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Apple Health: Die Werte kommen aus deinen letzten 28 Tagen, der Median des Ruhepulses und das 90. Perzentil der Tageshöchstwerte, jede Woche neu berechnet."
+          }
+        }
+      }
+    },
+    "From this many steps in %lld minutes you count as active. Default: %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ab so vielen Schritten in %1$lld Minuten giltst du als aktiv. Standard: %2$lld."
+          }
+        }
+      }
+    },
     "From your iPhone, before Start" : {
       "comment" : "Watch history: divider"
     },
@@ -159802,6 +160622,16 @@
       "comment" : "The name of the app.",
       "isCommentAutoGenerated" : true
     },
+    "Gentler" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sanfter"
+          }
+        }
+      }
+    },
     "Get Started" : {
       "localizations" : {
         "bg" : {
@@ -160322,6 +161152,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "授予 Apple 健康寫入權限"
+          }
+        }
+      }
+    },
+    "Gives a small dose, up to 0.5 U and within the Committed cap, while you are above 180 mg/dL and oref sees no need for more insulin. Not while the high is already easing, while you sleep or after a low. It works under the same time-below-range limits as the Brake floor. Default: off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gibt eine kleine Dosis, bis 0,5 U und innerhalb des Limits bei laufender Mahlzeit, solange du über 180 mg/dL bist und oref keinen weiteren Insulinbedarf sieht. Nicht, wenn der hohe Wert schon nachlässt, du schläfst oder nach einer Hypo. Es gelten dieselben Grenzen für die Zeit in Hypos wie bei der Untergrenze der Bremsen. Standard: aus."
           }
         }
       }
@@ -168862,7 +169702,14 @@
       }
     },
     "Hard gate" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Harte Sperre"
+          }
+        }
+      }
     },
     "Hard Saw Wave" : {
       "comment" : "Name of the hard saw wave sound.",
@@ -169431,8 +170278,25 @@
         }
       }
     },
-    "Health %@" : {
-
+    "Health" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Health"
+          }
+        }
+      }
+    },
+    "Health has too few nights yet, so sleep detection uses the hours above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Health sind noch zu wenige Nächte, deshalb nutzt die Schlaferkennung die Zeiten oben."
+          }
+        }
+      }
     },
     "Heard %@ ago" : {
       "comment" : "Watch status: when the watch last heard the pump"
@@ -169588,6 +170452,12 @@
     },
     "Heart rate calibrated %@ from %lld days: resting %lld, max %lld." : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz kalibriert %1$@ aus %2$lld Tagen: Ruhe %3$lld, Maximum %4$lld."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
@@ -169596,20 +170466,78 @@
         }
       }
     },
+    "Heart rate off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz aus"
+          }
+        }
+      }
+    },
+    "Heart rate on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz an"
+          }
+        }
+      }
+    },
     "Heart rate up" : {
 
     },
     "Heart rate, at least" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz, mindestens"
+          }
+        }
+      }
     },
     "Heart rate, at most" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz, höchstens"
+          }
+        }
+      }
     },
     "Heart rate: calibrated the next time the iPhone is unlocked." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz: wird beim nächsten Entsperren des iPhones kalibriert."
+          }
+        }
+      }
     },
-    "Heart rate: fewer than %lld days in Health yet, so the values below stay." : {
-
+    "Heart rate: fewer than %lld days in Health yet, so the values stay as they are." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz: noch weniger als %lld Tage in Health, deshalb bleiben die Werte, wie sie sind."
+          }
+        }
+      }
+    },
+    "Heart-rate values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz-Werte"
+          }
+        }
+      }
     },
     "Heartbeat" : {
 
@@ -172494,7 +173422,14 @@
       }
     },
     "High heart rate with few steps. Needs HR integration." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hohe Herzfrequenz bei wenigen Schritten. Braucht die Herzfrequenz-Auswertung."
+          }
+        }
+      }
     },
     "High Limit" : {
       "localizations" : {
@@ -172764,8 +173699,25 @@
         }
       }
     },
-    "High Temp Target" : {
-
+    "High target starts above" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hohes Ziel ab über"
+          }
+        }
+      }
+    },
+    "High Targets" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hohe Ziele"
+          }
+        }
+      }
     },
     "High Temp Target Raises Sensitivity" : {
       "comment" : "High Temp Target Raises Sensitivity",
@@ -173154,6 +174106,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "高門檻值"
+          }
+        }
+      }
+    },
+    "High-glucose hold" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosis bei hohem Glukosewert"
           }
         }
       }
@@ -173556,6 +174518,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將您的 iPhone 頂部靠近感應器以進行配對"
+          }
+        }
+      }
+    },
+    "Holds back meal detection and the pre-meal target, and starts the recovery after exercise when it ends." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält die Mahlzeitenerkennung und das Ziel vor dem Essen zurück und startet am Ende die Erholung nach dem Sport."
           }
         }
       }
@@ -174622,6 +175594,16 @@
         }
       }
     },
+    "Hourly SMB cap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SMB-Limit pro Stunde"
+          }
+        }
+      }
+    },
     "hours" : {
       "comment" : "hours of duration of insulin activity",
       "extractionState" : "manual",
@@ -175160,6 +176142,36 @@
         }
       }
     },
+    "How long after the night window Boost stays paused while you are still in bed. With an end of 07:00 and 2 hours, until 09:00 at the latest. 0 turns it off; sleep detection can still extend the night. Default: 2 hours." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie lange Boost nach dem Nachtfenster pausiert bleibt, solange du noch im Bett bist. Bei einem Ende um 07:00 und 2 Stunden bis spätestens 09:00. 0 schaltet es aus; die Schlaferkennung kann die Nacht trotzdem verlängern. Standard: 2 Stunden."
+          }
+        }
+      }
+    },
+    "How long before a usual meal the lower target begins. It ends 45 minutes before the meal. Default: 60 minutes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie lange vor einer üblichen Mahlzeit das niedrigere Ziel beginnt. Es endet 45 Minuten vor dem Essen. Standard: 60 Minuten."
+          }
+        }
+      }
+    },
+    "How long the recovery lasts after exercise ends. Evidence supports 1 to 4 hours; 2 hours cover the time of highest risk (Riddell et al.). Default: 2 hours." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie lange die Erholung nach dem Sport dauert. Studien stützen 1 bis 4 Stunden; 2 Stunden decken die Zeit mit dem höchsten Risiko ab (Riddell et al.). Standard: 2 Stunden."
+          }
+        }
+      }
+    },
     "How many grams of carbs?" : {
       "localizations" : {
         "bg" : {
@@ -175547,6 +176559,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "蛋白質多少公克？"
+          }
+        }
+      }
+    },
+    "How much of the Boost bolus cap and Boost scale is left during the recovery. Default: half." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie viel vom Boost-Bolus-Limit und vom Boost-Faktor in der Erholung bleibt. Standard: die Hälfte."
+          }
+        }
+      }
+    },
+    "How much of the insulin required Boost's base engine gives as an SMB. Default: 50." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie viel vom Insulinbedarf die Grundberechnung von Boost als SMB gibt. Standard: 50."
+          }
+        }
+      }
+    },
+    "How much of the meal dose is given at once. The rest is held." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie viel der Mahlzeitendosis sofort gegeben wird. Der Rest wird zurückgehalten."
+          }
+        }
+      }
+    },
+    "How strongly Boost holds back when it expects a low. Raise it towards 2.0 for hypo unawareness or after a recent severe low. Range 1.0 to 2.0." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie stark Boost sich zurückhält, wenn es eine Hypo erwartet. Erhöhe den Wert Richtung 2,0 bei Hypo-Wahrnehmungsstörung oder nach einer schweren Hypo. Bereich 1,0 bis 2,0."
           }
         }
       }
@@ -175943,6 +176995,16 @@
         }
       }
     },
+    "HR integration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz-Auswertung"
+          }
+        }
+      }
+    },
     "https://triodocs.org/startup-guide" : {
       "localizations" : {
         "bg" : {
@@ -176081,8 +177143,25 @@
       "comment" : "The vertical axis label in the GRI risk grid.",
       "isCommentAutoGenerated" : true
     },
+    "Hypo Caution" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hypo-Vorsicht"
+          }
+        }
+      }
+    },
     "Hypo risk" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hypo-Risiko"
+          }
+        }
+      }
     },
     "Hypoglycemia %@, hyperglycemia %@" : {
       "localizations" : {
@@ -182422,8 +183501,45 @@
         }
       }
     },
+    "In the night window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Nachtfenster"
+          }
+        }
+      }
+    },
+    "In the night window: Boost is off for all of it, and outside it while you are read as asleep. Only when asleep: the window just tells the sleep detection when to look, from 90 minutes before its start. You are read as asleep with a heart rate near resting, or none for 30 minutes, and under 50 steps in 15 minutes, once that holds for 10 minutes. Sitting still over a late meal can count as sleep. Default: in the night window." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Nachtfenster: Boost ist die ganze Zeit aus, und außerhalb, solange du als schlafend erkannt wirst. Nur im Schlaf: Das Fenster sagt der Schlaferkennung nur, wann sie suchen soll, ab 90 Minuten vor seinem Beginn. Als schlafend giltst du mit einer Herzfrequenz nahe dem Ruhepuls, oder 30 Minuten ohne eine, und unter 50 Schritten in 15 Minuten, sobald das 10 Minuten anhält. Auch ruhiges Sitzen bei einem späten Essen kann als Schlaf gelten. Standard: im Nachtfenster."
+          }
+        }
+      }
+    },
     "Inactive" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inaktiv"
+          }
+        }
+      }
+    },
+    "Inactive in 60 min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inaktiv in 60 min"
+          }
+        }
+      }
     },
     "Include" : {
       "comment" : "A heading for the list of charts to include in the report.",
@@ -184280,9 +185396,6 @@
       "comment" : "Title of an alert that appears when the user's pod or patch delivered more insulin than the watch recorded.",
       "isCommentAutoGenerated" : true
     },
-    "Insulin and carbs on board are from its loop at %@." : {
-      "comment" : "Treatments while Trio on Watch runs; the value is a time"
-    },
     "Insulin Chart Type" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -184834,7 +185947,14 @@
       }
     },
     "Insulin Need" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insulinbedarf"
+          }
+        }
+      }
     },
     "Insulin on board" : {
       "localizations" : {
@@ -190325,9 +191445,6 @@
         }
       }
     },
-    "Its hours and the sleep that moves them are under Biomarkers." : {
-
-    },
     "Its profile was not imported." : {
 
     },
@@ -190463,6 +191580,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請注意：如果您在完成入門之前強制關閉應用程式，您的進度將不會被保存。"
+          }
+        }
+      }
+    },
+    "Keep Boost on with high targets" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost bei hohen Zielen anlassen"
           }
         }
       }
@@ -190769,6 +191896,16 @@
     "Keep your watch close to the pod. Trio keeps trying." : {
       "comment" : "Watch alert body when the pod can't be reached"
     },
+    "Keeps Boost's brakes together from cutting a meal dose below a quarter while glucose is above 160 mg/dL and expected to stay above target. The caps and hard stops still apply. It adds insulin, so it works only while your last 14 days were below 63 mg/dL for under 2.0 % and below 70 mg/dL for under 3.5 % of the time. Default: off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verhindert, dass die Bremsen von Boost zusammen eine Mahlzeitendosis unter ein Viertel kürzen, solange der Glukosewert über 160 mg/dL liegt und voraussichtlich über dem Ziel bleibt. Limits und harte Stopps gelten weiter. Es gibt mehr Insulin und wirkt deshalb nur, solange du in den letzten 14 Tagen unter 2,0 % der Zeit unter 63 mg/dL und unter 3,5 % unter 70 mg/dL warst. Standard: aus."
+          }
+        }
+      }
+    },
     "Large" : {
       "comment" : "Live Activity glucose reading font size"
     },
@@ -191042,7 +192179,14 @@
       "comment" : "Home stats panel range option"
     },
     "Last 5 days" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte 5 Tage"
+          }
+        }
+      }
     },
     "last 7 days" : {
       "comment" : "Stats banner scope"
@@ -191194,7 +192338,14 @@
       }
     },
     "Last Boost Run" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzter Boost-Lauf"
+          }
+        }
+      }
     },
     "Last contact" : {
 
@@ -192270,6 +193421,16 @@
         }
       }
     },
+    "Last run %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Berechnung %@"
+          }
+        }
+      }
+    },
     "Last sent on" : {
 
     },
@@ -192548,9 +193709,6 @@
           }
         }
       }
-    },
-    "Latest Boost cycle" : {
-
     },
     "Latest dev: %@" : {
       "localizations" : {
@@ -193332,14 +194490,54 @@
         }
       }
     },
-    "Learned from the last 60 days, updated twice a day. A day needs 3 workouts at a similar time, the last within 3 weeks. Only workouts with vigorous exercise count, which needs HR integration." : {
-
+    "Learn sleep times from Health" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlafzeiten aus Health lernen"
+          }
+        }
+      }
+    },
+    "Learned from the last 60 days, updated twice a day. A day needs 3 workouts at a similar time, the last within 3 weeks. Only workouts with vigorous exercise or an own state that counts as exercise are used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelernt aus den letzten 60 Tagen, zweimal täglich aktualisiert. Ein Wochentag braucht 3 Trainings zu ähnlicher Zeit, das letzte innerhalb von 3 Wochen. Es zählen nur Trainings mit intensivem Sport oder einem eigenen Zustand, der als Sport zählt."
+          }
+        }
+      }
+    },
+    "Learned from the meals Boost detected outside the night in the last 60 days. A time needs at least 6 meals on 4 days." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelernt aus den Mahlzeiten, die Boost in den letzten 60 Tagen außerhalb der Nacht erkannt hat. Eine Zeit braucht mindestens 6 Mahlzeiten an 4 Tagen."
+          }
+        }
+      }
     },
     "Learned times move the configured night by at most 90 minutes, the end only later. The Apple Watch (Settings › Watch › Apple Watch) fills in for Health while the iPhone is locked; the iPhone pedometer and a Boost Garmin face are only logged." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelernte Zeiten verschieben die eingestellte Nacht um höchstens 90 Minuten, das Ende nur nach hinten. Die Apple Watch (Einstellungen › Uhr › Apple Watch) springt für Health ein, solange das iPhone gesperrt ist; der Schrittzähler des iPhones und ein Boost-Zifferblatt auf der Garmin werden nur protokolliert."
+          }
+        }
+      }
     },
     "Learning, %lld of %lld" : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lernt, %1$lld von %2$lld"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
@@ -193480,6 +194678,16 @@
     },
     "Length" : {
 
+    },
+    "Less insulin" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weniger Insulin"
+          }
+        }
+      }
     },
     "less than a minute" : {
       "comment" : "Accessibility: a duration under one minute"
@@ -193741,6 +194949,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "讓我們通過幾個快速步驟，確保 Trio 對您運行最佳。"
+          }
+        }
+      }
+    },
+    "Lets this one run give more insulin although you go low more often than its limit allows: higher caps and aggression, lower hypo caution, Confirm sooner and Fast-carb confirm. Every value stays inside its own limits, and the automatic runs keep the protection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt diesen einen Lauf mehr Insulin geben, obwohl du häufiger zu niedrig bist, als seine Grenze erlaubt: höhere Limits und Aggressivität, weniger Hypo-Vorsicht, Früher bestätigen und Schnelle Kohlenhydrate sofort bestätigen. Jeder Wert bleibt in seinen eigenen Grenzen, und die automatischen Läufe behalten den Schutz."
           }
         }
       }
@@ -194564,6 +195782,36 @@
     },
     "Lie-in" : {
 
+    },
+    "Lie-In" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschlafen"
+          }
+        }
+      }
+    },
+    "Lie-in ends at" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschlafen endet ab"
+          }
+        }
+      }
+    },
+    "Lie-in up to" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschlafen bis zu"
+          }
+        }
+      }
     },
     "Light" : {
       "localizations" : {
@@ -200240,9 +201488,6 @@
     "Loop Age" : {
       "comment" : "Minutes since the last loop"
     },
-    "Loop at %@" : {
-
-    },
     "Loop at %@ couldn't reach the pump." : {
       "comment" : "Watch status: last cycle didn't confirm the pump"
     },
@@ -204990,6 +206235,16 @@
         }
       }
     },
+    "Lower target before meals" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor Mahlzeiten senken"
+          }
+        }
+      }
+    },
     "Lower target glucose when Autosens Ratio is greater than 1." : {
       "localizations" : {
         "bg" : {
@@ -205116,6 +206371,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "當自動敏感度調整比例大於 1 時，降低目標血糖。"
+          }
+        }
+      }
+    },
+    "Lowers Boost's doses and raises the target for a while after exercise, against delayed lows. It sets a temp target unless you have a temp target or override running. Boost stays on under it, with every SMB held to the Boost bolus cap times the SMB scale. Boost Active only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senkt nach dem Sport eine Zeit lang die Dosen von Boost und hebt das Ziel an, gegen verzögerte Hypos. Es setzt ein temporäres Ziel, außer bei dir läuft schon ein temporäres Ziel oder Override. Boost bleibt dabei an, und jeder SMB ist auf das Boost-Bolus-Limit mal SMB-Anteil begrenzt. Nur mit Boost Aktiv."
           }
         }
       }
@@ -205906,6 +207171,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "管理 iOS 偏好設定"
+          }
+        }
+      }
+    },
+    "Managed settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwaltete Einstellungen"
           }
         }
       }
@@ -207625,7 +208900,14 @@
       }
     },
     "Many steps, or running or cycling." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viele Schritte, oder Laufen oder Radfahren."
+          }
+        }
+      }
     },
     "Mark Stale After" : {
 
@@ -210530,6 +211812,16 @@
         }
       }
     },
+    "Max IOB %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Max IOB %@"
+          }
+        }
+      }
+    },
     "Max IOB is 0 U" : {
       "localizations" : {
         "bg" : {
@@ -212899,6 +214191,16 @@
         }
       }
     },
+    "Maximum heart rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximalpuls"
+          }
+        }
+      }
+    },
     "Maximum Insulin on Board (IOB)" : {
       "comment" : "Max IOB",
       "localizations" : {
@@ -213818,8 +215120,25 @@
     "Meal confirmed" : {
 
     },
+    "Meal Detection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeitenerkennung"
+          }
+        }
+      }
+    },
     "Meal likely" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeit wahrscheinlich"
+          }
+        }
+      }
     },
     "Meal macronutrients bar chart" : {
       "localizations" : {
@@ -214222,7 +215541,14 @@
       }
     },
     "Meal state" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeitenstatus"
+          }
+        }
+      }
     },
     "Meal statistics will appear here once data is available." : {
       "localizations" : {
@@ -214763,6 +216089,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "餐點"
+          }
+        }
+      }
+    },
+    "Measured on waking, before getting up. The exercise zones and the sleep detection use it. Default: 60 bpm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Aufwachen gemessen, vor dem Aufstehen. Die Trainingszonen und die Schlaferkennung verwenden ihn. Standard: 60 bpm."
           }
         }
       }
@@ -218711,6 +220047,16 @@
         }
       }
     },
+    "Minimum duration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestdauer"
+          }
+        }
+      }
+    },
     "Minimum duration in minutes for new SMB since last SMB or manual bolus" : {
       "comment" : "\"SMB Interval\"",
       "extractionState" : "manual",
@@ -221381,6 +222727,16 @@
         }
       }
     },
+    "More careful" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorsichtiger"
+          }
+        }
+      }
+    },
     "More information" : {
       "localizations" : {
         "bg" : {
@@ -221643,6 +222999,16 @@
     },
     "More information about Glucose Reading Font" : {
 
+    },
+    "More insulin" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr Insulin"
+          }
+        }
+      }
     },
     "More options" : {
       "extractionState" : "manual",
@@ -221915,13 +223281,30 @@
       }
     },
     "Motion" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegung"
+          }
+        }
+      }
     },
     "Motion & Fitness access" : {
 
     },
     "Motion sensor (live)" : {
 
+    },
+    "Multiplies the doses of Boost's base engine, together with the activity percentage. From 3 on, its tiers for unannounced meals (3 and 4) are off. Default: 1.0." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Multipliziert die Dosen der Grundberechnung von Boost, zusammen mit dem Aktivitätsprozentwert. Ab 3 sind ihre Stufen für nicht angekündigte Mahlzeiten (3 und 4) aus. Standard: 1,0."
+          }
+        }
+      }
     },
     "Multiply the average SMB bolus by this factor to set the label cutoff." : {
 
@@ -222588,7 +223971,24 @@
       }
     },
     "Never applies: no condition set" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gilt nie: keine Bedingung gesetzt"
+          }
+        }
+      }
+    },
+    "New" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu"
+          }
+        }
+      }
     },
     "NEW" : {
       "extractionState" : "stale",
@@ -223381,7 +224781,14 @@
       }
     },
     "New state" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Zustand"
+          }
+        }
+      }
     },
     "Next" : {
       "localizations" : {
@@ -223646,6 +225053,16 @@
     "Next period" : {
 
     },
+    "Next run" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächste Berechnung"
+          }
+        }
+      }
+    },
     "Next: %@ starts %@." : {
       "localizations" : {
         "en" : {
@@ -223659,11 +225076,35 @@
     "Night" : {
 
     },
-    "Night Mode" : {
-
+    "Night & Sleep" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nacht & Schlaf"
+          }
+        }
+      }
     },
-    "Night mode itself and its BG offset are under General." : {
-
+    "Night end" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende der Nacht"
+          }
+        }
+      }
+    },
+    "Night Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachtmodus"
+          }
+        }
+      }
     },
     "Night only" : {
       "comment" : "A label for \"Night only\".",
@@ -223792,6 +225233,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "僅夜間"
+          }
+        }
+      }
+    },
+    "Night start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginn der Nacht"
           }
         }
       }
@@ -223928,20 +225379,24 @@
       }
     },
     "Night window" : {
-
-    },
-    "Night window %@–%@, from %@." : {
       "localizations" : {
-        "en" : {
+        "de" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Night window %1$@–%2$@, from %3$@."
+            "state" : "translated",
+            "value" : "Nachtfenster"
           }
         }
       }
     },
-    "Night window: Health has too few nights yet, so the hours set below apply." : {
-
+    "Night Window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachtfenster"
+          }
+        }
+      }
     },
     "Nightscout" : {
       "localizations" : {
@@ -225523,14 +226978,28 @@
     "No boluses in the last 6 hours." : {
       "comment" : "Watch recent doses, empty"
     },
-    "No Boost cycle since Trio started, or none in the last 30 minutes." : {
-
-    },
     "No Boost run yet. Boost runs while Boost Mode is Shadow or Active." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch kein Boost-Lauf. Boost läuft, wenn der Boost-Modus Shadow oder Aktiv ist."
+          }
+        }
+      }
     },
     "No carbs in the last 6 hours." : {
       "comment" : "Watch history, no carb entries"
+    },
+    "No change" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Änderung"
+          }
+        }
+      }
     },
     "no change" : {
 
@@ -227253,6 +228722,16 @@
     "No heart rate" : {
 
     },
+    "No hourly cap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Stundenlimit"
+          }
+        }
+      }
+    },
     "no HR" : {
 
     },
@@ -228884,6 +230363,16 @@
         }
       }
     },
+    "No run yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch kein Lauf"
+          }
+        }
+      }
+    },
     "No schedule saved." : {
       "comment" : "A message displayed when a user has not saved a therapy schedule.",
       "isCommentAutoGenerated" : true
@@ -229029,6 +230518,16 @@
         }
       }
     },
+    "No setting is above its default, so Reset changes no value. Tapping Reset still records a reset, which lets you use Set from history straight away." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Einstellung liegt über ihrem Standardwert, Zurücksetzen ändert also nichts. Es wird trotzdem vermerkt, sodass du sofort Aus dem Verlauf setzen verwenden kannst."
+          }
+        }
+      }
+    },
     "No settings matching your search query" : {
       "localizations" : {
         "bg" : {
@@ -229155,6 +230654,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有符合搜尋條件的設定"
+          }
+        }
+      }
+    },
+    "No SMBs near target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine SMBs nahe am Ziel"
           }
         }
       }
@@ -229843,7 +231352,24 @@
       }
     },
     "No usual time" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine übliche Zeit"
+          }
+        }
+      }
+    },
+    "No workouts can be learned: turn on HR integration under Steps & Heart Rate, or add a state of your own that counts as exercise." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es können keine Trainings gelernt werden: Schalte unter Schritte & Herzfrequenz die Herzfrequenz-Auswertung ein oder lege einen eigenen Zustand an, der als Sport zählt."
+          }
+        }
+      }
     },
     "Noise:" : {
       "localizations" : {
@@ -230494,6 +232020,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無"
+          }
+        }
+      }
+    },
+    "None yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine"
           }
         }
       }
@@ -232388,6 +233924,16 @@
     "not readable" : {
 
     },
+    "Not run yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht gelaufen"
+          }
+        }
+      }
+    },
     "not running" : {
 
     },
@@ -232782,9 +234328,6 @@
 
     },
     "Not used" : {
-
-    },
-    "Not used while activity targets are off." : {
 
     },
     "Note" : {
@@ -235787,6 +237330,16 @@
         }
       }
     },
+    "Nothing recorded yet. From now on, every run is listed with what it changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts aufgezeichnet. Ab jetzt steht hier jeder Lauf mit dem, was er geändert hat."
+          }
+        }
+      }
+    },
     "nothing to see here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -238460,7 +240013,14 @@
       }
     },
     "Off: stock Trio only." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus: nur das normale Trio."
+          }
+        }
+      }
     },
     "Ok" : {
       "localizations" : {
@@ -240436,8 +241996,28 @@
     "Only When Above" : {
 
     },
+    "Only when asleep" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur im Schlaf"
+          }
+        }
+      }
+    },
     "Only When Below" : {
 
+    },
+    "Only with Boost Active" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur mit Boost Aktiv"
+          }
+        }
+      }
     },
     "Oops, there was an issue!" : {
       "localizations" : {
@@ -245562,6 +247142,16 @@
         }
       }
     },
+    "Override hypo protections" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hypo-Schutz übergehen"
+          }
+        }
+      }
+    },
     "Override Max SMB Minutes" : {
       "localizations" : {
         "bg" : {
@@ -249632,6 +251222,16 @@
     },
     "Pause" : {
 
+    },
+    "Pause Boost" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boost pausieren"
+          }
+        }
+      }
     },
     "Paused" : {
       "comment" : "A label displayed in the Lock Screen when a meal-time reminder is paused.",
@@ -254170,11 +255770,85 @@
         }
       }
     },
+    "Pre-meal target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Essen"
+          }
+        }
+      }
+    },
     "Pre-Meal Target" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Essen"
+          }
+        }
+      }
+    },
+    "Pre-meal target %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Essen %@"
+          }
+        }
+      }
+    },
+    "Pre-meal target off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Essen aus"
+          }
+        }
+      }
+    },
+    "Pre-workout target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Training"
+          }
+        }
+      }
     },
     "Pre-Workout Target" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Training"
+          }
+        }
+      }
+    },
+    "Pre-workout target %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Training %@"
+          }
+        }
+      }
+    },
+    "Pre-workout target off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Training aus"
+          }
+        }
+      }
     },
     "Precise Mode (Workout)" : {
 
@@ -256043,6 +257717,46 @@
         }
       }
     },
+    "Primer as a temp basal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primer als temporäre Basalrate"
+          }
+        }
+      }
+    },
+    "Primer delivery" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgabe des Primers"
+          }
+        }
+      }
+    },
+    "Primer off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primer aus"
+          }
+        }
+      }
+    },
+    "Primer up to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primer bis %@"
+          }
+        }
+      }
+    },
     "Privacy" : {
       "localizations" : {
         "bg" : {
@@ -257097,9 +258811,6 @@
           }
         }
       }
-    },
-    "Profile %" : {
-
     },
     "Profile %@" : {
 
@@ -261618,8 +263329,25 @@
         }
       }
     },
-    "Puts aggression, hypo caution, the dose caps, the primer and auto-config's switches back to their factory defaults and runs first set-up again from your history on the next loop. Values you set yourself are reset too. A raise above the factory default is still held back while your time below range is over the limit." : {
-
+    "Puts every managed setting back to its default, lowered ones and those you set yourself too, and sets them again from your history on the next loop. Raises still wait while you go low too often." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setzt jede verwaltete Einstellung auf den Standard zurück, auch gesenkte und von dir gesetzte, und berechnet sie beim nächsten Loop neu aus deinem Verlauf. Erhöhungen warten weiterhin, solange du zu oft zu niedrig bist."
+          }
+        }
+      }
+    },
+    "Puts every managed setting that gives more insulin than its default back to the default. Lowered ones stay." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setzt jede verwaltete Einstellung, die mehr Insulin gibt als ihr Standardwert, auf den Standard zurück. Gesenkte bleiben."
+          }
+        }
+      }
     },
     "Quality" : {
 
@@ -262935,6 +264663,16 @@
     "Rainbow" : {
       "comment" : "App icon style"
     },
+    "Raise target before workouts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel vor dem Training anheben"
+          }
+        }
+      }
+    },
     "Raise target glucose when Autosens Ratio is less than 1." : {
       "localizations" : {
         "bg" : {
@@ -263061,6 +264799,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "當自動敏感度調整比例小於 1 時，提升目標血糖。"
+          }
+        }
+      }
+    },
+    "Raises the target before your usual workouts. Starts only while glucose is under it and the carbs and insulin on board would not take you there. A meal you enter suspends it while that meal and its insulin reach the target; a snack that does not leaves it on. A temp or override target you set stands. Boost Active only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hebt das Ziel vor deinen üblichen Trainings an. Beginnt nur, solange der Glukosewert darunter liegt und die aktiven Kohlenhydrate und das aktive Insulin dich nicht dorthin bringen. Eine eingetragene Mahlzeit setzt es aus, solange sie mit ihrem Insulin das Ziel erreicht; ein Snack, der das nicht schafft, lässt es an. Ein Ziel aus einem temporären Ziel oder Override von dir gilt weiter. Nur mit Boost Aktiv."
           }
         }
       }
@@ -264380,6 +266128,16 @@
         }
       }
     },
+    "Reading your settings…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Einstellungen werden gelesen…"
+          }
+        }
+      }
+    },
     "Readings" : {
       "comment" : "CGM readings in statView",
       "localizations" : {
@@ -264775,6 +266533,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每日讀取次數"
+          }
+        }
+      }
+    },
+    "Reads a raised heart rate without movement as stress or illness and raises the target. Turn it off if it is often wrong." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deutet eine erhöhte Herzfrequenz ohne Bewegung als Stress oder Krankheit und hebt das Ziel an. Schalte es aus, wenn es oft falsch liegt."
           }
         }
       }
@@ -266373,6 +268141,56 @@
         }
       }
     },
+    "Recover after exercise" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erholung nach dem Sport"
+          }
+        }
+      }
+    },
+    "Recovery off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erholung aus"
+          }
+        }
+      }
+    },
+    "Recovery on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erholung an"
+          }
+        }
+      }
+    },
+    "Recovery target" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel in der Erholung"
+          }
+        }
+      }
+    },
+    "Recovery window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauer der Erholung"
+          }
+        }
+      }
+    },
     "Red = Below Range" : {
       "localizations" : {
         "bg" : {
@@ -266634,10 +268452,24 @@
       }
     },
     "Redo Boost's first set-up?" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersteinrichtung von Boost wiederholen?"
+          }
+        }
+      }
     },
-    "Redo First Set-up" : {
-
+    "Redo first set-up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersteinrichtung wiederholen"
+          }
+        }
+      }
     },
     "Reduce the number of crown rotations required for bolus confirmation." : {
       "localizations" : {
@@ -267043,6 +268875,16 @@
     },
     "Release" : {
 
+    },
+    "Release above" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabe über"
+          }
+        }
+      }
     },
     "release icon" : {
 
@@ -269714,6 +271556,16 @@
         }
       }
     },
+    "Reset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurücksetzen"
+          }
+        }
+      }
+    },
     "Reset and retry send" : {
       "localizations" : {
         "bg" : {
@@ -270100,6 +271952,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要重設 App Attest 狀態嗎？"
+          }
+        }
+      }
+    },
+    "Reset raised values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erhöhte Werte zurücksetzen"
+          }
+        }
+      }
+    },
+    "Reset raised values to the defaults?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erhöhte Werte auf den Standard zurücksetzen?"
           }
         }
       }
@@ -270762,10 +272634,34 @@
 
     },
     "resting %lld" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhepuls %lld"
+          }
+        }
+      }
+    },
+    "Resting heart rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhepuls"
+          }
+        }
+      }
     },
     "Result" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis"
+          }
+        }
+      }
     },
     "Resume" : {
       "extractionState" : "manual",
@@ -273158,12 +275054,6 @@
         }
       }
     },
-    "Run auto-config" : {
-
-    },
-    "Run auto-config now" : {
-
-    },
     "Run now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -273308,7 +275198,14 @@
 
     },
     "Running" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laufen"
+          }
+        }
+      }
     },
     "Running Trio in closed loop mode requires an active CGM sensor session and a connected pump. This enables automated insulin delivery." : {
       "extractionState" : "stale",
@@ -273442,7 +275339,14 @@
       }
     },
     "Running…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft…"
+          }
+        }
+      }
     },
     "Runs until %@" : {
       "comment" : "Watch: end time of the running override or temp target"
@@ -275649,6 +277553,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在此值下將你的基礎率縮減至 50%。"
+          }
+        }
+      }
+    },
+    "Scales how much insulin Boost may use per loop. Below 1.0 if you are sensitive to insulin, above if you are resistant. Range 0.8 to 1.2." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skaliert, wie viel Insulin Boost pro Loop verwenden darf. Unter 1,0, wenn du empfindlich auf Insulin reagierst, darüber, wenn du resistent bist. Bereich 0,8 bis 1,2."
+          }
+        }
+      }
+    },
+    "Scales the catch-up dose when a meal is confirmed. Lower is gentler, higher gives more. Range 0.7 to 1.6." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skaliert die Aufholdosis, wenn eine Mahlzeit bestätigt wird. Niedriger ist sanfter, höher gibt mehr. Bereich 0,7 bis 1,6."
           }
         }
       }
@@ -280568,6 +282492,16 @@
         }
       }
     },
+    "Sensitivity, base engine, brakes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfindlichkeit, Grundberechnung, Bremsen"
+          }
+        }
+      }
+    },
     "Sensor" : {
       "comment" : "Watch loop page tile\nWatch status row title"
     },
@@ -283045,7 +284979,14 @@
 
     },
     "Set a motion, steps or a lowest heart rate, or this state never applies." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setze eine Bewegung, Schritte oder eine Mindest-Herzfrequenz, sonst gilt dieser Zustand nie."
+          }
+        }
+      }
     },
     "Set boundaries for insulin delivery and carb entries to help Trio keep you safe." : {
       "localizations" : {
@@ -283177,6 +285118,16 @@
         }
       }
     },
+    "Set by hand" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von Hand"
+          }
+        }
+      }
+    },
     "Set Display Values" : {
       "localizations" : {
         "bg" : {
@@ -283303,6 +285254,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定顯示數值"
+          }
+        }
+      }
+    },
+    "Set from history" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Verlauf setzen"
+          }
+        }
+      }
+    },
+    "Set from history is allowed straight after Reset raised values, while no setting is above its default, or 5 days after auto-config last ran. Days since it last ran: %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Verlauf setzen ist direkt nach Erhöhte Werte zurücksetzen möglich, solange keine Einstellung über ihrem Standardwert liegt, oder 5 Tage nach dem letzten Lauf der Auto-Konfiguration. Tage seit dem letzten Lauf: %lld."
           }
         }
       }
@@ -284370,6 +286341,16 @@
         }
       }
     },
+    "Set these from your history?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Werte aus deinem Verlauf setzen?"
+          }
+        }
+      }
+    },
     "Set to a number, e.g. 160, which means when temp target is 160 mg/dL and exercise_mode=true, run 50% basal at this level (120 = 75%; 140 = 60%). This can be adjusted, to give you more control over your exercise modes." : {
       "comment" : "\"Half Basal Exercise Target\"",
       "extractionState" : "manual",
@@ -284508,6 +286489,16 @@
         }
       }
     },
+    "Set-Up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einrichtung"
+          }
+        }
+      }
+    },
     "Sets the lower and upper limit for glucose alarms." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -284629,6 +286620,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定血糖警報的上下限。"
+          }
+        }
+      }
+    },
+    "Sets the managed settings that are at their default from your last 14 days; the others stay. Allowed after a reset, or 5 days after auto-config last ran. Needs Boost Active." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setzt die verwalteten Einstellungen auf ihrem Standardwert aus deinen letzten 14 Tagen; die anderen bleiben. Möglich nach einem Zurücksetzen oder 5 Tage nach dem letzten Lauf der Auto-Konfiguration. Braucht Boost Aktiv."
           }
         }
       }
@@ -284759,6 +286760,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定 Trio 的外觀。每個選項的描述如下。"
+          }
+        }
+      }
+    },
+    "Setting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellung"
           }
         }
       }
@@ -285024,9 +287035,6 @@
       }
     },
     "Settings change" : {
-
-    },
-    "Settings from Apple Health" : {
 
     },
     "Settings imported" : {
@@ -285697,7 +287705,14 @@
       "comment" : "App icon style"
     },
     "Shadow: Boost runs and logs what it would dose without changing dosing." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shadow: Boost läuft und protokolliert, was es dosieren würde, ohne die Dosierung zu ändern."
+          }
+        }
+      }
     },
     "Share anonymous crash reports + usage data." : {
       "localizations" : {
@@ -286096,6 +288111,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分享日誌"
+          }
+        }
+      }
+    },
+    "Share of profile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteil des Profils"
           }
         }
       }
@@ -286755,6 +288780,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快捷方式整合"
+          }
+        }
+      }
+    },
+    "Shorter exercise starts no recovery, so a brief burst of activity does not. Default: 10 minutes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kürzerer Sport startet keine Erholung, eine kurze Aktivität also nicht. Standard: 10 Minuten."
+          }
+        }
+      }
+    },
+    "Shorter than the start time above: your normal target can be back before the workout begins, and Boost may then give insulin. Set it at least as long." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kürzer als der Beginn oben: Dein normales Ziel kann schon vor dem Training wieder gelten, und Boost gibt dann vielleicht Insulin. Stelle es mindestens gleich lang ein."
           }
         }
       }
@@ -291264,11 +293309,15 @@
     "Sleep" : {
 
     },
-    "Sleep and Night Window" : {
-
-    },
-    "Sleep, steps, heart rate, after exercise" : {
-
+    "Sleep detection expects %@–%@, from %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Schlaferkennung erwartet %1$@–%2$@, aus %3$@."
+          }
+        }
+      }
     },
     "Sleep: %@" : {
 
@@ -293537,6 +295586,16 @@
         }
       }
     },
+    "SMB scale" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SMB-Anteil"
+          }
+        }
+      }
+    },
     "SMB Settings" : {
       "localizations" : {
         "bg" : {
@@ -293797,6 +295856,26 @@
         }
       }
     },
+    "SMBs go on at night while a temp target below your normal target runs." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SMBs laufen nachts weiter, solange ein temporäres Ziel unter deinem normalen Ziel läuft."
+          }
+        }
+      }
+    },
+    "SMBs go on at night while there are carbs on board." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SMBs laufen nachts weiter, solange Kohlenhydrate aktiv sind."
+          }
+        }
+      }
+    },
     "SMBs Off%@" : {
       "localizations" : {
         "bg" : {
@@ -293923,6 +296002,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "微量注射已關閉%@"
+          }
+        }
+      }
+    },
+    "SMBs stop below your target plus this. The target itself does not change. Default: 27 mg/dL (1.5 mmol/L)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter deinem Ziel plus diesem Wert gibt es keine SMBs. Das Ziel selbst ändert sich nicht. Standard: 27 mg/dL (1,5 mmol/L)."
           }
         }
       }
@@ -297353,6 +299442,36 @@
         }
       }
     },
+    "Split meal dose" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeitendosis teilen"
+          }
+        }
+      }
+    },
+    "Split Meal Dose" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilte Mahlzeitendosis"
+          }
+        }
+      }
+    },
+    "Split meal dose: release above" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeitendosis teilen: Freigabe über"
+          }
+        }
+      }
+    },
     "Spread Interval" : {
       "localizations" : {
         "bg" : {
@@ -298051,6 +300170,26 @@
       "comment" : "A heading for the presets of an override.",
       "isCommentAutoGenerated" : true
     },
+    "Start before meal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginn vor dem Essen"
+          }
+        }
+      }
+    },
+    "Start before workout" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginn vor dem Training"
+          }
+        }
+      }
+    },
     "Start Date" : {
       "localizations" : {
         "bg" : {
@@ -298320,6 +300459,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始新的設定檔"
+          }
+        }
+      }
+    },
+    "Start Over" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu beginnen"
           }
         }
       }
@@ -300611,7 +302760,14 @@
       }
     },
     "Status" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
     },
     "Stay Anonymous" : {
 
@@ -300883,6 +303039,16 @@
     "Step source" : {
 
     },
+    "Step thresholds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schrittgrenzen"
+          }
+        }
+      }
+    },
     "Steps" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -301035,8 +303201,15 @@
     "steps / 15 min" : {
 
     },
-    "Steps / 15 min, at least" : {
-
+    "Steps & Heart Rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte & Herzfrequenz"
+          }
+        }
+      }
     },
     "steps %@ · heart rate %@" : {
       "localizations" : {
@@ -301053,6 +303226,12 @@
     },
     "Steps calibrated %@ from %lld days; a change that adds insulin waits while you have too many lows." : {
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte kalibriert %1$@ aus %2$lld Tagen; eine Änderung, die mehr Insulin gibt, wartet, solange du zu viele Hypos hast."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "new",
@@ -301061,8 +303240,38 @@
         }
       }
     },
+    "Steps from Apple Health" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte aus Apple Health"
+          }
+        }
+      }
+    },
+    "Steps in 15 min, at least" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte in 15 min, mindestens"
+          }
+        }
+      }
+    },
     "Steps over the last 60 min, heart rates over the last 15 min, then the age of the newest reading." : {
 
+    },
+    "Steps set by hand" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte von Hand"
+          }
+        }
+      }
     },
     "Steps through the zoom presets — 6, 12 and 24 hours — anchored under your finger, the same way a pinch is." : {
 
@@ -301202,10 +303411,24 @@
 
     },
     "Steps: calibrated the next time the iPhone is unlocked." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte: werden beim nächsten Entsperren des iPhones kalibriert."
+          }
+        }
+      }
     },
-    "Steps: fewer than %lld days in Health yet, so the values below stay." : {
-
+    "Steps: fewer than %lld days in Health yet, so the values stay as they are." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte: noch weniger als %lld Tage in Health, deshalb bleiben die Werte, wie sie sind."
+          }
+        }
+      }
     },
     "Stop" : {
       "localizations" : {
@@ -301594,6 +303817,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止調整"
+          }
+        }
+      }
+    },
+    "Stop after" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende nach"
           }
         }
       }
@@ -303191,6 +305424,16 @@
     "Stopped: the pod's total isn't checked against the iPhone's copy yet." : {
       "comment" : "Watch loop result"
     },
+    "Stops all SMBs at night while glucose is near or below the target, Trio's own too. Boost Active only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppt nachts alle SMBs, solange der Glukosewert nahe am oder unter dem Ziel liegt, auch die von Trio selbst. Nur mit Boost Aktiv."
+          }
+        }
+      }
+    },
     "Store not initialized in %@ from %@." : {
       "localizations" : {
         "bg" : {
@@ -303328,7 +305571,6 @@
       }
     },
     "Strength" : {
-      "extractionState" : "stale",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -303453,10 +305695,37 @@
       }
     },
     "Strength training" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krafttraining"
+          }
+        }
+      }
     },
     "Stress" : {
 
+    },
+    "Stress detection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stresserkennung"
+          }
+        }
+      }
+    },
+    "Stronger" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stärker"
+          }
+        }
+      }
     },
     "Style" : {
       "localizations" : {
@@ -309831,7 +312100,14 @@
       }
     },
     "Target raised from %@" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel angehoben ab %@"
+          }
+        }
+      }
     },
     "Target ranges" : {
       "comment" : "Debug option view Target Ranges",
@@ -310362,7 +312638,15 @@
       }
     },
     "Temp basal" : {
-      "comment" : "Watch loop page tile"
+      "comment" : "Watch loop page tile",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporäre Basalrate"
+          }
+        }
+      }
     },
     "Temp Basal" : {
       "comment" : "Treatment label in history for temporary basal\nTreatment type",
@@ -314787,6 +317071,16 @@
         }
       }
     },
+    "The earliest time before your usual workout that the target may be raised. With 90 and a workout at 18:00, from 16:30. Default: 90." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie lange vor deinem üblichen Training das Ziel frühestens angehoben wird. Bei 90 und einem Training um 18:00 ab 16:30. Standard: 90."
+          }
+        }
+      }
+    },
     "The external bolus cannot be larger than 3 x the pump setting max bolus (%@)." : {
       "localizations" : {
         "bg" : {
@@ -315181,10 +317475,24 @@
       "comment" : "Explains the cap and why displayed rounded values may not add up exactly."
     },
     "The first one that fits replaces the built-in state. Drag to change the order, swipe to delete. They can lower insulin, not raise it." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der erste passende ersetzt den eingebauten Zustand. Ziehen ändert die Reihenfolge, Wischen löscht. Sie können Insulin senken, nicht erhöhen."
+          }
+        }
+      }
     },
     "The first pass is stock oref, or Boost's V1 engine in Active mode." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der erste Durchgang ist das normale oref, oder im Modus Aktiv die V1-Berechnung von Boost."
+          }
+        }
+      }
     },
     "The first value is your profile Carb Ratio (CR). The second value, after the arrow, is your adjusted CR used for the most recent automated dosing calculation." : {
       "localizations" : {
@@ -316096,6 +318404,56 @@
         }
       }
     },
+    "The largest single SMB of Boost's base engine. Auto-config sets it from your pump's max bolus. Default: 2.5 U." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der größte einzelne SMB der Grundberechnung von Boost. Die Auto-Konfiguration setzt ihn aus dem Maximalbolus deiner Pumpe. Standard: 2,5 U."
+          }
+        }
+      }
+    },
+    "The largest SMB per loop while a meal is under way. Auto-config goes above 2.5 U only when your daily dose is above about 100 U or a quarter or more of your SMBs are above 2.5 U. Default: 0.5 U." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der größte SMB pro Loop, während eine Mahlzeit läuft. Die Auto-Konfiguration geht nur über 2,5 U, wenn deine Tagesdosis über etwa 100 U liegt oder mindestens ein Viertel deiner SMBs über 2,5 U. Standard: 0,5 U."
+          }
+        }
+      }
+    },
+    "The largest SMB when a meal is confirmed. Default: 2.5 U." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der größte SMB, wenn eine Mahlzeit bestätigt wird. Standard: 2,5 U."
+          }
+        }
+      }
+    },
+    "The lie-in ends once you walked this many steps in the last hour. Default: 250." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Ausschlafen endet, sobald du in der letzten Stunde so viele Schritte gegangen bist. Standard: 250."
+          }
+        }
+      }
+    },
+    "The longest the target stays raised, counted from when it began. With 120 and a start at 16:30, until 18:30. It always ends 30 minutes after the usual workout time. Default: 120." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie lange das Ziel höchstens angehoben bleibt, gezählt ab dem Beginn. Bei 120 und einem Beginn um 16:30 bis 18:30. Es endet immer 30 Minuten nach der üblichen Trainingszeit. Standard: 120."
+          }
+        }
+      }
+    },
     "The lowest forecasted glucose during the remaining duration of insulin action (DIA)." : {
       "localizations" : {
         "bg" : {
@@ -316742,6 +319100,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最大持續時間，用於追蹤碳水化合物輸入以估算正在吸收的碳水化合物 (COB) 的時間。"
+          }
+        }
+      }
+    },
+    "The most insulin Boost gives early, while it is still watching a rise. 0 turns it off. Anything above this that a fast rise adds is taken off the confirmed meal dose. Auto-config works out a value for you." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So viel Insulin gibt Boost höchstens früh, während es einen Anstieg noch beobachtet. 0 schaltet es aus. Was ein schneller Anstieg darüber hinaus hinzufügt, wird von der Dosis der bestätigten Mahlzeit abgezogen. Die Auto-Konfiguration berechnet einen Wert für dich."
+          }
+        }
+      }
+    },
+    "The most insulin on board at which Boost may still add an SMB. Boost uses this or your max IOB, whichever is lower, so at 12 U it follows your max IOB. Default: 12 U." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zu so viel aktivem Insulin darf Boost noch einen SMB geben. Es gilt dieser Wert oder dein Max IOB, je nachdem, was niedriger ist; bei 12 U folgt es also deinem Max IOB. Standard: 12 U."
+          }
+        }
+      }
+    },
+    "The most SMB insulin in any 60 minutes, against stacking during a long climb. 0 turns it off. Default: 10 U; auto-config sets the Confirmed cap plus twice the Committed cap." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So viel SMB-Insulin gibt es höchstens in 60 Minuten, damit es sich bei einem langen Anstieg nicht aufstaut. 0 schaltet es aus. Standard: 10 U; die Auto-Konfiguration setzt das Limit bei bestätigter Mahlzeit plus zweimal das bei laufender Mahlzeit."
           }
         }
       }
@@ -317995,6 +320383,16 @@
     "The report won't include your name or contact details." : {
 
     },
+    "The rest is released when the chance that the rise goes on is above this. Higher holds back more. Default: 48 %." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Rest wird freigegeben, wenn die Wahrscheinlichkeit, dass der Anstieg weitergeht, darüber liegt. Höher hält mehr zurück. Standard: 48 %."
+          }
+        }
+      }
+    },
     "The scheduled switch to %@ did not happen: %@" : {
       "localizations" : {
         "en" : {
@@ -318134,6 +320532,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "敏感度比例用於計算對基礎率和 ISF 的調整需求。"
+          }
+        }
+      }
+    },
+    "The settings at their default are replaced by the new values. Boost doses with them from the next loop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Einstellungen auf ihrem Standardwert werden durch die neuen Werte ersetzt. Boost dosiert ab dem nächsten Loop damit."
           }
         }
       }
@@ -318652,6 +321060,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "血糖讀取值的來源將添加到通知中。"
+          }
+        }
+      }
+    },
+    "The target before a usual meal. Lower gives more insulin in advance. Default: 72 mg/dL (4.0 mmol/L)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Ziel vor einer üblichen Mahlzeit. Niedriger gibt mehr Insulin im Voraus. Standard: 72 mg/dL (4,0 mmol/L)."
+          }
+        }
+      }
+    },
+    "The temp target Boost sets for the recovery, 10 mg/dL higher after strength training. Default: 144 mg/dL (8.0 mmol/L)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das temporäre Ziel, das Boost für die Erholung setzt, nach Krafttraining 10 mg/dL höher. Standard: 144 mg/dL (8,0 mmol/L)."
           }
         }
       }
@@ -319745,6 +322173,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法執行撤銷"
+          }
+        }
+      }
+    },
+    "There is not enough history yet: %lld of %lld days and %lld of %lld glucose readings. Nothing was changed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es gibt noch nicht genug Verlauf: %1$lld von %2$lld Tagen und %3$lld von %4$lld Glukosewerten. Nichts wurde geändert."
           }
         }
       }
@@ -321713,6 +324151,16 @@
     },
     "This device can't read barcodes with the camera." : {
 
+    },
+    "This did not finish. Check the managed settings on the Auto-Config page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das wurde nicht abgeschlossen. Prüfe die verwalteten Einstellungen auf der Seite Auto-Konfiguration."
+          }
+        }
+      }
     },
     "This difference exists because situations like exercise often need a much larger insulin reduction than Autosens would detect during a normal daily routine." : {
       "localizations" : {
@@ -331552,6 +334000,16 @@
         }
       }
     },
+    "Times the sleep detection and the lie-in by the sleep Health recorded, up to 90 minutes away from the hours above. When Boost pauses for the night window itself stays at the hours above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richtet die Schlaferkennung und das Ausschlafen nach dem in Health aufgezeichneten Schlaf, bis zu 90 Minuten abweichend von den Zeiten oben. Die Pause von Boost für das Nachtfenster selbst bleibt bei den Zeiten oben."
+          }
+        }
+      }
+    },
     "Tip: Decreasing this value allows automatic adjustments of basal rates to be lower and ISF to be higher." : {
       "localizations" : {
         "bg" : {
@@ -332767,9 +335225,6 @@
     "To bolus anyway, dial crown." : {
       "comment" : "A description of the user's task.",
       "isCommentAutoGenerated" : true
-    },
-    "To bolus from here, open Trio on your watch. Carbs can be logged now." : {
-      "comment" : "Treatments while Trio on Watch runs and the watch app isn't open"
     },
     "To calculate the maximum SMB allowed based on this setting, use the following formula:" : {
       "localizations" : {
@@ -346849,6 +349304,16 @@
         }
       }
     },
+    "Trio's standard SMBs continue while Boost is paused." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die normalen SMBs von Trio laufen weiter, während Boost pausiert."
+          }
+        }
+      }
+    },
     "Try Again" : {
 
     },
@@ -350979,7 +353444,14 @@
 
     },
     "Unnamed" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Namen"
+          }
+        }
+      }
     },
     "Unrecorded pod insulin, found at take back" : {
       "comment" : "History label for insulin the pod delivered that Trio on Watch didn't record (G-19)"
@@ -351511,7 +353983,14 @@
       }
     },
     "Update" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisieren"
+          }
+        }
+      }
     },
     "update available" : {
       "comment" : "Accessibility: version status",
@@ -351909,6 +354388,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每幾分鐘更新一次："
+          }
+        }
+      }
+    },
+    "Update now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt aktualisieren"
           }
         }
       }
@@ -354698,6 +357187,16 @@
         }
       }
     },
+    "Use activity targets" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivitätsziele verwenden"
+          }
+        }
+      }
+    },
     "Use Autotune" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -356436,7 +358935,14 @@
 
     },
     "Used when it is above your normal target." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gilt, wenn es über deinem normalen Ziel liegt."
+          }
+        }
+      }
     },
     "User Interface" : {
       "localizations" : {
@@ -356697,6 +359203,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用OpenAPS的所有預測的組合範圍，並為您提供可能的預測範圍。這個選項已顯示能減少對算法預測的困惑和壓力，提供了較不擔憂的可視化表示。"
+          }
+        }
+      }
+    },
+    "Uses heart rate to tell kinds of exercise apart and to confirm steps. Needs heart rate in Apple Health, for example from a watch. Without a recent reading, steps decide alone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterscheidet mit der Herzfrequenz Arten von Sport und bestätigt die Schritte. Braucht die Herzfrequenz in Apple Health, zum Beispiel von einer Uhr. Ohne aktuellen Wert entscheiden die Schritte allein."
           }
         }
       }
@@ -357529,14 +360045,45 @@
         }
       }
     },
-    "Usual Workouts" : {
-
+    "Usual meals" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übliche Mahlzeiten"
+          }
+        }
+      }
+    },
+    "Usual workouts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übliche Trainings"
+          }
+        }
+      }
     },
     "V5 and ML" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V5 und ML"
+          }
+        }
+      }
     },
     "V5 would give" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "V5 würde geben"
+          }
+        }
+      }
     },
     "Valid for footer" : {
       "extractionState" : "manual",
@@ -359113,7 +361660,14 @@
 
     },
     "Vigorous exercise" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intensiver Sport"
+          }
+        }
+      }
     },
     "Voice" : {
       "comment" : "Display name for the voice-only alarm sound set.",
@@ -359400,7 +361954,14 @@
       "comment" : "Watch End: waiting for the phone to answer"
     },
     "Walking" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehen"
+          }
+        }
+      }
     },
     "Want a hand? You can open our full Startup Guide here:" : {
       "localizations" : {
@@ -362502,6 +365063,16 @@
       "comment" : "A full-word name for a weekly stat.",
       "isCommentAutoGenerated" : true
     },
+    "Weekly check" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wöchentliche Prüfung"
+          }
+        }
+      }
+    },
     "Weight" : {
 
     },
@@ -363170,7 +365741,14 @@
       }
     },
     "What each state does, and your own ones" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was jeder Zustand bewirkt, und deine eigenen"
+          }
+        }
+      }
     },
     "What is sent" : {
       "localizations" : {
@@ -366995,6 +369573,16 @@
     "When your iPhone stops getting readings, your watch sends its own readings to Nightscout, so your followers still see them.\n\nYour watch needs internet for this, through your iPhone, Wi-Fi or cellular. Without it, the watch sends the readings later, up to one day after they were taken." : {
 
     },
+    "Where you want to be when the workout starts. Default: 140 mg/dL (7.8 mmol/L)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo du zu Beginn des Trainings sein willst. Standard: 140 mg/dL (7,8 mmol/L)."
+          }
+        }
+      }
+    },
     "which is below your Threshold (" : {
       "comment" : "Bolus pop-up / Alert string. Make translations concise!",
       "extractionState" : "manual",
@@ -368963,6 +371551,16 @@
         }
       }
     },
+    "With the next loop" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit dem nächsten Loop"
+          }
+        }
+      }
+    },
     "With this option enabled, the SMB algorithm can recognize unannounced meals. This is helpful, if you forget to tell Trio about your carbs or estimate your carbs wrong and the amount of entered carbs is wrong or if a meal with lots of fat and protein has a longer duration than expected. Without any carb entry, UAM can recognize fast glucose increasments caused by carbs, adrenaline, etc, and tries to adjust it with SMBs. This also works the opposite way: if there is a fast glucose decreasement, it can stop SMBs earlier." : {
       "comment" : "\"Enable UAM\"",
       "extractionState" : "manual",
@@ -369104,8 +371702,35 @@
     "Without a workout, the watch measures heart rate only now and then. The newest value can therefore be older than 5 minutes even though data arrives every 5 minutes." : {
 
     },
+    "Working…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft…"
+          }
+        }
+      }
+    },
     "Workout %@" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Training %@"
+          }
+        }
+      }
+    },
+    "Works out the managed settings again from your last 28 days. It runs by itself every 7 days; this runs it now and shows what it did. It needs Boost Active, a finished first set-up and 24 hours since the last run. Raises wait while you are below 70 mg/dL too often (over 4.0 % of the time, or 1.0 % below 54 mg/dL)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berechnet die verwalteten Einstellungen neu aus deinen letzten 28 Tagen. Das geschieht von selbst alle 7 Tage; hier läuft es jetzt und zeigt, was es getan hat. Es braucht Boost Aktiv, eine abgeschlossene Ersteinrichtung und 24 Stunden Abstand zum letzten Lauf. Erhöhungen warten, solange du zu oft unter 70 mg/dL bist (über 4,0 % der Zeit, oder 1,0 % unter 54 mg/dL)."
+          }
+        }
+      }
     },
     "x %@" : {
 
@@ -373099,6 +375724,16 @@
         }
       }
     },
+    "Your night, in the iPhone's time zone. Boost pauses in it, and the limit near target below applies in it. Default: 22:00 to 07:00." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Nacht, in der Zeitzone des iPhones. Boost pausiert darin, und die Grenze nahe am Ziel unten gilt darin. Standard: 22:00 bis 07:00."
+          }
+        }
+      }
+    },
     "Your Nightscout address, passwords and device serial numbers are removed." : {
 
     },
@@ -373710,7 +376345,14 @@
       "comment" : "Watch cancel-bolus confirmation message"
     },
     "Your States" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Zustände"
+          }
+        }
+      }
     },
     "Your therapy settings (basal rates, carb ratios, insulin sensitivities and glucose targets) are carried over." : {
       "localizations" : {
@@ -373903,9 +376545,6 @@
     },
     "Your watch didn't start. Open Trio on your watch to see why." : {
       "comment" : "Drag-to-watch Start: the request never arrived or was turned down"
-    },
-    "Your watch gives the bolus." : {
-      "comment" : "Treatments while Trio on Watch runs"
     },
     "Your watch has your patch. It starts looping with its next sensor reading." : {
       "comment" : "Watch Start succeeded, before the first reading"

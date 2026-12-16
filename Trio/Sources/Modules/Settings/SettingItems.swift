@@ -132,7 +132,118 @@ enum SettingItems {
         SettingItem(
             title: "Boost",
             view: .boostSettings,
-            searchContents: ["Boost Mode", "Biomarkers", "Last Boost Run", "Advanced Boost"],
+            searchContents: ["Boost Mode", "Last Boost Run", "Aggression", "Hypo Caution"],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
+            title: "Meals",
+            view: .boostPage(.meals),
+            searchContents: [
+                "Lower target before meals",
+                "Pre-meal target",
+                "Start before meal",
+                "Usual meals",
+                "Fast-carb confirm",
+                "Confirm sooner",
+                "Early primer ceiling",
+                "Primer delivery"
+            ],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
+            title: "Exercise",
+            view: .boostPage(.exercise),
+            searchContents: [
+                "Activity States",
+                "Raise target before workouts",
+                "Pre-workout target",
+                "Start before workout",
+                "Stop after",
+                "Usual workouts",
+                "Recover after exercise",
+                "Recovery window",
+                "Recovery target",
+                "SMB scale",
+                "Minimum duration"
+            ],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
+            title: "Night & Sleep",
+            view: .boostPage(.night),
+            searchContents: [
+                "Night window",
+                "Learn sleep times from Health",
+                "Pause Boost",
+                "Night Mode",
+                "No SMBs near target",
+                "Below target plus",
+                "Allow with carbs on board",
+                "Allow with a low temp target",
+                "Follow sleep detection",
+                "Lie-in up to",
+                "Lie-in ends at"
+            ],
+            scrollTargetLabels: ["Night Mode": "No SMBs near target"],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
+            title: "Dose Limits",
+            view: .boostPage(.doseLimits),
+            searchContents: [
+                "Boost max IOB",
+                "Confirmed cap",
+                "Committed cap",
+                "Hourly SMB cap",
+                "Boost bolus cap",
+                "Keep Boost on with high targets",
+                "High target starts above"
+            ],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
+            title: "Steps & Heart Rate",
+            view: .boostPage(.stepsAndHeartRate),
+            searchContents: [
+                "Step thresholds",
+                "Active in 5 min",
+                "Active in 15 min",
+                "Active in 30 min",
+                "Active in 60 min",
+                "Inactive in 60 min",
+                "Heart-rate values",
+                "Resting heart rate",
+                "HR integration",
+                "Maximum heart rate",
+                "Stress detection"
+            ],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
+            title: "Auto-Config",
+            view: .boostPage(.autoConfig),
+            searchContents: [
+                "Adjustment history",
+                "Update now",
+                "Reset raised values",
+                "Set from history",
+                "Redo first set-up"
+            ],
+            path: ["Algorithm", "Boost"]
+        ),
+        SettingItem(
+            title: "Expert",
+            view: .boostPage(.expert),
+            searchContents: [
+                "Sensitivity",
+                "Insulin required",
+                "Boost scale",
+                "Brake floor",
+                "High-glucose hold",
+                "Split meal dose",
+                "First part",
+                "Release above"
+            ],
             path: ["Algorithm", "Boost"]
         ),
         SettingItem(

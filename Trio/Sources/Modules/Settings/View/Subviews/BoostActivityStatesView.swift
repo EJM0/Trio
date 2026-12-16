@@ -12,8 +12,8 @@ struct BoostActivityStatesView: View {
             Section {
                 BoostToggleRow(
                     title: "Use activity targets",
-                    info: "On, a state raises Boost's glucose target to the one set for it, on top of its percentage. It only raises, and a temp or override target you set stands. Off, only the percentages change insulin. Boost Active only.",
-                    isOn: $state.boostActivityTargetsEnabled
+                    info: "A state raises Boost's target to the one set for it, on top of its percentage. It only raises, and a temp or override target you set stands. Off, only the percentages change insulin. Boost Active only.",
+                    isOn: $state.boostActivityTargetsEnabled, searchable: false
                 )
             }
             .listRowBackground(Color.chart)
@@ -50,19 +50,19 @@ struct BoostActivityStatesView: View {
             Section(header: Text("Built-In States")) {
                 builtIn(
                     "Active", "Many steps, or running or cycling.",
-                    $state.boostActivityPct, 30 ... 150, $state.boostActivityTarget
+                    $state.boostActivityPct, BoostPicker.activityPct, $state.boostActivityTarget
                 )
                 builtIn(
                     "Vigorous exercise", "Active with a high heart rate. Needs HR integration.",
-                    $state.boostVigorousPct, 30 ... 150, $state.boostVigorousTarget
+                    $state.boostVigorousPct, BoostPicker.activityPct, $state.boostVigorousTarget
                 )
                 builtIn(
                     "Strength training", "High heart rate with few steps. Needs HR integration.",
-                    $state.boostStrengthPct, 30 ... 100, $state.boostStrengthTarget
+                    $state.boostStrengthPct, BoostPicker.strengthPct, $state.boostStrengthTarget
                 )
                 builtIn(
                     "Inactive", "Few steps in the last hour. Above 100 % adds insulin.",
-                    $state.boostInactivityPct, 100 ... 200, nil
+                    $state.boostInactivityPct, BoostPicker.inactivityPct, nil
                 )
             }
             .listRowBackground(Color.chart)
@@ -80,28 +80,21 @@ struct BoostActivityStatesView: View {
 
     private func builtIn(
         _ title: LocalizedStringKey, _ info: LocalizedStringKey, _ percent: Binding<Decimal>,
-        _ range: ClosedRange<Double>, _ target: Binding<Decimal>?
+        _ picker: PickerSetting, _ target: Binding<Decimal>?
     ) -> some View {
         DisclosureGroup {
             Text(info).font(.footnote).foregroundStyle(.secondary)
-            BoostSliderRow(
-                title: String(localized: "Profile %"), info: "Below 100 lowers insulin, above raises it.",
-                value: percent, range: range, step: 5
+            BoostValueRow(
+                title: "Share of profile", info: "Below 100 % lowers insulin, above raises it.",
+                value: percent, setting: picker, searchable: false
             )
-            if let target {
-                BoostGlucoseSliderRow(
-                    title: String(localized: "Target"), info: targetInfo, valueMgdl: target, rangeMgdl: 80 ... 200,
-                    units: state.units
+            if let target, state.boostActivityTargetsEnabled {
+                BoostValueRow(
+                    title: "Target", info: "Used when it is above your normal target.",
+                    value: target, setting: BoostPicker.activityTarget, units: state.units, searchable: false
                 )
-                .disabled(!state.boostActivityTargetsEnabled)
             }
         } label: { row(title, percent.wrappedValue, target?.wrappedValue ?? 0) }
-    }
-
-    private var targetInfo: String {
-        state.boostActivityTargetsEnabled
-            ? String(localized: "Used when it is above your normal target.")
-            : String(localized: "Not used while activity targets are off.")
     }
 
     private func row(_ title: LocalizedStringKey, _ percent: Decimal, _ target: Decimal) -> some View {
@@ -169,39 +162,37 @@ private struct BoostCustomActivityView: View {
                     Text("Cycling").tag(BoostMotion?.some(.cycling))
                     Text("Driving").tag(BoostMotion?.some(.automotive))
                 }
-                BoostSliderRow(
-                    title: String(localized: "Steps / 15 min, at least"), info: "0: any.",
-                    value: activity.minSteps15, range: 0 ... 2000, step: 25
+                BoostValueRow(
+                    title: "Steps in 15 min, at least", info: "0: any.",
+                    value: activity.minSteps15, setting: BoostPicker.ownStateSteps, searchable: false
                 )
-                BoostSliderRow(
-                    title: String(localized: "Heart rate, at least"), info: "Average of the last 15 min. 0: any.",
-                    value: activity.minHr, range: 0 ... 200, step: 5
+                BoostValueRow(
+                    title: "Heart rate, at least", info: "Average of the last 15 min. 0: any.",
+                    value: activity.minHr, setting: BoostPicker.ownStateHr, searchable: false
                 )
-                BoostSliderRow(
-                    title: String(localized: "Heart rate, at most"),
+                BoostValueRow(
+                    title: "Heart rate, at most",
                     info: "0: any. Above it the built-in states apply, so a hard walk still counts as exercise.",
-                    value: activity.maxHr, range: 0 ... 200, step: 5
+                    value: activity.maxHr, setting: BoostPicker.ownStateHr, searchable: false
                 )
             }
             .listRowBackground(Color.chart)
 
             Section(header: Text("Effect")) {
-                BoostSliderRow(
-                    title: String(localized: "Profile %"), info: "Below 100 lowers insulin.",
-                    value: activity.percent, range: 30 ... 100, step: 5
+                BoostValueRow(
+                    title: "Share of profile", info: "Below 100 % lowers insulin.",
+                    value: activity.percent, setting: BoostPicker.strengthPct, searchable: false
                 )
-                BoostGlucoseSliderRow(
-                    title: String(localized: "Target"),
-                    info: state.boostActivityTargetsEnabled
-                        ? String(localized: "Used when it is above your normal target.")
-                        : String(localized: "Not used while activity targets are off."),
-                    valueMgdl: activity.target, rangeMgdl: 80 ... 200, units: state.units
-                )
-                .disabled(!state.boostActivityTargetsEnabled)
+                if state.boostActivityTargetsEnabled {
+                    BoostValueRow(
+                        title: "Target", info: "Used when it is above your normal target.",
+                        value: activity.target, setting: BoostPicker.activityTarget, units: state.units, searchable: false
+                    )
+                }
                 BoostToggleRow(
-                    title: String(localized: "Counts as exercise"),
+                    title: "Counts as exercise",
                     info: "Holds back meal detection and the pre-meal target, and starts the recovery after exercise when it ends.",
-                    isOn: activity.isExercise
+                    isOn: activity.isExercise, searchable: false
                 )
             }
             .listRowBackground(Color.chart)

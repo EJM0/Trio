@@ -30,6 +30,21 @@ class PickerSettingsProvider: ObservableObject {
 
         return values
     }
+
+    /// The picker's values with the stored one among them. It can lie off the steps: auto-config writes 0.01 U, and
+    /// glucose shown in mmol/L skips mg/dL values. A wheel without it would show another value and save that when moved.
+    func pickerValues(from setting: PickerSetting, units: GlucoseUnits, including current: Decimal) -> [Decimal] {
+        var values = generatePickerValues(from: setting, units: units)
+        let isMmol = units == .mmolL && setting.type == .glucose
+        if let same = values.firstIndex(where: {
+            isMmol ? $0.formatted(for: units) == current.formatted(for: units) : abs($0 - current) < 0.0005
+        }) {
+            values[same] = current
+        } else {
+            values.insert(current, at: values.firstIndex { $0 > current } ?? values.endIndex)
+        }
+        return values
+    }
 }
 
 struct DecimalPickerSettings {
@@ -167,5 +182,9 @@ struct PickerSetting {
         case insulinUnitPerHour
         case minute
         case hour
+        /// A percentage stored as a whole number, 80 for 80 %; `factor` is stored as 0.8.
+        case percent
+        case steps
+        case bpm
     }
 }
