@@ -346,6 +346,34 @@ import Testing
         #expect(inputs(at: clock.addingTimeInterval(3601)).activeTempTarget == nil)
     }
 
+    @Test("Boost's recovery target set on the watch runs as a temp target, not as a cancel") func boostRecoveryTarget() throws {
+        let clock = OrefCharacterizationScenarios.makeClock()
+        let phone = try OrefRunCharacterizationTests.inputs(
+            for: OrefCharacterizationScenarios.build("closed-loop-baseline", clock: clock)
+        )
+        var records = WatchLoopRecords()
+        records.tempTargetChange = WatchLoanAdjustmentChange(
+            id: UUID(), kind: .tempTarget, presetName: BoostRecoveryTarget.name, at: clock,
+            recovery: .init(target: 144, minutes: 120)
+        )
+        func inputs(at now: Date) -> OrefInputs {
+            WatchLoopInputs.orefInputs(
+                snapshot: Self.snapshot(phone),
+                records: records,
+                now: now,
+                currentTemp: TempBasal(duration: 0, rate: 0, temp: .absolute, timestamp: now),
+                autosens: nil,
+                microBolusAllowed: true
+            )
+        }
+
+        let during = inputs(at: clock.addingTimeInterval(600))
+        #expect(during.activeTempTarget?.target == 144)
+        let running = try #require(BoostV5Adapter.loopTempTarget(during.tempTargets, now: clock.addingTimeInterval(600)))
+        #expect(running.createdAt == clock && running.targetTop == 144 && running.duration == 120)
+        #expect(inputs(at: clock.addingTimeInterval(7201)).activeTempTarget == nil)
+    }
+
     @Test("An override preset started on the watch is enabled for oref until it ends") func startedOverride() throws {
         let clock = OrefCharacterizationScenarios.makeClock()
         let phone = try OrefRunCharacterizationTests.inputs(

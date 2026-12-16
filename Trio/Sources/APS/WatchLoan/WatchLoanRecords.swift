@@ -14,6 +14,14 @@ struct WatchLoanAdjustmentChange: Codable, Equatable {
     var presetID: String?
     var presetName: String?
     var at: Date
+    /// Boost's post-exercise recovery temp target, which has no preset.
+    var recovery: Recovery?
+
+    struct Recovery: Codable, Equatable {
+        /// mg/dL.
+        var target: Decimal
+        var minutes: Decimal
+    }
 }
 
 /// Records the watch sends while it holds the pump, and after. Merged by sync identifier.

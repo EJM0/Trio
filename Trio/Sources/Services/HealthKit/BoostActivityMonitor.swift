@@ -24,6 +24,9 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     @Injected() private var storage: FileStorage!
     @Injected() private var settingsManager: SettingsManager!
     @Injected() private var watchActivityStorage: WatchActivityStorage! // swiftlint:disable:this implicitly_unwrapped_optional - Swinject @Injected, as every injected property here
+    @Injected() private var tempTargetsStorage: TempTargetsStorage! // swiftlint:disable:this implicitly_unwrapped_optional - Swinject @Injected, as every injected property here
+    @Injected() private var overrideStorage: OverrideStorage! // swiftlint:disable:this implicitly_unwrapped_optional - Swinject @Injected, as every injected property here
+    @Injected() private var watchLoanGate: WatchLoanGate!
 
     /// Watch steps whose newest minute is older than this are unavailable, as a locked iPhone is for
     /// Health. The G7 sensor wakes the watch about every 5 minutes and the newest complete minute is up
@@ -66,7 +69,37 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
             // on its own, so reading the log never holds up the loop that awaits this refresh
             Task.detached(priority: .utility) { BoostWorkoutTimes.refreshIfDue(ownExercise: own) }
         }
-        await sensor.refresh(preferences: preferences, feeds: await stepFeeds(now: Date()))
+        let recovery = await sensor.refresh(
+            preferences: preferences,
+            feeds: await stepFeeds(now: Date()),
+            targets: { [weak self] in await self?.boostTargets() ?? BoostTargets(tempTargets: [], overrideRunning: false) }
+        )
+        // during a loan the watch's loop sets its own
+        guard let recovery, watchLoanGate.phoneMayCommandPump else { return }
+        do {
+            try await tempTargetsStorage.startBoostRecovery(recovery, running: true)
+            debug(
+                .healthKit,
+                "Boost post-exercise: recovery temp target \(recovery.targetMgdl) mg/dL for \(recovery.minutes) min"
+            )
+        } catch {
+            debug(.healthKit, "Boost post-exercise: failed to set the recovery temp target: \(error)")
+        }
+    }
+
+    /// The running override's target as the loop reads it (the newest enabled override; 0 and 6 mean it sets no target).
+    /// A failed read counts as no override, which leaves the raise to the other rules.
+    private func boostTargets() async -> BoostTargets {
+        var targets = BoostTargets(tempTargets: tempTargetsStorage.recent(), overrideRunning: false)
+        guard let id = (try? await overrideStorage.fetchLatestActiveOverride()) ?? nil else { return targets }
+        targets.overrideRunning = true
+        let context = CoreDataStack.shared.newTaskContext()
+        targets.overrideTargetMgdl = await context.perform {
+            guard let override = try? context.existingObject(with: id) as? OverrideStored, override.enabled,
+                  let target = override.target?.doubleValue, target != 0, target != 6 else { return nil }
+            return target
+        }
+        return targets
     }
 
     /// Boost's step thresholds and heart-rate values from the last 28 days of Health (`BoostStepCalibration`), written
@@ -209,5 +242,27 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
                 + (watchReliable ? "" : "(activityOnly)")
                 + " whr=\(watchHr.count) g60=\(garminWindows[3].map { String(Int($0)) } ?? "-") ghr=\(garminHr.count)"
         )
+    }
+}
+
+extension TempTargetsStorage {
+    /// Starts Boost's recovery temp target through the store and file the Adjustments screen uses, and keeps its start so
+    /// the loop can tell it from one the person sets later. `running` is false for one that is already over.
+    func startBoostRecovery(_ recovery: BoostRecoveryTarget, running: Bool) async throws {
+        let target = TempTarget(
+            name: BoostRecoveryTarget.name,
+            createdAt: recovery.start,
+            targetTop: recovery.targetMgdl,
+            targetBottom: recovery.targetMgdl,
+            duration: recovery.minutes,
+            enteredBy: TempTarget.local,
+            reason: BoostRecoveryTarget.name,
+            isPreset: false,
+            enabled: running,
+            halfBasalTarget: nil
+        )
+        try await storeTempTarget(tempTarget: target)
+        saveTempTargetsToStorage([target])
+        BoostActivityStore.boostRecoveryTtStartMs = recovery.start.timeIntervalSince1970 * 1000
     }
 }

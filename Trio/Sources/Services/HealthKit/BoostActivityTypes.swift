@@ -30,6 +30,29 @@ struct BoostStepFeeds {
     var note = ""
 }
 
+/// The temp targets and the override the loop reads, for the inactivity raise and Boost's own recovery target.
+struct BoostTargets {
+    var tempTargets: [TempTarget]
+    var overrideRunning: Bool
+    /// mg/dL; nil when the running override sets no target.
+    var overrideTargetMgdl: Double?
+}
+
+/// Boost's post-exercise recovery temp target. It starts on a whole second, so its stored start still matches after JSON.
+struct BoostRecoveryTarget: Equatable {
+    var start: Date
+    var targetMgdl: Decimal
+    var minutes: Decimal
+
+    static let name = "Boost recovery"
+
+    init(startMs: Double, endMs: Double, targetMgdl: Double) {
+        start = Date(timeIntervalSince1970: (startMs / 1000).rounded(.down))
+        self.targetMgdl = Decimal(targetMgdl.rounded())
+        minutes = Decimal(((endMs - startMs) / 60000).rounded())
+    }
+}
+
 /// The night window and resting heart rate Boost's sleep detection used last, and where they came from.
 struct BoostNightWindow: Codable, Equatable {
     var startMinute: Int

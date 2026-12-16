@@ -374,9 +374,9 @@ enum BoostV5Adapter {
         guard preferences.boostNightModeEnabled else { return (false, "") }
         // AAPS night-mode sleepActive = autoBySleep && sleepState != AWAKE, so PRE_SLEEP also
         // enables/extends night mode (the proactive pre-warm). This is distinct from the V5
-        // dose-suppression gate, which uses == SLEEPING. Stale snapshot (>30 min) → not active.
+        // dose-suppression gate, which uses == SLEEPING. Stale snapshot (not `isFresh`) → not active.
         let sleepActive = BoostActivityStore.shared.snapshot
-            .map { clock.timeIntervalSince($0.updatedAt) <= 1800 && ($0.sleepState?.state ?? .awake) != .awake } ?? false
+            .map { $0.isFresh(at: clock) && ($0.sleepState?.state ?? .awake) != .awake } ?? false
         let config = NightModeConfig(
             enabled: true,
             startMinute: Int(((dbl(preferences.boostNightModeStartHour) ?? 22) * 60).rounded()),
@@ -492,7 +492,7 @@ enum BoostV5Adapter {
         // Boost › Boost off only when asleep: the window and winding down only time the detector; sleeping, or the
         // hold after it, is what closes the gate. Only on a live reading: a stale one reads awake, and the window
         // decides then.
-        let liveSleepReading = BoostActivityStore.shared.snapshot.map { clock.timeIntervalSince($0.updatedAt) <= 1800 }
+        let liveSleepReading = BoostActivityStore.shared.snapshot.map { $0.isFresh(at: clock) }
         if preferences.boostOffOnlyWhenAsleep, liveSleepReading == true {
             return signals.detectorSleeping ? .sleep : nil
         }
@@ -518,7 +518,7 @@ enum BoostV5Adapter {
     /// Steps-based sleep-in (lie-in) — the FALSE-AWAKE backstop. In the first `boostSleepInHours` after
     /// night end, 60-min steps below `boostSleepInSteps` ⇒ still lying in even if the HR sleep-state
     /// machine wrongly reported AWAKE; keeps Boost suppressed and (via `nightMode`) applies night-mode
-    /// SMB rules. Requires a FRESH snapshot (≤30 min): without live step data we can't confirm a lie-in,
+    /// SMB rules. Requires a FRESH snapshot (`isFresh`): without live step data we can't confirm a lie-in,
     /// and the HR sleep gate already covers the still-asleep case — so we don't assert one on stale
     /// data. (2026-07-02, mirrors AAPS c94c5c72d6; Trio reads steps from the async snapshot.)
     ///
@@ -529,20 +529,34 @@ enum BoostV5Adapter {
     static func sleepInActive(preferences: Preferences, clock: Date) -> Bool {
         let sleepInMinutes = Int((dbl(preferences.boostSleepInHours) ?? 2.0) * 60)
         guard sleepInMinutes > 0 else { return false }
-        guard let snap = BoostActivityStore.shared.snapshot, clock.timeIntervalSince(snap.updatedAt) <= 1800,
+        guard let snap = BoostActivityStore.shared.snapshot, snap.isFresh(at: clock),
               let steps60 = snap.steps60min,
               // Unread steps are not a person in bed (AAPS StepFeed.sleepInActive).
               snap.stepsAvailable ?? true else { return false }
         let configuredEnd = Int(((dbl(preferences.boostNightModeEndHour) ?? 7) * 60).rounded())
         let nightEnd = snap.effectiveNightEndMin ?? configuredEnd
-        let now = minuteOfDay(clock)
-        guard let window = LieIn.window(configuredEnd: configuredEnd, learnedEnd: nightEnd, sleepInMin: sleepInMinutes),
-              minuteInWrapped(now, window.start, window.end) else { return false }
-        // Minutes since (nightEnd - 90), on the clock; the wake counts if it is no older than that.
-        let sinceGraceStartMin = (now - nightEnd + SleepStateConstants.sleepScheduleToleranceMin + 1440) % 1440
-        let genuineWakeThisMorning = BoostActivityStore.lastGenuineWakeMs >=
-            clock.timeIntervalSince1970 * 1000 - Double(sinceGraceStartMin) * 60000
-        return steps60 < (dbl(preferences.boostSleepInSteps) ?? 250) && !genuineWakeThisMorning
+        return LieIn.active(
+            stepsAvailable: true, nowMs: clock.timeIntervalSince1970 * 1000, nowMinuteOfDay: minuteOfDay(clock),
+            window: LieIn.window(configuredEnd: configuredEnd, learnedEnd: nightEnd, sleepInMin: sleepInMinutes),
+            learnedEnd: nightEnd, steps60: Double(steps60), sleepInSteps: dbl(preferences.boostSleepInSteps) ?? 250,
+            lastWakeMs: BoostActivityStore.lastGenuineWakeMs
+        )
+    }
+
+    /// The temp target the loop applies at `now`, chosen as `Targets.lookup` chooses it from the same file:
+    /// newest first, past an expired or not yet started entry to the next older one, stopping at a cancel or a
+    /// malformed entry. `TempTargetsStorage.current()` looks at the newest entry only. A target set by remote
+    /// command, a Shortcut or the watch (all through `AdjustmentManager`), or downloaded from Nightscout,
+    /// replaces a running one without writing a cancel, so once the newer one expired `current()` reported none
+    /// while the loop applied the older one again. The activity monitor reads this, so it sees what the loop sees.
+    static func loopTempTarget(_ tempTargets: [TempTarget], now: Date) -> TempTarget? {
+        for target in tempTargets.sorted(by: { $0.createdAt > $1.createdAt }) {
+            let start = target.createdAt
+            if now >= start, target.duration == 0 { return nil }
+            guard target.targetBottom != nil, target.targetTop != nil else { return nil }
+            if now >= start, now < start.addingTimeInterval(Double(target.duration) * 60) { return target }
+        }
+        return nil
     }
 
     /// Compact telemetry string appended to the determination reason (shadow + active).

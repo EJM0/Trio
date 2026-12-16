@@ -444,7 +444,6 @@
 				Sources/APS/OpenAPSSwift/Boost/BoostRecord.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostRedriveStore.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostSecondPass.swift,
-				Sources/APS/OpenAPSSwift/Boost/BoostTrialSeed.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostV1Determination.swift,
 				Sources/APS/OpenAPSSwift/Boost/BoostV5Adapter.swift,
 				Sources/APS/OpenAPSSwift/DetermineBasal/DeterminationError.swift,

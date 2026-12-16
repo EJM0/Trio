@@ -117,6 +117,8 @@ enum BoostLimit: String, CaseIterable {
     case smbOff = "smb_off"
     case nightMode = "night_mode"
     case smbInterval = "smb_interval"
+    /// The SMB cap under Boost's own post-exercise recovery target (AAPS 6.4.0 recovery_tt).
+    case recoveryTt = "recovery_tt"
 
     /// What closed the Boost gate, for "Boost off: …".
     var gateWords: String {
@@ -124,7 +126,7 @@ enum BoostLimit: String, CaseIterable {
         case .nightWindow: return "night window"
         case .sleep: return "asleep"
         case .lieIn: return "lie-in"
-        case .highTt: return "high temp target"
+        case .highTt: return "high temp or override target"
         default: return rawValue.replacingOccurrences(of: "_", with: " ")
         }
     }
@@ -139,15 +141,23 @@ enum BoostLimit: String, CaseIterable {
         case .maxIobHeadroom: return "settings: Boost max IOB (U), or Maximum Insulin on Board (IOB) if lower"
         case .cumulative60m: return "setting: Cumulative SMB cap / 60 min (U)"
         case .nightMode: return "setting: Boost Night Mode"
+        case .recoveryTt: return "settings: SMB scale and Boost Bolus Cap (U)"
         default: return nil
         }
     }
 
-    /// Words for the headline. `lgsThreshold` is the Minimum Safety Threshold as the reader's units show it.
-    func words(limitU: Double?, lgsThreshold: String? = nil) -> String {
+    /// Words for the headline. `lgsThreshold` is the Minimum Safety Threshold as the reader's units show it, and
+    /// `suspend` the lowest forecast and the suspend level from V1's suspend line, formatted the same way.
+    func words(limitU: Double?, lgsThreshold: String? = nil, suspend: (lowest: String, level: String)? = nil) -> String {
         let u = limitU.map { " of " + BoostRecordText.units($0) + " U" } ?? ""
         if self == .lgsThreshold {
-            // V1 suspends at the higher of the setting and min_bg - 0.5 * (min_bg - 40).
+            // V1 suspends at the higher of the setting and min_bg - 0.5 * (min_bg - 40), on glucose now as well as
+            // on its lowest forecast, so the text names both, and the setting's value only where the level differs.
+            if let suspend {
+                let fromTarget = lgsThreshold.map { $0 != suspend.level } ?? false
+                return "Glucose now or its lowest forecast (\(suspend.lowest)) is below the suspend level \(suspend.level) " +
+                    "(setting: Minimum Safety Threshold\(fromTarget ? ", \(lgsThreshold ?? ""), or the level from the target" : ""))"
+            }
             let value = lgsThreshold.map { ", " + $0 } ?? ""
             return "Glucose below or predicted below the suspend level (setting: Minimum Safety Threshold\(value), or higher from the target)"
         }
@@ -172,10 +182,11 @@ enum BoostLimit: String, CaseIterable {
         case .lieIn,
              .nightWindow,
              .sleep: return "Night or sleep rules"
-        case .highTt: return "A high temp target has switched Boost off"
+        case .highTt: return "A high temp or override target has switched Boost off"
         case .smbOff: return "Microboluses are off"
         case .nightMode: return "Night mode"
         case .smbInterval: return "Too soon after the last bolus"
+        case .recoveryTt: return "The limit\(u) under Boost's post-exercise recovery target"
         }
     }
 }
@@ -204,9 +215,14 @@ enum BoostRecordText {
 }
 
 extension BoostRecord {
-    /// The phase in words, from V6's state, or night rules when V1 doses because V6 stood aside.
-    static func phaseWords(state: String?, doser: String) -> String {
-        if doser == "v1", state != nil { return "Night or sleep rules (standard dosing)" }
+    /// The phase in words, from V6's state, or why Boost is off when its gate is closed. Keyed on the gate,
+    /// as AAPS's BoostRecord.phaseWords is: V1 also doses on open-gate cycles where V6 stands aside for a low suspend.
+    static func phaseWords(state: String?, gateOpen: Bool, closedBy: String?) -> String {
+        if !gateOpen {
+            return closedBy == BoostLimit.highTt.rawValue
+                ? "Boost off for a high temp or override target (standard dosing)"
+                : "Night or sleep rules (standard dosing)"
+        }
         switch state {
         case "IDLE": return "No meal seen"
         case "OBSERVING": return "Watching a rise"
@@ -259,18 +275,32 @@ extension BoostRecord {
         return reason.range(of: pattern, options: .regularExpression) != nil ? .lgsThreshold : .lowSuspend
     }
 
+    /// The lowest forecast and the suspend level from V1's suspend line, in mg/dL as the engine writes them, or
+    /// nil when V1 did not suspend on it (AAPS 6.4.3 BoostRecord.suspendLevels).
+    static func suspendLevels(reason: String) -> (lowest: Double, level: Double)? {
+        let pattern = #"minGuardBG (-?[0-9.]+) \([^)]*\) < (-?[0-9.]+)"# + NSRegularExpression.escapedPattern(
+            for: BoostV1Engine.lowSuspendTag
+        )
+        guard let re = try? NSRegularExpression(pattern: pattern),
+              let m = re.firstMatch(in: reason, range: NSRange(reason.startIndex..., in: reason)),
+              let a = Range(m.range(at: 1), in: reason), let b = Range(m.range(at: 2), in: reason),
+              let lowest = Double(reason[a]), let level = Double(reason[b]) else { return nil }
+        return (lowest, level)
+    }
+
     /// A confirm tranche that held part of the dose names the hold, but only over a limit from sizing V6's
     /// dose; SMB off, the hourly limit, night mode and the SMB interval stay named, since they decided it.
     static func withTrancheHold(_ limit: BoostLimit, fromDose: Bool, trancheRan: Bool, confirmed: Bool, heldU: Double)
         -> BoostLimit
     {
-        guard fromDose, trancheRan, confirmed, heldU > 0, limit != .nightMode, limit != .smbInterval else { return limit }
+        guard fromDose, trancheRan, confirmed, heldU > 0, limit != .nightMode, limit != .smbInterval,
+              limit != .recoveryTt else { return limit }
         return .trancheHold
     }
 
     /// The readable reason that leads the uploaded reason. `delivered` says whether `smbU` was given
     /// (an enacted determination) or only proposed. Glucose is shown in `mmol` when true.
-    func summary(delivered: Bool, mmol: Bool) -> String {
+    func summary(delivered: Bool, mmol: Bool, suspend: (lowest: Double, level: Double)? = nil) -> String {
         func g(_ mgdl: Double?) -> String {
             guard let mgdl else { return "-" }
             return mmol ? String(format: "%.1f", mgdl / 18.0182) : String(Int(mgdl.rounded()))
@@ -282,10 +312,12 @@ extension BoostRecord {
         }
         let verb = delivered ? "Gave" : "Proposes"
         let limit = BoostLimit(rawValue: dose.limitedBy) ?? .none
-        let phase = BoostRecord.phaseWords(state: meal?.state, doser: dose.doser)
+        let phase = BoostRecord.phaseWords(state: meal?.state, gateOpen: gate.open, closedBy: gate.closedBy)
+        let unit = mmol ? " mmol/L" : " mg/dL"
         var why = limit.words(
             limitU: dose.limitU,
-            lgsThreshold: limits.lgsThresholdMgdl.map { g($0) + (mmol ? " mmol/L" : " mg/dL") }
+            lgsThreshold: limits.lgsThresholdMgdl.map { g($0) + unit },
+            suspend: suspend.map { (g($0.lowest) + unit, g($0.level) + unit) }
         )
         if limit == .trancheHold, let held = dose.heldU {
             why = "\(BoostRecordText.units(held)) U held to see if the rise continues"
@@ -330,7 +362,8 @@ extension BoostRecord {
         }
         let iob: String = glucose.iobU.map { String(format: "%.1f", $0) } ?? "-"
         let cob: String = glucose.cobG.map { String(Int($0.rounded())) } ?? "-"
-        let dosing: String = isf.dosing.map { ", dosing ISF \(sens($0))" } ?? ""
+        // The dosing ISF is shown only where it differs from the ISF, as shown (AAPS 6.4.3).
+        let dosing: String = isf.dosing.map(sens).flatMap { $0 != sens(isf.current) ? ", dosing ISF \($0)" : nil } ?? ""
         var parts: [String] = [
             headline,
             "Glucose: \(g(glucose.bg))\(arrow)\(delta), heading to \(g(glucose.eventual))",
@@ -401,14 +434,28 @@ final class BoostRecordStore {
     static let shared = BoostRecordStore()
     private let lock = NSLock()
     private var records: [Int64: BoostRecord] = [:]
+    /// V1's suspend levels for each record, read from the raw reason when it is stored, since the uploader's
+    /// mmol/L conversion rewrites the suspend line (AAPS carries them in BoostRecordInputs).
+    private var suspends: [Int64: (lowest: Double, level: Double)] = [:]
 
     private static func key(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
 
-    func put(_ record: BoostRecord, deliverAt: Date) {
+    func put(_ record: BoostRecord, deliverAt: Date, suspend: (lowest: Double, level: Double)? = nil) {
         lock.lock()
         defer { lock.unlock() }
         records[Self.key(deliverAt)] = record
-        if records.count > 24, let oldest = records.keys.min() { records[oldest] = nil }
+        suspends[Self.key(deliverAt)] = suspend
+        if records.count > 24, let oldest = records.keys.min() {
+            records[oldest] = nil
+            suspends[oldest] = nil
+        }
+    }
+
+    func suspendLevels(deliverAt: Date?) -> (lowest: Double, level: Double)? {
+        guard let deliverAt else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return suspends[Self.key(deliverAt)]
     }
 
     func record(deliverAt: Date?) -> BoostRecord? {
@@ -444,7 +491,7 @@ extension BoostSecondPass {
         announced: Bool
     ) -> BoostRecord {
         let decision = result.decision
-        let snap = BoostActivityStore.shared.snapshot.flatMap { clock.timeIntervalSince($0.updatedAt) <= 1800 ? $0 : nil }
+        let snap = BoostActivityStore.shared.snapshot.flatMap { $0.isFresh(at: clock) ? $0 : nil }
         let activityPct = mode == .active ? (snap?.profilePercent ?? 100) : 100
         var raises = d.raises.map(\.rawValue)
         if activityPct > 100 { raises.insert(BoostRaise.inactivity.rawValue, at: 0) }
@@ -559,7 +606,12 @@ extension BoostRecord {
             let tail = determination.reason[cut.lowerBound...]
             if let tdd = tail.range(of: ", TDD: ", options: .backwards) { oref += tail[tdd.lowerBound...] }
         }
-        determination.reason = record.summary(delivered: delivered, mmol: mmol) + summarySeparator + oref
+        // V1's dosing sensitivity sentence is in mg/dL and in the summary already (AAPS 6.4.3 orefText).
+        oref = oref.replacingOccurrences(of: #"Dosing sensitivity: [^;]*;\s*"#, with: "", options: .regularExpression)
+        determination.reason = record.summary(
+            delivered: delivered, mmol: mmol,
+            suspend: BoostRecordStore.shared.suspendLevels(deliverAt: determination.deliverAt)
+        ) + summarySeparator + oref
         return determination
     }
 

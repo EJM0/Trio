@@ -143,8 +143,9 @@ import Testing
     }
 
     @Test("No SMB says why, and V1 dosing at night is not called a meal phase") func summaryNoSmb() {
-        let s = record(smb: 0, v1: 0.3, state: "IDLE", doser: "v1", limit: .nightMode)
-            .summary(delivered: true, mmol: false)
+        var night = record(smb: 0, v1: 0.3, state: "IDLE", doser: "v1", limit: .nightMode)
+        night.gate = .init(open: false, closedBy: BoostLimit.nightWindow.rawValue, lieIn: false, postRescue: false)
+        let s = night.summary(delivered: true, mmol: false)
         #expect(
             s
                 .hasPrefix(
@@ -152,6 +153,21 @@ import Testing
                 )
         )
         #expect(!s.contains("standard dose would be"))
+    }
+
+    @Test(
+        "The phase names a closed gate, and a daytime V1 low suspend keeps the meal phase, as in user R's 11:04 cycle"
+    ) func phaseFollowsGate() {
+        let day = record(smb: 0, v1: 0, state: "IDLE", doser: "v1", limit: .lowSuspend)
+            .summary(delivered: true, mmol: false)
+        #expect(!day.contains("Night or sleep rules"))
+        #expect(day.contains("No meal seen"))
+        var highTarget = record(smb: 0, v1: 0, state: "IDLE", doser: "v1", limit: .v6Sizing)
+        highTarget.gate = .init(open: false, closedBy: BoostLimit.highTt.rawValue, lieIn: false, postRescue: false)
+        #expect(
+            highTarget.summary(delivered: true, mmol: false)
+                .contains("Boost off for a high temp or override target (standard dosing)")
+        )
     }
 
     @Test("The store finds a record by deliverAt to the millisecond and keeps the newest 24") func store() {
@@ -171,7 +187,7 @@ import Testing
         #expect(BoostV1Determination.gateClosedBy(gateReason: nil, highTt: false, sleepIn: false) == nil)
     }
 
-    @Test("A high temp target closes the gate unless Boost is allowed with one") func highTempTargetGate() throws {
+    @Test("A high temp or override target closes the gate unless Boost is allowed with one") func highTempTargetGate() throws {
         var profile = Profile()
         profile.temptargetSet = true
         profile.minBg = 150
@@ -180,9 +196,121 @@ import Testing
         preferences.boostDynIsfNormalTarget = 99
         // Midday, outside the default night window
         let noon = try #require(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
-        #expect(BoostV1Determination.boostActive(profile: profile, preferences: preferences, clock: noon).closedBy == .highTt)
+        let noOverride = overrideVariables(useOverride: false, target: 0)
+        func closedBy(_ vars: TrioCustomOrefVariables) -> BoostLimit? {
+            BoostV1Determination.boostActive(
+                profile: profile, preferences: preferences, trioCustomOrefVariables: vars, clock: noon
+            ).closedBy
+        }
+        #expect(closedBy(noOverride) == .highTt)
         preferences.boostAllowWithHighTt = true
-        #expect(BoostV1Determination.boostActive(profile: profile, preferences: preferences, clock: noon).closedBy != .highTt)
+        #expect(closedBy(noOverride) != .highTt)
+
+        // An override's target counts as a temp target when none is set.
+        profile.temptargetSet = false
+        profile.minBg = 99
+        profile.maxBg = 99
+        preferences.boostAllowWithHighTt = false
+        #expect(closedBy(noOverride) != .highTt)
+        #expect(closedBy(overrideVariables(useOverride: true, target: 150)) == .highTt)
+        #expect(closedBy(overrideVariables(useOverride: true, target: 99)) != .highTt)
+        #expect(closedBy(overrideVariables(useOverride: false, target: 150)) != .highTt)
+        preferences.boostAllowWithHighTt = true
+        #expect(closedBy(overrideVariables(useOverride: true, target: 150)) != .highTt)
+
+        // A set temp target decides, as in the engine's targets: a low one with a high override stays open.
+        profile.temptargetSet = true
+        preferences.boostAllowWithHighTt = false
+        #expect(closedBy(overrideVariables(useOverride: true, target: 150)) != .highTt)
+    }
+
+    @Test("Boost's own recovery target keeps Boost on and allows SMB; a target the person set does not") func recoveryTarget()
+        throws
+    {
+        let noon = try #require(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
+        let startMs = (noon.timeIntervalSince1970 - 600) * 1000
+        let saved = (BoostActivityStore.shared.snapshot, BoostActivityStore.boostRecoveryTtStartMs)
+        defer {
+            BoostActivityStore.shared.snapshot = saved.0
+            BoostActivityStore.boostRecoveryTtStartMs = saved.1
+        }
+        var snap = BoostActivitySnapshot(
+            steps30min: 500, steps60min: 1000, latestHeartRate: 0, restingHeartRate: 0,
+            exerciseActive: false, inPostExerciseWindow: true, asleep: false,
+            exerciseState: "normal", profilePercent: 100, targetBgMgdl: nil, updatedAt: noon
+        )
+        snap.recoveryState = RecoveryState(recoveryWindowEndMs: startMs + 7_200_000, activeRecoveryScale: 0.5)
+        BoostActivityStore.shared.snapshot = snap
+        BoostActivityStore.boostRecoveryTtStartMs = startMs
+
+        var profile = Profile()
+        profile.temptargetSet = true
+        profile.minBg = 144
+        profile.maxBg = 144
+        profile.boostTempTargetStartMs = startMs
+        var preferences = Preferences()
+        preferences.boostDynIsfNormalTarget = 99
+        preferences.boostPostExerciseEnabled = true
+        let vars = overrideVariables(useOverride: false, target: 0)
+        func closedBy() -> BoostLimit? {
+            BoostV1Determination.boostActive(
+                profile: profile, preferences: preferences, trioCustomOrefVariables: vars, clock: noon
+            ).closedBy
+        }
+        #expect(BoostV1Determination.boostRecoveryTtActive(profile: profile, preferences: preferences, clock: noon))
+        #expect(closedBy() != .highTt)
+        // A target the person set later is theirs: it switches Boost off as before.
+        profile.boostTempTargetStartMs = startMs + 300_000
+        #expect(!BoostV1Determination.boostRecoveryTtActive(profile: profile, preferences: preferences, clock: noon))
+        #expect(closedBy() == .highTt)
+        // Recovery switched off: Boost's own target no longer counts either.
+        profile.boostTempTargetStartMs = startMs
+        preferences.boostPostExerciseEnabled = false
+        #expect(closedBy() == .highTt)
+    }
+
+    @Test("The activity monitor reads the temp target the loop applies, an older one resurfacing included") func loopTempTarget() throws {
+        let t0 = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 10)))
+        func target(_ minutesIn: Double, _ mgdl: Decimal?, duration: Decimal) -> TempTarget {
+            TempTarget(
+                name: nil, createdAt: t0.addingTimeInterval(minutesIn * 60), targetTop: mgdl, targetBottom: mgdl,
+                duration: duration, enteredBy: nil, reason: nil, isPreset: nil, enabled: nil, halfBasalTarget: nil
+            )
+        }
+        let schedule = BGTargets(
+            units: .mgdL, userPreferredUnits: .mgdL, targets: [BGTargetEntry(low: 100, high: 100, start: "00:00:00", offset: 0)]
+        )
+        /// What the loop applies, from Targets.lookup, and what the monitor's reader says, for the same file.
+        func both(_ targets: [TempTarget], at minutesIn: Double) throws -> (loop: Decimal?, monitor: Decimal?) {
+            let now = t0.addingTimeInterval(minutesIn * 60)
+            let (looked, index) = try Targets.lookup(targets: schedule, tempTargets: targets, profile: Profile(), now: now)
+            let entry = looked.targets[index]
+            return (entry.temptargetSet == true ? entry.low : nil, BoostV5Adapter.loopTempTarget(targets, now: now)?.targetBottom)
+        }
+        let first = target(0, 150, duration: 120) // 10:00, 150 mg/dL for two hours
+        let second = target(30, 120, duration: 15) // 10:30, replaced by a remote command: no cancel written
+        // While the second runs both see it; once it expires the loop applies the first again, and so must the monitor.
+        #expect(try both([first, second], at: 40) == (120, 120))
+        #expect(try both([first, second], at: 50) == (150, 150))
+        #expect(try both([first, second], at: 130) == (nil, nil))
+        // Replaced from the Adjustments screen, which writes a cancel a second before: nothing resurfaces.
+        let cancel = TempTarget.cancel(at: t0.addingTimeInterval(30 * 60 - 1))
+        #expect(try both([first, cancel, second], at: 50) == (nil, nil))
+        // A target or a cancel dated ahead hides nothing.
+        #expect(try both([first, target(90, 130, duration: 30)], at: 50) == (150, 150))
+        #expect(try both([first, TempTarget.cancel(at: t0.addingTimeInterval(90 * 60))], at: 50) == (150, 150))
+        // A malformed entry stops the search on both sides, even an expired one with a running target behind it.
+        #expect(try both([first, target(30, nil, duration: 10)], at: 50) == (nil, nil))
+        #expect(try both([], at: 50) == (nil, nil))
+    }
+
+    private func overrideVariables(useOverride: Bool, target: Decimal) -> TrioCustomOrefVariables {
+        TrioCustomOrefVariables(
+            average_total_data: 0, weightedAverage: 0, currentTDD: 0, past2hoursAverage: 0, date: Date(),
+            overridePercentage: 100, useOverride: useOverride, duration: 0, unlimited: true, overrideTarget: target,
+            smbIsOff: false, advancedSettings: false, isfAndCr: false, isf: false, cr: false,
+            smbIsScheduledOff: false, start: 0, end: 0, smbMinutes: 30, uamMinutes: 30
+        )
     }
 
     @Test("The gate's reason is nil exactly when BoostGate.isOpen, named in AAPS's order") func gateReason() {
@@ -210,6 +338,7 @@ import Testing
         #expect(hold(.smbOff, fromDose: false) == .smbOff) // SMB off by a temp target: the hold did not decide it
         #expect(hold(.nightMode) == .nightMode)
         #expect(hold(.smbInterval) == .smbInterval)
+        #expect(hold(.recoveryTt) == .recoveryTt) // the recovery cap cut the dose after the hold, as AAPS names it
         #expect(BoostRecord.withTrancheHold(.v6Sizing, fromDose: true, trancheRan: true, confirmed: true, heldU: 0) == .v6Sizing)
         #expect(
             BoostRecord
@@ -283,6 +412,10 @@ import Testing
         )
         #expect(BoostLimit.nightMode.words(limitU: nil) == "Night mode (setting: Boost Night Mode)")
         #expect(
+            BoostLimit.recoveryTt.words(limitU: 1.2) ==
+                "The limit of 1.20 U under Boost's post-exercise recovery target (settings: SMB scale and Boost Bolus Cap (U))"
+        )
+        #expect(
             BoostLimit.lgsThreshold.words(limitU: nil, lgsThreshold: "84") ==
                 "Glucose below or predicted below the suspend level (setting: Minimum Safety Threshold, 84, or higher from the target)"
         )
@@ -319,6 +452,57 @@ import Testing
         ))
         #expect(r.summary(delivered: true, mmol: true).contains("Minimum Safety Threshold, 4.7 mmol/L, or higher"))
         #expect(r.liveActivityLine(deliveredU: 0)?.dose == "No extra bolus · Low predicted")
+    }
+
+    @Test("A low suspend names its lowest forecast and suspend level, as AAPS 6.4.3 does") func suspendLevels() throws {
+        let below = "minPredBG 108, minGuardBG 57 (UAM), IOBpredBG 57; minGuardBG 57 (UAM) < 84lowSuspend=1;  Boost V1 tier NONE"
+        let levels = try #require(BoostRecord.suspendLevels(reason: below))
+        #expect(levels.lowest == 57 && levels.level == 84)
+        #expect(BoostRecord.suspendLevels(reason: "Eventual BG 75 < 100, setting 30m zero temp. lowSuspend=1; ") == nil)
+        let negative = try #require(BoostRecord.suspendLevels(reason: "minGuardBG -12.5 (COB+UAM) < 72.5lowSuspend=1; "))
+        #expect(negative.lowest == -12.5 && negative.level == 72.5)
+
+        var r = record(smb: 0, v1: 0, state: "IDLE", doser: "v1", limit: .lgsThreshold)
+        r.dose.tempRateUh = 0
+        r.limits.lgsThresholdMgdl = 84
+        // The level is the setting: its value is not repeated.
+        #expect(r.summary(delivered: true, mmol: false, suspend: levels).hasPrefix(
+            "Stopped insulin: glucose now or its lowest forecast (57 mg/dL) is below the suspend level 84 mg/dL (setting: Minimum Safety Threshold)."
+        ))
+        // A level from the target: the setting's value is named.
+        #expect(r.summary(delivered: true, mmol: false, suspend: (57, 90)).contains(
+            "below the suspend level 90 mg/dL (setting: Minimum Safety Threshold, 84 mg/dL, or the level from the target)"
+        ))
+        #expect(
+            r.summary(delivered: true, mmol: true, suspend: levels)
+                .contains("(3.2 mmol/L) is below the suspend level 4.7 mmol/L")
+        )
+
+        // The mmol/L upload converts the reason first, which rewrites the suspend line: the levels stored with
+        // the record are used.
+        var det = try #require(Determination(from: #"{"reason":"x","deliverAt":"2026-11-30T15:08:20.000Z"}"#))
+        det.reason = "minGuardBG: 3.2 (UAM) < 84lowSuspend=1; "
+        BoostRecordStore.shared.put(r, deliverAt: try #require(det.deliverAt), suspend: levels)
+        #expect(BoostRecord.suspendLevels(reason: det.reason) == nil)
+        #expect(BoostRecordStore.shared.suspendLevels(deliverAt: det.deliverAt)?.level == 84)
+        #expect(
+            try #require(BoostRecord.withSummary(det, delivered: true, mmol: true)).reason
+                .contains("(3.2 mmol/L) is below the suspend level 4.7 mmol/L")
+        )
+    }
+
+    @Test("The dosing ISF shows only where it differs, and the uploaded oref text drops its sentence") func dosingIsf() throws {
+        var r = record(smb: 1, v1: 2, state: "COMMITTED", doser: "v6", limit: .v6Sizing)
+        r.isf.dosing = 42.43
+        #expect(!r.summary(delivered: true, mmol: false).contains("dosing ISF"))
+        r.isf.dosing = 40.23
+        #expect(r.summary(delivered: true, mmol: false).contains("dosing ISF 40.2"))
+
+        var det = try #require(Determination(from: #"{"reason":"x","deliverAt":"2026-11-30T15:03:20.000Z"}"#))
+        det.reason = "COB: 0, Dev: 12; Dosing sensitivity: 40.23 using current BG; Eventual BG 150 >= 110."
+        BoostRecordStore.shared.put(r, deliverAt: try #require(det.deliverAt))
+        let up = try #require(BoostRecord.withSummary(det, delivered: true, mmol: false)).reason
+        #expect(up.hasSuffix(" || COB: 0, Dev: 12; Eventual BG 150 >= 110."))
     }
 
     @Test("The heart rate and steps lines say what the activity changed") func activityLines() {

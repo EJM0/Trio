@@ -105,10 +105,10 @@ import Testing
     }
 
     @Test("Boost active uses the ISF Trio presents, whatever Trio's Dynamic ISF setting") func trioIsf() throws {
-        // Boost scales Trio's ISF by its activity profile %, read from the host app's live snapshot, which
-        // the freshness check accepts against this test's October clock (REVIEW.md), so it is read here too.
+        // Boost scales Trio's ISF by its activity profile %, read from a fresh snapshot. The host app's live one
+        // is dated after this test's October clock, so it is not fresh (REVIEW.md) and the scale is 100%.
         let snap = BoostActivityStore.shared.snapshot
-        let percent = snap.map { now.timeIntervalSince($0.updatedAt) <= 1800 ? Decimal($0.profilePercent) : 100 } ?? 100
+        let percent = snap.map { $0.isFresh(at: now) ? Decimal($0.profilePercent) : 100 } ?? 100
         // Stock oref reports its ISF rounded to a whole number, the V1 engine to 0.1.
         func boostMatches(_ v1: Decimal?, stock: Decimal?) -> Bool {
             guard let v1, let stock else { return false }
@@ -237,16 +237,5 @@ import Testing
         #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs) == 55)
         p.curve = .rapidActing
         #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs) == 75)
-    }
-
-    @Test("Trial day index is the local calendar day") func localDay() throws {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = try #require(TimeZone(identifier: "Europe/London"))
-        // 2026-10-14 23:30 BST is 22:30 UTC, still 14 October locally: day 20,740.
-        let t = try #require(cal.date(from: DateComponents(year: 2026, month: 10, day: 14, hour: 23, minute: 30)))
-        #expect(BoostV1Determination.localDayIndex(t, calendar: cal) == 20740)
-        // 2026-10-15 00:30 BST is 23:30 UTC on the 14th; locally it is the 15th.
-        let u = try #require(cal.date(from: DateComponents(year: 2026, month: 10, day: 15, hour: 0, minute: 30)))
-        #expect(BoostV1Determination.localDayIndex(u, calendar: cal) == 20741)
     }
 }

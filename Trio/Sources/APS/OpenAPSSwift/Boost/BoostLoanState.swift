@@ -13,7 +13,7 @@ enum BoostLoanState {
         "boost_ml_ring_buffer_v12",
         "boost_v5_persisted_state",
         "boost_v5_mode",
-        "boost.trial.seed"
+        BoostActivityStore.recoveryTtStartKey
     ]
     private static let writtenAtKey = "boost.loanState.writtenAt"
     private static let lastGenuineWakeKey = "lastGenuineWakeMs"

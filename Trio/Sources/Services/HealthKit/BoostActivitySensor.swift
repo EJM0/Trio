@@ -55,7 +55,7 @@ final class BoostActivitySensor: @unchecked Sendable {
     // after the previous one makes the prev-read → step → snapshot-write atomic. The lock
     // only guards the brief chain swap, never an `await`.
     private let refreshLock = NSLock()
-    private var refreshChain: Task<Void, Never>?
+    private var refreshChain: Task<BoostRecoveryTarget?, Never>?
     // Whether any valid HR arrived in the last day (AAPS Boost 6.3.3). Touched only inside the
     // serialized performRefresh; the day's query runs at most every 30 min.
     private var hrFeedCheckedAt: Date = .distantPast
@@ -120,24 +120,33 @@ final class BoostActivitySensor: @unchecked Sendable {
     }
 
     /// `feeds` are the phone's extra step and heart-rate sources, nil on the watch. `stepHistoryDays` feeds the
-    /// activity-load telemetry; the watch reads today only.
+    /// activity-load telemetry; the watch reads today only. `targets` is read when it is needed, after the Health reads.
+    /// Returns the recovery temp target to start when exercise has just ended; starting it is the caller's.
     func refresh(
         preferences: Preferences,
         feeds: BoostStepFeeds? = nil,
-        stepHistoryDays: Int = ActivityLoadTracker.Const.windowDays
-    ) async {
+        stepHistoryDays: Int = ActivityLoadTracker.Const.windowDays,
+        targets: @escaping @Sendable() async -> BoostTargets
+    ) async -> BoostRecoveryTarget? {
         refreshLock.lock()
         let previous = refreshChain
-        let task = Task { [weak self] in
-            await previous?.value
-            await self?.performRefresh(prefs: preferences, feeds: feeds ?? BoostStepFeeds(), stepHistoryDays: stepHistoryDays)
+        let task = Task { [weak self] () -> BoostRecoveryTarget? in
+            _ = await previous?.value
+            return await self?.performRefresh(
+                prefs: preferences, feeds: feeds ?? BoostStepFeeds(), stepHistoryDays: stepHistoryDays, targets: targets
+            )
         }
         refreshChain = task
         refreshLock.unlock()
-        await task.value
+        return await task.value
     }
 
-    private func performRefresh(prefs: Preferences, feeds: BoostStepFeeds, stepHistoryDays: Int) async {
+    private func performRefresh(
+        prefs: Preferences,
+        feeds: BoostStepFeeds,
+        stepHistoryDays: Int,
+        targets: @Sendable() async -> BoostTargets
+    ) async -> BoostRecoveryTarget? {
         let now = Date()
         let nowMs = now.timeIntervalSince1970 * 1000.0
 
@@ -369,17 +378,10 @@ final class BoostActivitySensor: @unchecked Sendable {
         let inBed = sleepSignals.detectorAsleep
         // Morning lie-in, computed locally from this cycle's steps rather than from the stored
         // snapshot (which is the previous cycle's). The window runs from the configured night end to
-        // sleepInHours after the learned one (AAPS 6.4.1, LieIn.window). This is the step count alone, as
-        // the inactivity hold and night-mode SMB rules read it; the failsafe's wake latch is not applied here.
+        // sleepInHours after the learned one (AAPS 6.4.1, LieIn.window).
         let lieInWindow = LieIn.window(
             configuredEnd: configNightEnd, learnedEnd: effectiveNightEnd, sleepInMin: Int(d(prefs.boostSleepInHours) * 60)
         )
-        let lieIn: Bool = {
-            // Unread steps are not a person in bed (AAPS StepFeed.sleepInActive).
-            guard stepsAvailable, let w = lieInWindow,
-                  NightMode.minuteInWindow(now: nowMinute, start: w.start, end: w.end) else { return false }
-            return Double(steps60) < d(prefs.boostSleepInSteps)
-        }()
         // Steps taken inside the window that reach the lie-in setting end the failsafe for the morning
         // (AAPS 6.4.1). Each source is judged at the time its windows end: Health and the pedometer now,
         // the Garmin face at its newest counter reading (up to 12 min old), the watch at its newest minute.
@@ -404,12 +406,22 @@ final class BoostActivitySensor: @unchecked Sendable {
                 steps60: Double(feeds.watchWindows[3] ?? 0)
             ))
         }
-        if LieIn.clearedBySteps(
+        // The first steps that clear it set the wake time; later steps do not move it (AAPS 6.4.3).
+        if !LieIn.wokeThisMorning(
+            nowMs: nowMs, nowMinuteOfDay: nowMinute, learnedEnd: effectiveNightEnd,
+            lastWakeMs: BoostActivityStore.lastGenuineWakeMs
+        ), LieIn.clearedBySteps(
             stepsAvailable: stepsAvailable, nowMs: nowMs, nowMinuteOfDay: nowMinute, window: lieInWindow,
             sleepInSteps: d(prefs.boostSleepInSteps), counts: lieInCounts
         ) {
             BoostActivityStore.lastGenuineWakeMs = nowMs
         }
+        // The lie-in as the inactivity hold reads it, ended by a genuine wake as for the gate (AAPS 6.4.3).
+        let lieIn = LieIn.active(
+            stepsAvailable: stepsAvailable, nowMs: nowMs, nowMinuteOfDay: nowMinute, window: lieInWindow,
+            learnedEnd: effectiveNightEnd, steps60: Double(steps60), sleepInSteps: d(prefs.boostSleepInSteps),
+            lastWakeMs: BoostActivityStore.lastGenuineWakeMs
+        )
         // Frozen-HR guard (AAPS 220d747d4d). A run of bit-identical readings across the 15-minute
         // averaging window is a stuck sensor value, not a heartbeat. Trusting a stuck elevated value
         // mis-fires resistance every cycle. Pass 0, which the classifier reads as no HR signal: no
@@ -423,12 +435,44 @@ final class BoostActivitySensor: @unchecked Sendable {
         }
         // The Boost gate as the loop will see it (AAPS a33752c9aa #11). Classification runs whatever
         // it says; only the inactivity raise, which adds insulin, needs it open.
-        let raiseGateOpen = BoostGate.isOpen(
-            nightSleepPeriod: sleepSignals.nightSleepPeriod,
-            inNightWindow: inNightWindow,
-            v6Active: prefs.boostMode == .active,
-            detectorSleeping: sleepSignals.detectorSleeping
-        ) && !lieIn
+        // The raise stays closed under Boost's own recovery target (AAPS 6.4.0) and, since 6.4.4, for the whole
+        // recovery window and on the cycle an exercise bout ends, read from the last cycle's state.
+        // The target as the loop applies it, which can be an older one that was replaced without a cancel
+        // (loopTempTarget). Read on the clock of this moment, not the refresh's start: a target set while the
+        // HealthKit reads above were in flight must count, as it will for the determination that follows.
+        let boostTargets = await targets()
+        let runningTempTarget = BoostV5Adapter.loopTempTarget(boostTargets.tempTargets, now: Date())
+        let ownRecoveryTt = RecoveryTarget.boostOwnActive(
+            recoveryEnabled: prefs.boostPostExerciseEnabled, nowMs: nowMs,
+            windowEndMs: prev?.recoveryState?.recoveryWindowEndMs ?? 0,
+            activeTtStartMs: runningTempTarget.map { $0.createdAt.timeIntervalSince1970 * 1000 },
+            boostTtStartMs: BoostActivityStore.boostRecoveryTtStartMs
+        )
+        // A high temp or override target switches Boost off, and with it the raise, as AAPS closes boostActive
+        // before the classifier. Until 15 December 2026 the monitor did not apply the high-target rule, so the
+        // raise could apply under a person's own high target while Boost's tiers were off.
+        let highTarget = BoostGate.highTargetClosesBoost(
+            allowWithHighTt: prefs.boostAllowWithHighTt,
+            tempTargetMgdl: runningTempTarget.flatMap { tt in
+                tt.targetTop.map { d(($0 + (tt.targetBottom ?? $0)) / 2) }
+            },
+            overrideTargetMgdl: boostTargets.overrideTargetMgdl,
+            normalTargetMgdl: d(prefs.boostDynIsfNormalTarget),
+            boostRecoveryTt: ownRecoveryTt
+        )
+        let raiseGateOpen = RecoveryTarget.inactivityRaiseGateOpen(
+            boostActive: BoostGate.isOpen(
+                nightSleepPeriod: sleepSignals.nightSleepPeriod,
+                inNightWindow: inNightWindow,
+                v6Active: prefs.boostMode == .active,
+                detectorSleeping: sleepSignals.detectorSleeping
+            ) && !lieIn && !highTarget,
+            boostRecoveryTt: ownRecoveryTt,
+            recoveryEnabled: prefs.boostPostExerciseEnabled,
+            recoveryWindowEndMs: prev?.recoveryState?.recoveryWindowEndMs ?? 0,
+            boutRunning: prev?.recoveryState?.wasExerciseActive ?? false,
+            nowMs: nowMs
+        )
         let activityInputs = ActivityInputs(
             steps5: steps5, steps15: steps15, steps30: Int(steps30), steps60: steps60,
             avgHeartRate: hrFrozen ? 0 : avgHr,
@@ -488,7 +532,9 @@ final class BoostActivitySensor: @unchecked Sendable {
         let recovery = PostExerciseRecovery.step(
             nowMs: nowMs,
             exerciseActive: activity.exerciseActive,
-            exerciseType: activity.state.rawValue,
+            // On the cycle exercise ends the state is no longer an exercise state, so the type that sizes the
+            // window, scale and target offset is the last active one (AAPS lastExerciseStateAtTransition).
+            exerciseType: activity.exerciseActive ? activity.state.rawValue : prev?.exerciseState ?? activity.state.rawValue,
             config: PostExerciseConfig(
                 recoveryHours: d(prefs.boostPostExerciseHours),
                 recoveryTargetMgdl: d(prefs.boostPostExerciseTarget),
@@ -498,6 +544,30 @@ final class BoostActivitySensor: @unchecked Sendable {
             ),
             state: prev?.recoveryState ?? RecoveryState()
         )
+
+        // 3b) Boost's own recovery temp target (AAPS 6.4.0), asked for when a recovery window opens, unless the person
+        // has a temp target or an override running: their decision overrides Boost's (owner, 15 Dec 2026).
+        // The previous snapshot must be recent: after the app was killed mid-exercise, the first refresh hours
+        // later reads the stored "was exercising" flag and opens a window, and a target set then is not for
+        // exercise that has just ended.
+        var recoveryTarget: BoostRecoveryTarget?
+        if prefs.boostMode == .active, prev?.isFresh(at: now) ?? false,
+           recovery.newState.recoveryWindowEndMs > (prev?.recoveryState?.recoveryWindowEndMs ?? 0),
+           recovery.newState.recoveryWindowEndMs > nowMs
+        {
+            let current = await targets()
+            if RecoveryTarget.shouldSet(
+                tempTargetRunning: BoostV5Adapter.loopTempTarget(current.tempTargets, now: Date()) != nil,
+                overrideRunning: current.overrideRunning
+            ) {
+                recoveryTarget = BoostRecoveryTarget(
+                    startMs: nowMs, endMs: recovery.newState.recoveryWindowEndMs,
+                    targetMgdl: d(prefs.boostPostExerciseTarget) + recovery.newState.activeRecoveryTargetOffset
+                )
+            } else {
+                debug(.healthKit, "Boost post-exercise: a temp target or override is running, so Boost sets none")
+            }
+        }
 
         // 4) Activity-load source abstraction (SHADOW): pick the active step source across ALL
         // HealthKit writers (Apple Watch > Garmin > other > iPhone), build the per-source history,
@@ -636,6 +706,7 @@ final class BoostActivitySensor: @unchecked Sendable {
             .healthKit,
             "BoostActivitySource: step=\(stepRes.active ?? "none") [\(stepRes.note)] base=\(load.baselineSteps.map { String(Int($0)) } ?? "nil") ratio=\(load.ratio.map { String(format: "%.2f", $0) } ?? "nil") wouldΔISF=\(load.wouldDeltaIsfPct.map { String(format: "%.1f", $0) } ?? "nil")% bridge=\(bridgeNote) hr=\(hrRes.active ?? "none") [\(hrRes.note)]"
         )
+        return recoveryTarget
     }
 
     /// Whether the phone pedometer, the Apple Watch and the Garmin face reach dosing (steps and heart rate).

@@ -63,7 +63,7 @@ enum WatchLoopInputs {
             inputs.activeTempTarget = nil
         }
         if let change = records.tempTargetChange {
-            if change.presetID == nil {
+            if change.presetID == nil, change.recovery == nil {
                 inputs.tempTargets.append(.cancel(at: change.at))
             } else if let preset = startedTempTarget(snapshot: snapshot, change: change) {
                 // as the phone's adjustment manager starts a preset: the file entry and the active row
@@ -77,7 +77,7 @@ enum WatchLoopInputs {
                     duration: preset.duration,
                     enteredBy: TempTarget.local,
                     reason: TempTarget.custom,
-                    isPreset: true,
+                    isPreset: change.recovery == nil,
                     enabled: true,
                     halfBasalTarget: preset.halfBasalTarget ?? halfBasalFallback
                 ))
@@ -146,11 +146,17 @@ enum WatchLoopInputs {
         }
     }
 
-    /// The temp target preset a watch change started.
+    /// The temp target a watch change started: a preset, or Boost's recovery target in a preset's form.
     static func startedTempTarget(snapshot: WatchLoanSnapshot, change: WatchLoanAdjustmentChange?) -> WatchLoanSnapshot
         .TempTargetPreset?
     {
-        guard let change, change.kind == .tempTarget, let id = change.presetID else { return nil }
+        guard let change, change.kind == .tempTarget else { return nil }
+        if let recovery = change.recovery {
+            return .init(
+                id: change.id.uuidString, name: change.presetName ?? "", target: recovery.target, duration: recovery.minutes
+            )
+        }
+        guard let id = change.presetID else { return nil }
         return snapshot.tempTargetPresets.first { $0.id == id }
     }
 

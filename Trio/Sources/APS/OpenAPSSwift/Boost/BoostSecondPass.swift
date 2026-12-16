@@ -164,7 +164,12 @@ enum BoostSecondPass {
                 // high temp target unless allowed. The V1 engine evaluated the same gate this cycle
                 // (BoostV1Determination.boostActive); its value is used so the two cannot disagree.
                 let v1Gate = det.boostV1.map { ($0.boostActive, $0.sleepInActive, $0.gateClosedBy) }
-                    ?? BoostV1Determination.boostActive(profile: profile, preferences: preferences, clock: clock)
+                    ?? BoostV1Determination.boostActive(
+                        profile: profile,
+                        preferences: preferences,
+                        trioCustomOrefVariables: trioCustomOrefVariables,
+                        clock: clock
+                    )
                 let sleepInActive = v1Gate.1
                 let boostActive = v1Gate.0
                 // V1 zero-temped for a low this cycle: leave the cycle to it, so no meal-state SMB
@@ -295,9 +300,8 @@ enum BoostSecondPass {
                         Self.confirmTranche.reset()
                     }
 
-                    // The composed post-rescue rebound guard (AAPS 0eb4a65b39) and its tight-ramp trial
-                    // arm (2378baf367) scale the V1 tier dose inside the engine, as in AAPS; the V6 dose
-                    // is not scaled again here. The trial tag is written by BoostV1Determination.
+                    // The composed post-rescue rebound guard (AAPS 0eb4a65b39) scales the V1 tier dose
+                    // inside the engine, as in AAPS; the V6 dose is not scaled again here.
                     let nonMealCapped = caps.cap == .nonMeal
                     let postRescueCapped = caps.cap == .postRescue
 
@@ -448,16 +452,17 @@ enum BoostSecondPass {
                     if !result.decision.primerScaleDebug.isEmpty {
                         det.reason += " primerScale[\(result.decision.primerScaleDebug)];"
                     }
+                } else if v1LowSuspend {
+                    // Named before sleep: a low suspend zeroes the temp, which sleep alone never does (AAPS 6.4.3).
+                    recLimit = BoostRecord.lowSuspendLimit(reason: det.reason)
+                    det.reason += " V6 override skipped (V1 low suspend);"
                 } else if asleep {
                     recLimit = .sleep
                     det.reason += " V6 suppressed (SLEEPING) — base SMB stands;"
-                } else if v1LowSuspend {
-                    recLimit = BoostRecord.lowSuspendLimit(reason: det.reason)
-                    det.reason += " V6 override skipped (V1 low suspend);"
                 } else if !boostActive {
                     recLimit = recClosedBy ?? .nightWindow
                     det.reason += recClosedBy == .highTt
-                        ? " V6 override skipped (Boost inactive: high temp target) — base SMB stands;"
+                        ? " V6 override skipped (Boost inactive: high temp or override target) — base SMB stands;"
                         : sleepInActive
                         ? " V6 override skipped (Boost inactive: morning lie-in) — base SMB stands;"
                         : " V6 override skipped (Boost inactive: night/sleep period) — base SMB stands;"
@@ -493,6 +498,42 @@ enum BoostSecondPass {
                     det.units = 0
                     det.reason += " nightMode(SMB suppressed)"
                 }
+                // Boost's own post-exercise recovery target (AAPS 6.4.0 recoveryTtSmbCap and recoveryTtRateCap):
+                // every SMB, V1 tiers and V6 alike, is held to the Boost bolus cap times the recovery scale, and
+                // the part of a temp basal above the current basal is scaled, which covers Boost's high temp
+                // and the primer given as a temp basal.
+                if BoostV1Determination.boostRecoveryTtActive(profile: profile, preferences: preferences, clock: clock),
+                   let scale = BoostActivityStore.shared.snapshot?.recoveryState?.activeRecoveryScale
+                {
+                    det.reason += " recTT=1;"
+                    let capU = RecoveryTarget.smbCapU(
+                        boostBolusU: (preferences.boostBolus as NSDecimalNumber).doubleValue, recoveryScale: scale,
+                        bolusIncrement: (profile.bolusIncrement as NSDecimalNumber).doubleValue
+                    )
+                    if let units = det.units, (units as NSDecimalNumber).doubleValue > capU {
+                        det.reason += " recTTcap=\(units)>\(String(format: "%.3f", capU));"
+                        recLimit = .recoveryTt
+                        recLimitU = capU
+                        // capU is already floored to the bolus step; three places keep a 0.025 U step exact.
+                        det.units = Decimal(capU).rounded(toPlaces: 3)
+                    }
+                    // Measured from the basal V1 was given, override and activity profile applied (AAPS current_basal).
+                    if let rate = det.rate, let basal = det.boostV1?.currentBasal {
+                        let scaled = RecoveryTarget.rate(
+                            (rate as NSDecimalNumber).doubleValue, currentBasal: basal, recoveryScale: scale
+                        )
+                        if abs(scaled - (rate as NSDecimalNumber).doubleValue) > 1E-9 {
+                            det.reason += " recTTrate=\(String(format: "%.2f", (rate as NSDecimalNumber).doubleValue))" +
+                                ">\(String(format: "%.2f", scaled));"
+                            det.rate = Decimal(scaled).rounded(toPlaces: 2)
+                            // A capped temp with no SMB is named too (AAPS limit("recovery_tt")).
+                            if (det.units ?? 0) <= 0 {
+                                recLimit = .recoveryTt
+                                recLimitU = nil
+                            }
+                        }
+                    }
+                }
                 // AAPS LoopPlugin's check for multiple SMBs, applied last as AAPS applies it after the
                 // APS returns: withhold any SMB while the newest bolus is younger than the interval
                 // (clamped 1...10 min as stock clamps it). The stock path keeps its own check.
@@ -527,7 +568,8 @@ enum BoostSecondPass {
                     releasedU: recReleasedU,
                     announced: BoostV5Adapter.manualBolusWithinWindow(pumpHistory, clock: clock) || (meal?.mealCOB ?? 0) > 0
                 ),
-                deliverAt: det.deliverAt ?? clock
+                deliverAt: det.deliverAt ?? clock,
+                suspend: BoostRecord.suspendLevels(reason: det.reason)
             )
             if let base {
                 let activity = BoostActivityStore.shared.snapshot

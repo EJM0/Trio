@@ -69,6 +69,15 @@ struct BoostActivitySnapshot: Codable, Sendable {
     var customName: String?
 
     var updatedAt: Date
+
+    /// Whether the snapshot says anything about `now`: written within 30 minutes of it, either side. One dated well
+    /// after `now` is no more evidence than an old one. Before 15 December 2026 only age was checked, so any
+    /// snapshot dated after the clock counted as fresh: the hosted tests, which run on a fixed earlier clock, read
+    /// the simulator's own SLEEPING snapshot at night and failed (REVIEW.md). The loop refreshes the snapshot
+    /// before each determination, so there it is always seconds old under either rule.
+    func isFresh(at now: Date) -> Bool {
+        abs(now.timeIntervalSince(updatedAt)) <= 1800
+    }
 }
 
 /// The sensor's checks in the order it made them, and what each device read, for the loop status sheet.
@@ -102,17 +111,22 @@ struct BoostActivityReasoning: Codable, Sendable, Equatable {
 final class BoostActivityStore: @unchecked Sendable {
     static let shared = BoostActivityStore()
 
-    /// When the detector last confirmed a wake on steps or HR plus steps. In memory only, as in AAPS,
-    /// so a restart re-arms the lie-in failsafe, which is the cautious direction.
-    private static let wakeLock = NSLock()
-    private static var storedLastGenuineWakeMs: Double = 0
+    /// When the person last got up: steps that cleared the lie-in, or a wake the detector confirmed on steps
+    /// or HR plus steps. Stored, as AAPS 6.4.3 stores boost_last_genuine_wake_ms, so a restart after the
+    /// wake does not bring the morning lie-in back.
+    private static let lastGenuineWakeKey = "boost.lastGenuineWakeMs"
     static var lastGenuineWakeMs: Double {
-        get { wakeLock.lock()
-            defer { wakeLock.unlock() }
-            return storedLastGenuineWakeMs }
-        set { wakeLock.lock()
-            defer { wakeLock.unlock() }
-            storedLastGenuineWakeMs = newValue }
+        get { UserDefaults.standard.double(forKey: lastGenuineWakeKey) }
+        set { UserDefaults.standard.set(newValue, forKey: lastGenuineWakeKey) }
+    }
+
+    /// When Boost last set its own post-exercise recovery temp target, in ms (AAPS boostRecoveryTtStartMs). Stored,
+    /// by the owner's decision of 15 December 2026, where AAPS keeps it in memory: iOS restarts the app far more
+    /// often, and a restart would otherwise read Boost's own target as the person's and switch Boost off.
+    static let recoveryTtStartKey = "boost.recoveryTtStartMs"
+    static var boostRecoveryTtStartMs: Double {
+        get { UserDefaults.standard.double(forKey: recoveryTtStartKey) }
+        set { UserDefaults.standard.set(newValue, forKey: recoveryTtStartKey) }
     }
 
     /// The wakes that end a lie-in (AAPS StepFeed GENUINE_STEP_WAKES). A resume burst alone does not
@@ -137,22 +151,25 @@ final class BoostActivityStore: @unchecked Sendable {
             defer { lock.unlock() }
             if let value = newValue, let data = try? JSONEncoder().encode(value) {
                 defaults.set(data, forKey: key)
+            } else if newValue == nil {
+                // nil clears it; before, nil was ignored and a stored snapshot could not be removed.
+                defaults.removeObject(forKey: key)
             }
         }
     }
 
-    /// V5 context flags for the adapter, guarding on freshness (≤ 30 min). Stale → all false.
+    /// V5 context flags for the adapter, guarding on freshness (`isFresh`). Stale → all false.
     func flags(now: Date) -> (exerciseActive: Bool, inPostExerciseWindow: Bool, asleep: Bool) {
-        guard let snap = snapshot, now.timeIntervalSince(snap.updatedAt) <= 1800 else {
+        guard let snap = snapshot, snap.isFresh(at: now) else {
             return (false, false, false)
         }
         return (snap.exerciseActive, snap.inPostExerciseWindow, snap.asleep)
     }
 
-    /// The detector's state from a fresh (≤ 30 min) snapshot, and the last boundary exit. Stale or
+    /// The detector's state from a fresh (`isFresh`) snapshot, and the last boundary exit. Stale or
     /// missing → AWAKE and no exit, the same staleness convention as `flags(now:)`.
     func sleep(now: Date) -> (state: SleepState, lastBoundaryExitMs: Double?) {
-        guard let snap = snapshot, now.timeIntervalSince(snap.updatedAt) <= 1800 else { return (.awake, nil) }
+        guard let snap = snapshot, snap.isFresh(at: now) else { return (.awake, nil) }
         return (snap.sleepState?.state ?? .awake, snap.lastSleepBoundaryExitMs)
     }
 

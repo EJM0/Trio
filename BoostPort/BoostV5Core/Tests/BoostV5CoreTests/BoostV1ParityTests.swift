@@ -7,7 +7,9 @@ import XCTest
 /// The cases and the Kotlin outputs come from tim2000s/trio-boost-v1-parity: gen_cases.py draws the
 /// inputs and run_kotlin.sh runs the AAPS engine over them. Point BOOST_V1_PARITY_DIR at a directory
 /// holding cases.jsonl and kotlin_out.jsonl, or place them in Fixtures/v1parity; without them the
-/// test skips, as the other replay suites do. Every RT field the engine sets is compared, each
+/// test skips, as the other replay suites do. kotlin_out.jsonl must be the output of the Kotlin the
+/// engine is synced to: since 15 December 2026 that is Boost 6.4.4, which the harness writes as
+/// kotlin_out_644.jsonl beside each case file (its README gives the symlinked directory to use). Every RT field the engine sets is compared, each
 /// number to 1e-9 and each prediction series exactly. Reason strings are not compared.
 final class BoostV1ParityTests: XCTestCase {
     private func fixtureDir() -> URL? {
@@ -77,7 +79,10 @@ final class BoostV1ParityTests: XCTestCase {
             boostActive: bool(p, "boostActive"), profileSwitch: int(p, "profileSwitch"), boostBolus: dbl(p, "boostBolus"),
             boostMaxIOB: dbl(p, "boostMaxIOB"), boostInsulinReq: dbl(p, "boostInsulinReq"), boostScale: dbl(p, "boostScale"),
             boostPercentScale: dbl(p, "boostPercentScale"), enableBoostPercentScale: bool(p, "enableBoostPercentScale"),
-            enableCircadianISF: bool(p, "enableCircadianISF"), recentLowBG: dbl(p, "recentLowBG"),
+            // AAPS removed Circadian ISF from the engine in 6.4.0 (a558eb1d0f), and Trio's app always passes it
+            // off. The cases still draw it, so it is read as off here; the Swift engine's circadian branch is
+            // not reachable from the app and is not compared.
+            enableCircadianISF: false, recentLowBG: dbl(p, "recentLowBG"),
             dynIsfMode: bool(p, "dynIsfMode")
         )
         return V1Inputs(
@@ -102,7 +107,6 @@ final class BoostV1ParityTests: XCTestCase {
             cumulativeSmbCap60Min: dbl(c, "cumulativeSmbCap60Min"),
             recentLowBG45Min: dbl(c, "recentLowBG45Min"),
             timeSinceLastSmbMin: dbl(c, "timeSinceLastSmbMin"),
-            postRescueTightRampCap: dblN(c, "postRescueTightRampCap"),
             calendar: calendar
         )
     }

@@ -24,7 +24,8 @@ extension BoostRecord {
         .smbOff: "SMBs off",
         .smbInterval: "Too soon after last bolus",
         .v6Brake: "Brakes",
-        .maxIobHeadroom: "IOB ceiling"
+        .maxIobHeadroom: "IOB ceiling",
+        .recoveryTt: "Recovery limit"
     ]
 
     /// nil in shadow mode, where the record describes V6's view while stock oref doses.
@@ -63,7 +64,7 @@ extension BoostRecord {
              .v6Sizing: return raised ? "Raised" : nil
         case .trancheHold: return dose.heldU.map { "\(BoostRecordText.units($0)) U held" } ?? "Part held"
         // The phase line already says why Boost is off.
-        case .highTt: return off ? nil : "High temp target"
+        case .highTt: return off ? nil : "High target"
         case .lieIn,
              .nightMode,
              .nightWindow,

@@ -232,6 +232,8 @@ enum GoldenFile {
 final class RoundingAPSManagerStub: APSManager {
     func heartbeat(date _: Date) {}
     func runBoostAutoConfigNow(overrideHypoProtections _: Bool) async -> [String] { [] }
+    func boostAutoConfigReset(apply _: Bool) async -> BoostAutoConfigAction { .failed }
+    func boostAutoConfigRerun(apply _: Bool) async -> BoostAutoConfigAction { .failed }
     func redoBoostFirstSetup() -> [String] { [] }
     func markNextLoopUserInitiated() {}
     func enactBolus(amount _: Double, isSMB _: Bool, completion _: ((BolusEnactmentResult) -> Void)?) async {}

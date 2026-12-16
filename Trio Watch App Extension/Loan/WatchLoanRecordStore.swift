@@ -238,6 +238,18 @@ final class WatchLoanRecordStore {
         }
     }
 
+    func startBoostRecovery(_ recovery: BoostRecoveryTarget) throws {
+        try mutate {
+            $0.tempTargetChange = WatchLoanAdjustmentChange(
+                id: UUID(),
+                kind: .tempTarget,
+                presetName: BoostRecoveryTarget.name,
+                at: recovery.start,
+                recovery: .init(target: recovery.targetMgdl, minutes: recovery.minutes)
+            )
+        }
+    }
+
     func cancelTempTarget(at date: Date) throws {
         try mutate { $0.tempTargetChange = WatchLoanAdjustmentChange(id: UUID(), kind: .tempTarget, at: date) }
     }

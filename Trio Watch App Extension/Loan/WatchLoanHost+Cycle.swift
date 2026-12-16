@@ -324,7 +324,16 @@ extension WatchLoanHost {
 
         // Boost's activity and sleep for the next loop: Health reads after the commands, so they never hold one back
         if runsBoost, let preferences = inputs.preferences {
-            await WatchBoostSensors.shared.refreshForLoop(preferences: preferences)
+            let override = inputs.activeOverride.flatMap { $0.enabled ? $0 : nil }
+            let recovery = await WatchBoostSensors.shared.refreshForLoop(
+                preferences: preferences,
+                targets: BoostTargets(
+                    tempTargets: inputs.tempTargets,
+                    overrideRunning: override != nil,
+                    overrideTargetMgdl: override?.target.flatMap { $0 == 0 || $0 == 6 ? nil : $0.nearestDouble }
+                )
+            )
+            if let recovery, case .holding = state { await startBoostRecovery(recovery) }
         }
 
         // the heaviest stage runs after the commands, on its 30-minute cadence
@@ -337,6 +346,21 @@ extension WatchLoanHost {
                 WatchLogger.shared.info(.loop, "Autosens updated after enactment, ratio \(computed.ratio)")
             }
         }
+    }
+
+    /// Boost's recovery temp target, from the next loop on; the phone stores it with the next record batch.
+    private func startBoostRecovery(_ recovery: BoostRecoveryTarget) async {
+        let records = records
+        do { try await WatchLoanFiles.io { try records.startBoostRecovery(recovery) } } catch {
+            WatchLogger.shared.error(.loop, "Starting Boost's recovery temp target failed", error: error)
+            return
+        }
+        BoostActivityStore.boostRecoveryTtStartMs = recovery.start.timeIntervalSince1970 * 1000
+        BoostLoanState.touch(env.now())
+        WatchLogger.shared.info(
+            .loop,
+            "Boost recovery temp target \(recovery.targetMgdl) mg/dL for \(recovery.minutes) min"
+        )
     }
 
     /// The phone's current-temp rule (`APSManager.fetchCurrentTempBasal`) on the pump's own state; between states,

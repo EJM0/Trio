@@ -17,8 +17,8 @@ actor WatchBoostSensors {
         _ = await sensor.requestAuthorization()
     }
 
-    /// Activity and sleep for the watch loop's next determination.
-    func refreshForLoop(preferences: Preferences) async {
-        await sensor.refresh(preferences: preferences, stepHistoryDays: 0)
+    /// Activity and sleep for the watch loop's next determination. Returns the recovery temp target to start.
+    func refreshForLoop(preferences: Preferences, targets: BoostTargets) async -> BoostRecoveryTarget? {
+        await sensor.refresh(preferences: preferences, stepHistoryDays: 0, targets: { targets })
     }
 }

@@ -388,6 +388,8 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             do {
                 // at the time the watch made it: a batch can arrive long after
                 switch (change.kind, change.presetID) {
+                case (.tempTarget, nil) where change.recovery != nil:
+                    try await storeBoostRecovery(change)
                 case (.override, nil):
                     try await adjustmentManager.cancelOverride(source: .watch, waitForUpload: false, at: change.at)
                 case (.tempTarget, nil):
@@ -419,6 +421,25 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             applied.append(change.id.uuidString)
         }
         UserDefaults.standard.set(Array(applied.suffix(50)), forKey: Self.appliedAdjustmentChangesKey)
+    }
+
+    /// Boost's recovery temp target the watch's loop set, stored as the phone's own Boost stores one.
+    private func storeBoostRecovery(_ change: WatchLoanAdjustmentChange) async throws {
+        guard let recovery = change.recovery else { return }
+        // nothing else ran on the watch then, but its cancel of an earlier target may never have arrived; a second
+        // earlier, since the file keeps one entry per start time
+        do {
+            try await adjustmentManager.cancelTempTarget(source: .watch, waitForUpload: false, at: change.at.addingTimeInterval(-1))
+        } catch AdjustmentError.nothingActive {}
+        let endsAt = change.at.addingTimeInterval(recovery.minutes.nearestDouble * 60)
+        try await tempTargetStorage.startBoostRecovery(
+            BoostRecoveryTarget(
+                startMs: change.at.timeIntervalSince1970 * 1000,
+                endMs: endsAt.timeIntervalSince1970 * 1000,
+                targetMgdl: recovery.target.nearestDouble
+            ),
+            running: endsAt > Date()
+        )
     }
 
     private func carbsNotStored(_ carbs: [CarbsEntry]) async throws -> [CarbsEntry] {

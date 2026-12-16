@@ -56,6 +56,9 @@ struct BoostV1Telemetry: Equatable {
     var cumulativeCapReached: Bool
     var recentSmbVolume60Min: Double
     var timeSinceLastSmbMin: Double
+    /// The current basal V1 was given (override and activity profile applied, AAPS current_basal), which the
+    /// recovery-target cap on a high temp measures from.
+    var currentBasal: Double
     /// The target before a habitual workout applied.
     var preWorkout = false
 }
@@ -94,23 +97,6 @@ enum BoostV1Determination {
         return min(max(Int(peak.rounded()), 30), 75)
     }
 
-    /// The post-rescue tight-ramp trial cap for this cycle (AAPS tightRampArm on the LOCAL day index),
-    /// nil when not enrolled or on a control day.
-    static func tightRampCap(preferences: Preferences, clock: Date, calendar: Calendar = .current) -> Double? {
-        guard preferences.boostV5PostRescueTightRampTrial else { return nil }
-        return PostRescueTrial.tightRampArm(seed: BoostTrialSeed.seed, dayIndex: localDayIndex(clock, calendar: calendar))
-            ? BoostV1Engine.tightRampCap : nil
-    }
-
-    /// Days since 1970-01-01 in the local calendar (java.time LocalDate.toEpochDay).
-    static func localDayIndex(_ clock: Date, calendar: Calendar = .current) -> Int {
-        let comps = calendar.dateComponents([.year, .month, .day], from: clock)
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(identifier: "UTC")!
-        let midnight = utc.date(from: comps) ?? clock
-        return Int((midnight.timeIntervalSince1970 / 86400).rounded(.down))
-    }
-
     /// AAPS LoopPlugin's "safety check for multiple SMBs", which runs after the APS has returned and
     /// zeroes whatever SMB it asked for while the newest bolus is younger than the SMB interval
     /// (ApsMaxSmbFrequency). It covers the V6 dose and V1's alike. V1 has its own check with six
@@ -124,21 +110,49 @@ enum BoostV1Determination {
 
     /// The Boost gate (AAPS calculateBoostActivity's boostActive): closed in the night window or
     /// night/sleep period, while SLEEPING under V6, under a high temp target unless allowed, and in
-    /// a step-confirmed morning lie-in.
+    /// a step-confirmed morning lie-in. An override's target counts as a temp target here (a Trio
+    /// addition, owner's decision 13 Dec 2026: AAPS has no override target), taking the temp
+    /// target's place when no temp target is set, as it does for the engine's targets.
     static func boostActive(
         profile: Profile,
         preferences: Preferences,
+        trioCustomOrefVariables: TrioCustomOrefVariables,
         clock: Date
     ) -> (active: Bool, sleepIn: Bool, closedBy: BoostLimit?) {
         let gateReason = BoostV5Adapter.boostGateClosedBy(preferences: preferences, clock: clock)
         var highTt = false
-        if gateReason == nil, profile.temptargetSet ?? false, !preferences.boostAllowWithHighTt {
-            let tt = ((profile.minBg ?? 100) + (profile.maxBg ?? profile.minBg ?? 100)) / 2
-            highTt = tt > preferences.boostDynIsfNormalTarget
+        if gateReason == nil {
+            let overrideTarget: Decimal = trioCustomOrefVariables.overrideTarget
+            let tempTargetSet = profile.temptargetSet ?? false
+            let tempTarget: Decimal = ((profile.minBg ?? 100) + (profile.maxBg ?? profile.minBg ?? 100)) / 2
+            let normalTarget: Decimal = preferences.boostDynIsfNormalTarget
+            let overrideCounts = trioCustomOrefVariables.useOverride && overrideTarget != 0 && overrideTarget != 6
+            highTt = BoostGate.highTargetClosesBoost(
+                allowWithHighTt: preferences.boostAllowWithHighTt,
+                tempTargetMgdl: tempTargetSet ? (tempTarget as NSDecimalNumber).doubleValue : nil,
+                overrideTargetMgdl: overrideCounts ? (overrideTarget as NSDecimalNumber).doubleValue : nil,
+                normalTargetMgdl: (normalTarget as NSDecimalNumber).doubleValue,
+                // Boost's own recovery target keeps Boost on (AAPS 6.4.0 highTtSwitchesBoostOff).
+                boostRecoveryTt: tempTargetSet
+                    && boostRecoveryTtActive(profile: profile, preferences: preferences, clock: clock)
+            )
         }
         let sleepIn = BoostV5Adapter.sleepInActive(preferences: preferences, clock: clock)
         let closedBy = gateClosedBy(gateReason: gateReason, highTt: highTt, sleepIn: sleepIn)
         return (closedBy == nil, sleepIn, closedBy)
+    }
+
+    /// Whether Boost's own post-exercise recovery target is the running temp target, inside its window (AAPS 6.4.0
+    /// boostRecoveryTtActive). While it is, Boost stays on, SMB is allowed while the gate is open, and every SMB and
+    /// high temp is held to the recovery scale (OpenAPS); the inactivity raise stays closed (BoostActivityMonitor).
+    static func boostRecoveryTtActive(profile: Profile, preferences: Preferences, clock: Date) -> Bool {
+        RecoveryTarget.boostOwnActive(
+            recoveryEnabled: preferences.boostPostExerciseEnabled,
+            nowMs: clock.timeIntervalSince1970 * 1000,
+            windowEndMs: BoostActivityStore.shared.snapshot?.recoveryState?.recoveryWindowEndMs ?? 0,
+            activeTtStartMs: (profile.temptargetSet ?? false) ? profile.boostTempTargetStartMs : nil,
+            boostTtStartMs: BoostActivityStore.boostRecoveryTtStartMs
+        )
     }
 
     /// What closed the Boost gate, named in the order AAPS names it: the night window or sleep (`gateReason`),
@@ -173,11 +187,9 @@ enum BoostV1Determination {
     ) throws -> Determination {
         guard let currentIob = iobData.first else { throw DeterminationError.missingIob }
 
-        // Activity profile % from the classifier snapshot, fresh-guarded (≤30 min), as the stock
+        // Activity profile % from the classifier snapshot, fresh-guarded (`isFresh`), as the stock
         // Boost path reads it. 100 means none.
-        let activity = BoostActivityStore.shared.snapshot.flatMap {
-            currentTime.timeIntervalSince($0.updatedAt) <= 1800 ? $0 : nil
-        }
+        let activity = BoostActivityStore.shared.snapshot.flatMap { $0.isFresh(at: currentTime) ? $0 : nil }
         let profilePercent = activity?.profilePercent ?? 100
         let profileScale = profilePercent / 100.0
 
@@ -263,7 +275,12 @@ enum BoostV1Determination {
             uamMinutes = trioCustomOrefVariables.uamMinutes
         }
 
-        let gate = boostActive(profile: profile, preferences: preferences, clock: currentTime)
+        let gate = boostActive(
+            profile: profile,
+            preferences: preferences,
+            trioCustomOrefVariables: trioCustomOrefVariables,
+            clock: currentTime
+        )
 
         // Post-exercise recovery scales the bolus cap and the boost scale (AAPS boost_bolus and
         // boost_scale while now < recoveryWindowEnd).
@@ -299,7 +316,9 @@ enum BoostV1Determination {
             smbInterval: Int(dbl(profile.smbInterval)),
             enableSMBWithCOB: profile.enableSMBWithCOB,
             enableSMBWithTemptarget: profile.enableSMBWithTemptarget,
-            allowSMBWithHighTemptarget: profile.allowSMBWithHighTemptarget,
+            // Boost's own recovery target allows SMB, only while the gate is open (AAPS smbAllowedWithHighTt).
+            allowSMBWithHighTemptarget: profile.allowSMBWithHighTemptarget
+                || (gate.active && boostRecoveryTtActive(profile: profile, preferences: preferences, clock: currentTime)),
             enableSMBAlways: profile.enableSMBAlways,
             enableSMBAfterCarbs: profile.enableSMBAfterCarbs,
             maxSMBBasalMinutes: Int(dbl(smbMinutes)),
@@ -384,8 +403,7 @@ enum BoostV1Determination {
             recentSmbVolume60Min: context.recentSmbVolume60Min,
             cumulativeSmbCap60Min: cumulativeCap,
             recentLowBG45Min: recentLow45,
-            timeSinceLastSmbMin: context.timeSinceLastSmbMin,
-            postRescueTightRampCap: tightRampCap(preferences: preferences, clock: currentTime)
+            timeSinceLastSmbMin: context.timeSinceLastSmbMin
         )
 
         let rT = try BoostV1Engine.determineBasal(input)
@@ -396,9 +414,6 @@ enum BoostV1Determination {
         reason += rT.reason
         reason += " Boost V1 tier \(rT.boostTier)" + (gate.active ? "" : " (Boost inactive)") + ";"
         if leversOff { reason += " SMB off (user lever);" }
-        if preferences.boostV5PostRescueTightRampTrial {
-            reason += " prTrial=\(input.postRescueTightRampCap != nil ? "tight" : "control");"
-        }
         if let note = preMeal.note { reason += " " + note }
         if let preWorkout {
             reason += " target \(fmt(dbl(minBg))) before workout \(preWorkout.formatted(date: .omitted, time: .shortened));"
@@ -453,6 +468,7 @@ enum BoostV1Determination {
             cumulativeCapReached: cumulativeCap > 0 && context.recentSmbVolume60Min >= cumulativeCap,
             recentSmbVolume60Min: context.recentSmbVolume60Min,
             timeSinceLastSmbMin: context.timeSinceLastSmbMin,
+            currentBasal: currentBasal,
             preWorkout: preWorkout != nil
         )
         debug(
