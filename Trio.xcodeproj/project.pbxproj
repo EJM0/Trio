@@ -9,12 +9,6 @@
 /* Begin PBXBuildFile section */
 		02998F956F78BF73EDE9C24E /* NightMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FDF272DA348FAC2F1C41AC /* NightMode.swift */; };
 		032E935130A5EAB982D84C2B /* ActivityClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3247963A5E1919B5555E9397 /* ActivityClassifier.swift */; };
-		FD68FB4294135040E1542686 /* G6SensorKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; };
-		78F625B565146CAE75D4DE0E /* G6SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		59AB8DFB617AFB40CDAE9B15 /* G6SensorKitUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC3B3FB2AD556E8C240E5ECC /* G6SensorKitUI.framework */; };
-		41FC07486AF05C2F918B5149 /* G6SensorKitUI.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BC3B3FB2AD556E8C240E5ECC /* G6SensorKitUI.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		F831F1A9AAF836226D10A9C1 /* G6SensorKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; };
-		6ACDF54DFC7E666E691D5852 /* G6SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		03B15F4B3077CD4B00DFEBE4 /* SyaiKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03B15F4A3077CD4B00DFEBE4 /* SyaiKit.framework */; };
 		03B15F4D3077CD5400DFEBE4 /* SyaiKitUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03B15F4C3077CD5400DFEBE4 /* SyaiKitUI.framework */; };
 		03B15F4E3077CD6100DFEBE4 /* SyaiKitUI.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 03B15F4C3077CD5400DFEBE4 /* SyaiKitUI.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -23,6 +17,8 @@
 		09FC6D0B2FEEBC3600CE99A2 /* CodeScanner in Frameworks */ = {isa = PBXBuildFile; productRef = 09FC6D0A2FEEBC3600CE99A2 /* CodeScanner */; };
 		0B426FFA7AAB28BA084E040F /* MealHypothesis.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9DA82D44166E0A9570DE7F /* MealHypothesis.swift */; };
 		0F79436556803D66195E6AF5 /* SafetyGates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621F1DA0758AAA87D5E16203 /* SafetyGates.swift */; };
+		1A2FA9422EC8F83000DF080F /* TandemKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1A2FA9412EC8F83000DF080F /* TandemKit.framework */; };
+		1A2FA9432EC8F83000DF080F /* TandemKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 1A2FA9412EC8F83000DF080F /* TandemKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1B4891C64D540B23CCE6FF09 /* LoopKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3818AA4C274C26A300843DB3 /* LoopKit.framework */; };
 		2155984DEDAC32B32AA56735 /* RileyLinkBLEKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3B4BA7672D8DBD690069D5B8 /* RileyLinkBLEKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		24F1919A4185089A612A55EF /* MealTimeLearner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7199F79A232E39232FA882E /* MealTimeLearner.swift */; };
@@ -68,18 +64,17 @@
 		3BD9687F2D8DDD8800899469 /* CryptoSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 3BD9687E2D8DDD8800899469 /* CryptoSwift */; };
 		3CAB77EE67F6707363817C22 /* BoostV5Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFE529480EE2B465AB4E9AF4 /* BoostV5Store.swift */; };
 		3D1F428D7F8F4DF2BE286069 /* BoostV1Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECE5EFB8EB3C48CCA0992E33 /* BoostV1Engine.swift */; };
-		3EA5210000000000000000A1 /* ASN1 in Frameworks */ = {isa = PBXBuildFile; productRef = 3EA5210000000000000000A2 /* ASN1 */; };
-		3EA5210000000000000000B1 /* BigInt in Frameworks */ = {isa = PBXBuildFile; productRef = 3EA5210000000000000000B2 /* BigInt */; };
 		3E28F2AB2EB5337F00FB9EEB /* ConnectIQ in Frameworks */ = {isa = PBXBuildFile; productRef = 3E28F2AA2EB5337F00FB9EEB /* ConnectIQ */; };
 		3E5308A53002BC970075629E /* AccuChekKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3E5308A43002BC970075629E /* AccuChekKit.framework */; };
 		3E5308A63002BC970075629E /* AccuChekKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3E5308A43002BC970075629E /* AccuChekKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		3E54EF2C2E476DA40006F54D /* MedtrumKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3E54EF2B2E476DA40006F54D /* MedtrumKit.framework */; };
 		3E54EF2D2E476DA40006F54D /* MedtrumKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3E54EF2B2E476DA40006F54D /* MedtrumKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		1A2FA9422EC8F83000DF080F /* TandemKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1A2FA9412EC8F83000DF080F /* TandemKit.framework */; };
-		1A2FA9432EC8F83000DF080F /* TandemKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 1A2FA9412EC8F83000DF080F /* TandemKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		3E84DA402F48D96000033608 /* EversenseKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3E84DA3F2F48D96000033608 /* EversenseKit.framework */; };
 		3E84DA412F48D96000033608 /* EversenseKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3E84DA3F2F48D96000033608 /* EversenseKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		3EA5210000000000000000A1 /* ASN1 in Frameworks */ = {isa = PBXBuildFile; productRef = 3EA5210000000000000000A2 /* ASN1 */; };
+		3EA5210000000000000000B1 /* BigInt in Frameworks */ = {isa = PBXBuildFile; productRef = 3EA5210000000000000000B2 /* BigInt */; };
 		3F03E3774458DE09574EE426 /* RileyLinkKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B4BA7682D8DBD690069D5B8 /* RileyLinkKit.framework */; };
+		41FC07486AF05C2F918B5149 /* G6SensorKitUI.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BC3B3FB2AD556E8C240E5ECC /* G6SensorKitUI.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		4381E424BF8A129AD0BEB7B2 /* GlucoseBucketing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819205 /* GlucoseBucketing.swift */; };
 		4A3C7DA31A04D14F83DC2957 /* (null) in Sources */ = {isa = PBXBuildFile; };
 		4AFC85655B6AA98A0C959F2D /* PostExerciseRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183892722B49A6018645F874 /* PostExerciseRecovery.swift */; };
@@ -87,6 +82,7 @@
 		515F844F2C1CF3DD756F6FE8 /* OmnipodKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B6E925122EB3932A0076D719 /* OmnipodKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		51B012820CBDA5471BFE742B /* SafetyGates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621F1DA0758AAA87D5E16203 /* SafetyGates.swift */; };
 		52AC9AB5C97BD54C3DE93E19 /* OmnipodKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B6E925122EB3932A0076D719 /* OmnipodKit.framework */; };
+		59AB8DFB617AFB40CDAE9B15 /* G6SensorKitUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BC3B3FB2AD556E8C240E5ECC /* G6SensorKitUI.framework */; };
 		5E12FE0E2EBC0000000000B1 /* LibreLoop.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5E12FE0E2EBC0000000000A1 /* LibreLoop.framework */; };
 		5E12FE0E2EBC0000000000B2 /* LibreLoopUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5E12FE0E2EBC0000000000A2 /* LibreLoopUI.framework */; };
 		5E12FE0E2EBC0000000000C1 /* LibreLoop.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5E12FE0E2EBC0000000000A1 /* LibreLoop.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -96,6 +92,7 @@
 		683F95E1AED0564B9BBFC5BA /* StepSourceResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95A0EA74245DF3B8F0800B45 /* StepSourceResolver.swift */; };
 		689B9AF0648FF52AC5FE6856 /* SleepStateDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88726CFD6D563A80384465C9 /* SleepStateDetector.swift */; };
 		693E88CC801F2553515C3FFC /* ActivityClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3247963A5E1919B5555E9397 /* ActivityClassifier.swift */; };
+		6ACDF54DFC7E666E691D5852 /* G6SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		6B1A8D192B14D91600E76752 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B1A8D182B14D91600E76752 /* WidgetKit.framework */; };
 		6B1A8D1B2B14D91600E76752 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B1A8D1A2B14D91600E76752 /* SwiftUI.framework */; };
 		6B1A8D282B14D91700E76752 /* LiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6B1A8D172B14D91600E76752 /* LiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -104,6 +101,7 @@
 		6F530702020CF8840DF828A6 /* BoostV5AutoConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251F42431AAF1DB153B46C64 /* BoostV5AutoConfig.swift */; };
 		77BDFE9FD3FA1DF9AC4805AE /* IsfShadowEma.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B47C0D3212501122B86F02C /* IsfShadowEma.swift */; };
 		782BE9AEFDD94938A6F3EFE9 /* (null) in Sources */ = {isa = PBXBuildFile; };
+		78F625B565146CAE75D4DE0E /* G6SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		7C4B48459155FE49D8B2D26A /* InMemoryGlucoseValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819202 /* InMemoryGlucoseValue.swift */; };
 		8379BF3B835592E746E9E161 /* AggressionBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B919EF759A497F2BD9B847 /* AggressionBudget.swift */; };
 		88F296D2099F0CC303F0CD3C /* HrSourceResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FF867EB72F8DF29A1503BCD /* HrSourceResolver.swift */; };
@@ -163,6 +161,8 @@
 		ECF244952D74199E8F9D8588 /* PostExerciseRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183892722B49A6018645F874 /* PostExerciseRecovery.swift */; };
 		F0255A455F1FBE0A73B54229 /* BoostMlFeatureBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92E1F29C48E26BF8C24CB390 /* BoostMlFeatureBuilder.swift */; };
 		F4BAE4D306BE52B2F5818D45 /* AggressionBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B919EF759A497F2BD9B847 /* AggressionBudget.swift */; };
+		F831F1A9AAF836226D10A9C1 /* G6SensorKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; };
+		FD68FB4294135040E1542686 /* G6SensorKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; };
 		FEB7AEFB2A2E352E866F298F /* ConfirmTranche.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF954BACF54A4E66A2F9D886 /* ConfirmTranche.swift */; };
 /* End PBXBuildFile section */
 
@@ -299,12 +299,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		F982169B11CCA602150B4E5D /* G6SensorKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = G6SensorKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		BC3B3FB2AD556E8C240E5ECC /* G6SensorKitUI.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = G6SensorKitUI.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		03B15F4A3077CD4B00DFEBE4 /* SyaiKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = SyaiKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		03B15F4C3077CD5400DFEBE4 /* SyaiKitUI.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = SyaiKitUI.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		07D55CABFDA29819F3083458 /* BoostV5AutoConfigApply.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = BoostV5AutoConfigApply.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/BoostV5AutoConfigApply.swift; sourceTree = "<group>"; };
 		183892722B49A6018645F874 /* PostExerciseRecovery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PostExerciseRecovery.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/PostExerciseRecovery.swift; sourceTree = "<group>"; };
+		1A2FA9412EC8F83000DF080F /* TandemKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = TandemKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		208583DB86528274FF3E204F /* MealSignalScore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MealSignalScore.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/MealSignalScore.swift; sourceTree = "<group>"; };
 		251F42431AAF1DB153B46C64 /* BoostV5AutoConfig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = BoostV5AutoConfig.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/BoostV5AutoConfig.swift; sourceTree = "<group>"; };
 		3247963A5E1919B5555E9397 /* ActivityClassifier.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ActivityClassifier.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/ActivityClassifier.swift; sourceTree = "<group>"; };
@@ -339,7 +338,6 @@
 		3B4BA7892D8DC0EC0069D5B8 /* TidepoolServiceKitUI.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = TidepoolServiceKitUI.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		3E5308A43002BC970075629E /* AccuChekKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = AccuChekKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		3E54EF2B2E476DA40006F54D /* MedtrumKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = MedtrumKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		1A2FA9412EC8F83000DF080F /* TandemKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = TandemKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		3E84DA3F2F48D96000033608 /* EversenseKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = EversenseKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		5E12FE0E2EBC0000000000A1 /* LibreLoop.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = LibreLoop.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		5E12FE0E2EBC0000000000A2 /* LibreLoopUI.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = LibreLoopUI.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -363,6 +361,7 @@
 		AE9DA82D44166E0A9570DE7F /* MealHypothesis.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MealHypothesis.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/MealHypothesis.swift; sourceTree = "<group>"; };
 		B6E925122EB3932A0076D719 /* OmnipodKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = OmnipodKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7199F79A232E39232FA882E /* MealTimeLearner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MealTimeLearner.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/MealTimeLearner.swift; sourceTree = "<group>"; };
+		BC3B3FB2AD556E8C240E5ECC /* G6SensorKitUI.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = G6SensorKitUI.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		BD1CF8B72C1A4A8400CB930A /* ConfigOverride.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = ConfigOverride.xcconfig; sourceTree = "<group>"; };
 		BD8207C32D2B42E50023339D /* Trio Watch Complication Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Trio Watch Complication Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		BDFF797C2D25AA870016C40C /* Trio Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Trio Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -387,6 +386,7 @@
 		DDA9AC0A2D678DAD00E6F1A9 /* blacklisted-versions.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "blacklisted-versions.json"; sourceTree = "<group>"; };
 		E0CC2C5B275B9DAE00A7BC71 /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
 		ECE5EFB8EB3C48CCA0992E33 /* BoostV1Engine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = BoostV1Engine.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/BoostV1Engine.swift; sourceTree = "<group>"; };
+		F982169B11CCA602150B4E5D /* G6SensorKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = G6SensorKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		FFE529480EE2B465AB4E9AF4 /* BoostV5Store.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = BoostV5Store.swift; path = BoostPort/BoostV5Core/Sources/BoostV5Core/BoostV5Store.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -2088,14 +2088,6 @@
 				minimumVersion = 1.7.0;
 			};
 		};
-		CEB434FB28B90B7C00B70274 /* XCRemoteSwiftPackageReference "SwiftCharts" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ivanschuetz/SwiftCharts.git";
-			requirement = {
-				branch = master;
-				kind = branch;
-			};
-		};
 		3EA5210000000000000000A3 /* XCRemoteSwiftPackageReference "ASN1" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/leif-ibsen/ASN1";
@@ -2110,6 +2102,14 @@
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 1.22.0;
+			};
+		};
+		CEB434FB28B90B7C00B70274 /* XCRemoteSwiftPackageReference "SwiftCharts" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ivanschuetz/SwiftCharts.git";
+			requirement = {
+				branch = master;
+				kind = branch;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -2150,6 +2150,16 @@
 			package = 3E28F2A92EB5337F00FB9EEB /* XCRemoteSwiftPackageReference "connectiq-companion-app-sdk-ios" */;
 			productName = ConnectIQ;
 		};
+		3EA5210000000000000000A2 /* ASN1 */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 3EA5210000000000000000A3 /* XCRemoteSwiftPackageReference "ASN1" */;
+			productName = ASN1;
+		};
+		3EA5210000000000000000B2 /* BigInt */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 3EA5210000000000000000B3 /* XCRemoteSwiftPackageReference "BigInt" */;
+			productName = BigInt;
+		};
 		5E12FE112EBC0000000000B1 /* RoundWhiteDiscKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 5E12FE112EBC0000000000B0 /* XCLocalSwiftPackageReference "RoundWhiteDiscKit" */;
@@ -2164,16 +2174,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CEB434FB28B90B7C00B70274 /* XCRemoteSwiftPackageReference "SwiftCharts" */;
 			productName = SwiftCharts;
-		};
-		3EA5210000000000000000A2 /* ASN1 */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3EA5210000000000000000A3 /* XCRemoteSwiftPackageReference "ASN1" */;
-			productName = ASN1;
-		};
-		3EA5210000000000000000B2 /* BigInt */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 3EA5210000000000000000B3 /* XCRemoteSwiftPackageReference "BigInt" */;
-			productName = BigInt;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

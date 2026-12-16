@@ -47,8 +47,10 @@ import Testing
         #expect(BoostMotion.running > .cycling && BoostMotion.walking > .automotive)
     }
 
-    @Test("Both smoothers give every reading a whole value of at least 39, and a 38 none", arguments: [false, true])
-    func smoothing(useUKF: Bool) {
+    @Test(
+        "Both smoothers give every reading a whole value of at least 39, and a 38 none",
+        arguments: [false, true]
+    ) func smoothing(useUKF: Bool) {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         var readings = (0 ..< 60).map { (date: start.addingTimeInterval(Double($0) * 300), glucose: Int16(100 + ($0 % 7) * 3)) }
         readings[30].glucose = 38
@@ -61,7 +63,10 @@ import Testing
         #expect(smoothed[30] == nil)
         #expect(smoothed.last != nil)
         #expect(smoothed.compactMap { $0 }.allSatisfy { $0 >= 39 && $0 == $0.rounded(toPlaces: 0) })
-        #expect(AdaptiveGlucoseSmoothing.smoothed([], useUKF: useUKF, smoother: AdaptiveGlucoseSmoothing.smoother(state: nil)).isEmpty)
+        #expect(
+            AdaptiveGlucoseSmoothing.smoothed([], useUKF: useUKF, smoother: AdaptiveGlucoseSmoothing.smoother(state: nil))
+                .isEmpty
+        )
     }
 
     @Test("Insulin need: a lasting rise is reported, a basal profile change is reported as that") func insulinNeed() {
