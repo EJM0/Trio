@@ -119,6 +119,11 @@ enum DeterminationReason {
             .map(shortened)
     }
 
+    /// The parts without those the loop popup's Boost rows already show (ISF, dosing ISF, IOB and COB).
+    static func withoutBoostRows(_ parts: [String]) -> [String] {
+        parts.filter { part in !["ISF: ", "Dosing ISF: ", "IOB: ", "COB: "].contains { part.hasPrefix($0) } }
+    }
+
     /// Boost names its dosing ISF in a sentence ("Dosing sensitivity: 58.5 using lowest predicted BG").
     static func shortened(_ part: String) -> String {
         let prefix = "Dosing sensitivity: "

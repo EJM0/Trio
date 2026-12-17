@@ -23,6 +23,14 @@ import Testing
         #expect(DeterminationReason.boost("COB: 0; Eventual BG 90") == nil)
     }
 
+    @Test("The pills leave out what the Boost rows show") func withoutBoostRows() {
+        let parts = DeterminationReason.parts(
+            "Autosens ratio: 0.95, ISF: 55→87.20, Dosing sensitivity: 87.2 using current BG;COB: 52.6, Dev: 67, ISF: 87.2, "
+                + "CR: 9, COBpredBG: 263; Eventual BG 263"
+        )
+        #expect(DeterminationReason.withoutBoostRows(parts) == ["Autosens ratio: 0.95", "Dev: 67", "CR: 9", "COBpredBG: 263"])
+    }
+
     @Test("Boost's state as pills") func boostTags() {
         #expect(DeterminationReason.boostTags(reason) == [
             "Boost: shadow", "V5: observing 0.42", "V5 would: 0.15 U",

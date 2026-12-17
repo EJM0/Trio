@@ -152,8 +152,8 @@ struct BoostActivityStatusView: View {
     }
 
     private var readFrom: String {
-        let steps = sourceName(snapshot.stepSource)
-        let heartRate = sourceName(snapshot.hrSource)
+        let steps = Self.sourceName(snapshot.stepSource)
+        let heartRate = Self.sourceName(snapshot.hrSource)
         let names = steps == heartRate ? steps : String(localized: "steps \(steps) · heart rate \(heartRate)")
         // how fresh the watch's values are, when the watch is one of the sources
         guard names.contains("Apple Watch"),
@@ -162,7 +162,7 @@ struct BoostActivityStatusView: View {
         return names + " · " + DeviceAge.text(updated, now: Date())
     }
 
-    private func sourceName(_ source: String?) -> String {
+    static func sourceName(_ source: String?) -> String {
         switch source {
         case "appleWatch": "Apple Watch"
         case "iphone": "iPhone"

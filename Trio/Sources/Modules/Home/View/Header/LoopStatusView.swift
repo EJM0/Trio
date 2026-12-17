@@ -65,34 +65,31 @@ struct LoopStatusView: View {
                 }
 
                 if let determination = state.determinationsFromPersistence.first {
-                    // The readable Boost summary that leads the Nightscout reason, one part per line.
+                    // The readable Boost summary that leads the Nightscout reason: its headline, then one row per part.
                     let record = BoostRecordStore.shared.record(deliverAt: determination.deliverAt)
                     if let record {
+                        let parts = record.summary(
+                            delivered: determination.enacted, mmol: state.units == .mmolL,
+                            suspend: BoostRecordStore.shared.suspendLevels(deliverAt: determination.deliverAt)
+                        ).components(separatedBy: " | ")
                         Text("Boost").bold().padding(.top)
-                        ForEach(
-                            record.summary(
-                                delivered: determination.enacted, mmol: state.units == .mmolL,
-                                suspend: BoostRecordStore.shared.suspendLevels(deliverAt: determination.deliverAt)
-                            ).components(separatedBy: " | "),
-                            id: \.self
-                        ) { line in
-                            Text(line)
-                                .font(.subheadline)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        Text(parts[0])
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        BoostStatusRows(lines: Array(parts.dropFirst()))
                     }
 
                     // Heart rate and steps as Boost last read them (refreshed every few minutes, stale after 30).
                     if let snap = BoostActivityStore.shared.snapshot, snap.isFresh(at: Date()) {
-                        Text("Heart Rate and Steps").bold().padding(.top)
-                        ForEach(
-                            snap.displayLines(activityPct: record?.isf.activityPct, dosing: record?.mode == "active"),
-                            id: \.self
-                        ) { line in
-                            Text(line)
-                                .font(.subheadline)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        let source = snap.hrSource == snap.stepSource ? snap.hrSource : nil
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Heart Rate and Steps").bold()
+                            Spacer()
+                            if let source {
+                                Text(BoostActivityStatusView.sourceName(source)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.padding(.top)
+                        BoostStatusRows(lines: activityLines(snap, record: record, namesSources: source == nil))
                     }
 
                     Text("Latest Raw Algorithm Output")
@@ -109,7 +106,7 @@ struct LoopStatusView: View {
 
                     let boostTags = Set(DeterminationReason.boostTags(determination.reason ?? ""))
                     TagCloudView(
-                        tags: getComputedTags(determination),
+                        tags: getComputedTags(determination, showsBoost: record != nil),
                         shouldParseToMmolL: state.units == .mmolL,
                         tint: { boostTags.contains($0) ? .purple : nil }
                     )
@@ -355,8 +352,18 @@ struct LoopStatusView: View {
         return oref.components(separatedBy: "; ").last ?? ""
     }
 
-    private func getComputedTags(_ determination: OrefDetermination) -> [String] {
-        var tags: [String] = determination.reasonParts + DeterminationReason.boostTags(determination.reason ?? "")
+    /// `namesSources` off where the section's title already names the one source of both.
+    private func activityLines(_ snapshot: BoostActivitySnapshot, record: BoostRecord?, namesSources: Bool) -> [String] {
+        var shown = snapshot
+        shown.hrSource = namesSources ? snapshot.hrSource.map(BoostActivityStatusView.sourceName) : nil
+        shown.stepSource = namesSources ? snapshot.stepSource.map(BoostActivityStatusView.sourceName) : nil
+        return shown.displayLines(activityPct: record?.isf.activityPct, dosing: record?.mode == "active")
+    }
+
+    private func getComputedTags(_ determination: OrefDetermination, showsBoost: Bool) -> [String] {
+        let parts = determination.reasonParts
+        var tags: [String] = (showsBoost ? DeterminationReason.withoutBoostRows(parts) : parts) + DeterminationReason
+            .boostTags(determination.reason ?? "")
 
         if state.isSmoothingEnabled {
             tags.append("Smoothing: On")
@@ -367,6 +374,28 @@ struct LoopStatusView: View {
         }
 
         return tags
+    }
+}
+
+/// "Label: value" lines as a table.
+struct BoostStatusRows: View {
+    let lines: [String]
+
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
+            ForEach(lines, id: \.self) { line in
+                let parts = line.split(separator: ": ", maxSplits: 1)
+                GridRow {
+                    Text(parts[0]).foregroundStyle(.secondary)
+                    Text(parts.count > 1 ? parts[1] : "")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.subheadline)
+        .monospacedDigit()
     }
 }
 
