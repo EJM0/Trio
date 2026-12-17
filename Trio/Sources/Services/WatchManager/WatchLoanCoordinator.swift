@@ -6,8 +6,8 @@ protocol WatchLoanTransport: AnyObject {
     func sendLive(_ payload: [String: Any], failed: ((Error) -> Void)?) -> Bool
     /// Live when reachable, otherwise queued for delivery.
     func send(_ payload: [String: Any])
-    /// Queued, replacing any queued payload under the same key.
-    func sendNewest(_ payload: [String: Any], key: String)
+    /// Queued, replacing any queued payloads under the same key. Each must fit one message.
+    func sendNewest(_ payloads: [[String: Any]], key: String)
     func cancelOutstandingLoanTransfers()
 }
 
@@ -724,11 +724,29 @@ actor WatchLoanCoordinator {
 
     // MARK: - The copy for a start without the phone
 
+    private var copyAwaitsBolus = false
+
     /// After each of the phone's own loops: the newest copy, built as a grant's snapshot without releasing the pod.
     /// Exporting the pod marks it shared, so the phone's driver refuses a pod another controller used since.
-    func sendStandingCopy() async {
-        // a bolus under way would be in the copy's history whole but only partly in its pump total: the last copy stands
-        guard host.standingCopyAllowed, case let .home(epoch, _) = state, let pump = host.pump,
+    /// `afterBolus`: a bolus runs or just ended, also one given between two loops.
+    func sendStandingCopy(afterBolus: Bool = false) async {
+        guard host.standingCopyAllowed, case .home = state, let pump = host.pump else { return }
+        // a bolus under way would be in the copy's history whole but only partly in its pump total: the copy goes once
+        // it ended, with the pod's new total
+        if afterBolus || pump.status.bolusState != .noBolus {
+            guard !copyAwaitsBolus else { return }
+            copyAwaitsBolus = true
+            defer { copyAwaitsBolus = false }
+            debug(.watch, "Copy for Apple Watch waits for the bolus")
+            await host.awaitPumpIdle()
+            guard case .home = state else { return }
+            guard await pump.refreshDeliveredUnits() else {
+                debug(.watch, "Copy for Apple Watch skipped: the pod's total after the bolus wasn't read")
+                return
+            }
+        }
+        // the pod may have been lent meanwhile
+        guard case let .home(epoch, _) = state,
               pump.status.bolusState == .noBolus, let reading = pump.deliveredUnits
         else { return }
         do {
@@ -745,10 +763,15 @@ actor WatchLoanCoordinator {
                 return
             }
             let data = try snapshot.encoded()
-            host.transport?.sendNewest([WatchLoanWireKey.standingCopy: data], key: WatchLoanWireKey.standingCopy)
+            // in pieces, as a grant: a queued transfer over 64 KB fails, and the copy is larger
+            let encoder = JSONEncoder()
+            let payloads: [[String: Any]] = try WatchLoanSnapshot.split(data, requestID: snapshot.requestID, epoch: epoch).map {
+                [WatchLoanWireKey.standingCopy: $0.bytes, WatchLoanWireKey.snapshotPartHeader: try encoder.encode($0.header)]
+            }
+            host.transport?.sendNewest(payloads, key: WatchLoanWireKey.standingCopy)
             ledger.standingCopySentAt = now()
             saveLedger()
-            debug(.watch, "Copy left with Apple Watch, \(data.count) bytes")
+            debug(.watch, "Copy queued for Apple Watch, \(data.count) bytes in \(payloads.count) parts")
         } catch {
             warning(.watch, "Copy for Apple Watch not built", error: error)
         }

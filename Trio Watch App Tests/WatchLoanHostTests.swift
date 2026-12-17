@@ -536,6 +536,39 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         }
     }
 
+    @Test(
+        "The phone's copy arrives in pieces and shows on the fallback tile; half a newer one leaves it"
+    ) func standingCopyInParts(
+    ) async throws {
+        let key = WatchMessageKeys.trioOnWatchWithoutPhone
+        let before = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        UserDefaults.standard.set(true, forKey: key)
+        let world = LoanFixture()
+        func payloads(at time: Date) throws -> [[String: Any]] {
+            var copy = try world.snapshot(requestID: UUID(), epoch: 1, now: time, glucose: 120, alarms: [])
+            copy.smoothingWindow = (0 ..< 5000).map {
+                .init(id: UUID(), date: time.addingTimeInterval(-Double($0) * 17), glucose: 100)
+            }
+            return try WatchLoanSnapshot.split(try copy.encoded(), requestID: copy.requestID, epoch: 1).map {
+                [
+                    WatchLoanWireKey.standingCopy: $0.bytes,
+                    WatchLoanWireKey.snapshotPartHeader: try JSONEncoder().encode($0.header)
+                ]
+            }
+        }
+        let first = try payloads(at: world.clock.addingTimeInterval(-300))
+        #expect(first.count >= 2)
+        for payload in first { await world.host.receive(payload) }
+        let madeAt = try #require(world.host.uiStatus().fallbackCopy.madeAt)
+        #expect(abs(madeAt.timeIntervalSince(world.clock.addingTimeInterval(-300))) < 1)
+        #expect(world.host.usableStandingCopy() != nil)
+
+        await world.host.receive(try payloads(at: world.clock)[0])
+        #expect(world.host.uiStatus().fallbackCopy.madeAt == madeAt)
+        #expect(world.host.state == .idle(epoch: 0))
+    }
+
     @Test("A copy of a grant that gives up waiting for its pieces leaves the adopted snapshot alone") func lateGrantCopy(
     ) async throws {
         let world = LoanFixture()

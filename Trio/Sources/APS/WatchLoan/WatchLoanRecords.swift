@@ -222,7 +222,7 @@ enum WatchLoanWireKey {
     /// `WatchLoanPhoneChanges` data, phone to watch.
     static let phoneChanges = "watchLoanPhoneChanges"
     /// Compressed `WatchLoanSnapshot` the phone leaves after each of its loops, for a start without it. Queued,
-    /// newest only.
+    /// newest only, in pieces with a `snapshotPartHeader` each.
     static let standingCopy = "watchLoanStandingCopy"
     /// `WatchLoanPhoneReadings`: the phone's own sensor readings, for the ones the watch misses.
     static let phoneReadings = "watchLoanPhoneReadings"

@@ -51,7 +51,7 @@ final class FakeLoanTransport: WatchLoanTransport {
         queued.removeAll()
     }
 
-    func sendNewest(_ payload: [String: Any], key _: String) { queued.append(payload) }
+    func sendNewest(_ payloads: [[String: Any]], key _: String) { queued += payloads }
 
     private var all: [[String: Any]] { live + queued }
 
@@ -123,14 +123,14 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         expiresAt: Date,
         release: WatchLoanSnapshot.OdometerReading,
         pump: WatchLoanPumpAdapter,
-        asCopy _: Bool
+        asCopy: Bool
     ) async throws -> WatchLoanSnapshot {
         if snapshotFails { throw WatchLoanHostError.noSharedCGM }
         var snapshot = try WatchLoanSnapshotTests.snapshot(epoch: epoch, now: clock.now)
         snapshot.requestID = requestID
         snapshot.expiresAt = expiresAt
         snapshot.releaseReading = release
-        snapshot.pumpExport = try pump.exportedConfiguration()
+        snapshot.pumpExport = try asCopy ? pump.copyConfiguration() : pump.exportedConfiguration()
         if snapshotPadding > 0 {
             let now = clock.now
             snapshot.smoothingWindow = (0 ..< snapshotPadding).map { index in
@@ -501,6 +501,59 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(rig.transport.queued.isEmpty)
         try await rig.receive(F.message(1, .holding))
         #expect(await rig.coordinator.state == .lent(epoch: 1))
+    }
+
+    @Test("The copy for a start without the phone goes in pieces that each fit a message") func standingCopyInParts() async throws {
+        let rig = try Rig()
+        rig.host.standingCopyAllowed = true
+        rig.host.snapshotPadding = 4000
+        rig.double.deliveredUnits = (10, rig.clock.now)
+        await rig.coordinator.sendStandingCopy()
+        let queued = rig.transport.queued
+        #expect(queued.count >= 2)
+        var assembler = WatchLoanSnapshotAssembler()
+        var copy: Data?
+        for payload in queued {
+            let bytes = try #require(payload[WatchLoanWireKey.standingCopy] as? Data)
+            #expect(bytes.count <= WatchLoanSnapshot.partBytes)
+            let header = try JSONDecoder().decode(
+                WatchLoanSnapshotPart.self,
+                from: try #require(payload[WatchLoanWireKey.snapshotPartHeader] as? Data)
+            )
+            assembler.add(header, bytes)
+            copy = assembler.assembled(requestID: header.requestID, epoch: header.epoch)
+        }
+        #expect(try WatchLoanSnapshot.decode(try #require(copy)).smoothingWindow.count == 4000)
+    }
+
+    @Test("A bolus under way: the copy goes once it ended, with the pod's new total") func standingCopyAfterBolus() async throws {
+        for (readSucceeds, staysBusy) in [(true, false), (false, false), (true, true)] {
+            let rig = try Rig(state: .home(epoch: 3, lastLoan: nil))
+            rig.host.standingCopyAllowed = true
+            rig.double.deliveredUnits = (10, rig.clock.now.addingTimeInterval(-60))
+            rig.double.odometer = 10.5
+            rig.double.refreshSucceeds = readSucceeds
+            rig.double.status.bolusState = .inProgress(DoseEntry(
+                type: .bolus, startDate: rig.clock.now, endDate: rig.clock.now.addingTimeInterval(20), value: 0.5,
+                unit: .units, decisionId: nil
+            ))
+            let (double, transport) = (rig.double, rig.transport)
+            rig.host.idle = {
+                #expect(transport.queued.isEmpty, "nothing goes while the bolus runs")
+                if !staysBusy { double.status.bolusState = .noBolus }
+            }
+            await rig.coordinator.sendStandingCopy()
+            let sends = readSucceeds && !staysBusy
+            #expect(rig.transport.queued.isEmpty == !sends)
+            if sends { #expect(rig.host.snapshots.last?.releaseReading.units == 10.5) }
+        }
+        // a bolus between two loops that ended before the copy was asked for: its total is read too
+        let rig = try Rig(state: .home(epoch: 3, lastLoan: nil))
+        rig.host.standingCopyAllowed = true
+        rig.double.deliveredUnits = (10, rig.clock.now.addingTimeInterval(-60))
+        rig.double.odometer = 11
+        await rig.coordinator.sendStandingCopy(afterBolus: true)
+        #expect(rig.host.snapshots.last?.releaseReading.units == 11)
     }
 
     @Test("Start: a snapshot that can't be built retakes the same way") func snapshotFails() async throws {

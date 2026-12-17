@@ -178,6 +178,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     @ObservationIgnored var phoneReadingTimer: Task<Void, Never>?
     @ObservationIgnored var inbox = WatchLoanInbox()
     @ObservationIgnored private var snapshotParts = WatchLoanSnapshotAssembler()
+    /// The standing copy's pieces, apart from a grant's. In memory: the next loop's copy replaces one cut off by a relaunch.
+    @ObservationIgnored private var copyParts = WatchLoanSnapshotAssembler()
     @ObservationIgnored private var tail: Task<Void, Never>?
     @ObservationIgnored private var followUps: [WatchSideLoanEvent] = []
     @ObservationIgnored private var lastReportedForeignSession = false
@@ -852,8 +854,15 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
             }
             return true
         }
-        if let data = payload[WatchLoanWireKey.standingCopy] as? Data {
-            await keepStandingCopy(data)
+        if let bytes = payload[WatchLoanWireKey.standingCopy] as? Data {
+            guard let headerData = payload[WatchLoanWireKey.snapshotPartHeader] as? Data,
+                  let header = try? JSONDecoder().decode(WatchLoanSnapshotPart.self, from: headerData)
+            else { return true }
+            copyParts.add(header, bytes)
+            if let copy = copyParts.assembled(requestID: header.requestID, epoch: header.epoch) {
+                copyParts.reset()
+                await keepStandingCopy(copy)
+            }
             return true
         }
         if let data = payload[WatchLoanWireKey.phoneChanges] as? Data {

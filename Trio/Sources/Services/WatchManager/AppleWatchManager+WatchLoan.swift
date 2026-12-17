@@ -1,10 +1,27 @@
 import Foundation
+import UIKit
 import WatchConnectivity
 
 extension BaseWatchManager: WatchLoanTransport {
     func forwardLoanPayload(_ payload: [String: Any]) {
         guard let coordinator = watchLoanCoordinator else { return }
         Task { await coordinator.receive(payload) }
+    }
+
+    /// In background time: after a loop with an SMB the copy waits for it to end.
+    func sendStandingCopy(afterBolus: Bool) {
+        guard let coordinator = watchLoanCoordinator else { return }
+        Task { @MainActor in
+            var id = UIBackgroundTaskIdentifier.invalid
+            func end() {
+                guard id != .invalid else { return }
+                UIApplication.shared.endBackgroundTask(id)
+                id = .invalid
+            }
+            id = UIApplication.shared.beginBackgroundTask(withName: "Copy for Apple Watch") { end() }
+            await coordinator.sendStandingCopy(afterBolus: afterBolus)
+            end()
+        }
     }
 
     /// The watch asks after a relaunch whether the loan it holds still stands.
@@ -59,10 +76,10 @@ extension BaseWatchManager: WatchLoanTransport {
         }
     }
 
-    func sendNewest(_ payload: [String: Any], key: String) {
+    func sendNewest(_ payloads: [[String: Any]], key: String) {
         guard let session, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         session.outstandingUserInfoTransfers.filter { $0.userInfo[key] != nil }.forEach { $0.cancel() }
-        session.transferUserInfo(payload)
+        payloads.forEach { session.transferUserInfo($0) }
     }
 
     func cancelOutstandingLoanTransfers() {

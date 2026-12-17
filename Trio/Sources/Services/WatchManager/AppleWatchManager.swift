@@ -126,10 +126,15 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
         // after each of the phone's loops, the copy for a start on the watch without the phone
         apsManager.lastLoopDateSubject
-            .sink { [weak self] _ in
-                guard let coordinator = self?.watchLoanCoordinator else { return }
-                Task { await coordinator.sendStandingCopy() }
-            }
+            .sink { [weak self] _ in self?.sendStandingCopy(afterBolus: false) }
+            .store(in: &subscriptions)
+
+        // and after each bolus, so the copy has the ones given between two loops
+        apsManager.bolusProgress
+            .map { ($0 ?? 0) > 0 }
+            .removeDuplicates()
+            .filter { $0 }
+            .sink { [weak self] _ in self?.sendStandingCopy(afterBolus: true) }
             .store(in: &subscriptions)
 
         // the running bolus, so the watch can show and stop it; -1 once it ended
@@ -1177,6 +1182,10 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         if let battery = applicationContext[WatchMessageKeys.watchBattery] as? [String: Any] {
             WatchBatteryStore.store(battery)
         }
+    }
+
+    func session(_: WCSession, didFinish _: WCSessionUserInfoTransfer, error: (any Error)?) {
+        if let error { warning(.watch, "Queued transfer to Apple Watch failed", error: error) }
     }
 
     func session(_: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
