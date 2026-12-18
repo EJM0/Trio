@@ -115,6 +115,8 @@ actor WatchLoanCoordinator {
     /// Leaves room within `WatchLoan.phoneWorstCaseLend` for the temp cancel, the read and the release.
     static let defaultPumpIdleTimeout: TimeInterval = 40
     static let statusQueryTimeout: TimeInterval = 5
+    /// The watch refuses a bolus older than its lifetime, so an answer later than this won't come for one.
+    static let defaultTreatmentAnswerTimeout: TimeInterval = WatchLoanTreatmentRequest.liveLifetime + 15
     /// Booked events this long before an audit window, to see a temp or suspend already running at its start.
     static let auditLookBehind: TimeInterval = 12 * 60 * 60
 
@@ -123,6 +125,7 @@ actor WatchLoanCoordinator {
     private let ledgerStore: WatchLoanStore<WatchLoanLedger>
     private let now: () -> Date
     private let pumpIdleTimeout: TimeInterval
+    private let treatmentAnswerTimeout: TimeInterval
 
     private(set) var state: PhoneLoanState
     private(set) var ledger: WatchLoanLedger
@@ -130,6 +133,7 @@ actor WatchLoanCoordinator {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var isDraining = false
     private var pendingStatus: CheckedContinuation<WatchLoanState?, Never>?
+    private var pendingTreatments: [UUID: CheckedContinuation<WatchLoanTreatmentOutcome?, Never>] = [:]
     private var grantTimer: Task<Void, Never>?
     /// A grant part that didn't reach the watch: the grant goes again while it is valid, then the pump comes back.
     private var grantResend: Task<Void, Never>?
@@ -151,13 +155,15 @@ actor WatchLoanCoordinator {
         store: WatchLoanStore<PhoneLoanState> = .phone,
         ledgerStore: WatchLoanStore<WatchLoanLedger> = .ledger,
         now: @escaping () -> Date = Date.init,
-        pumpIdleTimeout: TimeInterval = defaultPumpIdleTimeout
+        pumpIdleTimeout: TimeInterval = defaultPumpIdleTimeout,
+        treatmentAnswerTimeout: TimeInterval = defaultTreatmentAnswerTimeout
     ) {
         self.host = host
         self.store = store
         self.ledgerStore = ledgerStore
         self.now = now
         self.pumpIdleTimeout = pumpIdleTimeout
+        self.treatmentAnswerTimeout = treatmentAnswerTimeout
         switch store.load() {
         case let .success(state): self.state = state ?? .initial
         case .failure: state = .unreadable
@@ -223,6 +229,54 @@ actor WatchLoanCoordinator {
         await handle(.forgetPumpConfirmed)
     }
 
+    enum TreatmentRelayResult: Equatable {
+        /// The watch doesn't hold the pump, or a bolus, suspend or resume found it out of reach.
+        case notSent
+        case answered(WatchLoanTreatmentOutcome)
+        /// Sent, and no answer in time. Never sent again: the watch's records tell what happened.
+        case noAnswer
+    }
+
+    /// Sends a treatment entered on this phone to the watch that holds the pump, and waits for its answer.
+    /// Bolus, suspend and resume go only to a watch in reach and are never queued; the rest may queue.
+    func relay(_ treatment: WatchLoanTreatment) async -> TreatmentRelayResult {
+        guard case let .lent(epoch) = state else { return .notSent }
+        let request = WatchLoanTreatmentRequest(requestID: UUID(), issuedAt: now(), treatment: treatment)
+        let envelope = WatchLoanEnvelope(
+            protocolVersion: WatchLoanEnvelope.currentProtocolVersion,
+            messageID: UUID(),
+            sentAt: now(),
+            message: WatchLoanMessage(epoch: epoch, kind: .treatmentRequest(request))
+        )
+        guard let data = try? WatchLoanWire.encode(envelope) else { return .notSent }
+        if treatment.isLiveOnly {
+            guard host.transport?.sendLive([WatchLoanWireKey.message: data]) == true else {
+                info(.watch, "Treatment for Apple Watch not sent: the watch is out of reach")
+                return .notSent
+            }
+        } else {
+            host.transport?.send([WatchLoanWireKey.message: data])
+        }
+        info(.watch, "Treatment sent to Apple Watch, epoch \(epoch)")
+        let timeout = treatmentAnswerTimeout
+        let outcome: WatchLoanTreatmentOutcome? = await withCheckedContinuation { continuation in
+            pendingTreatments[request.requestID] = continuation
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                await self?.answerTreatment(request.requestID, with: nil)
+            }
+        }
+        guard let outcome else {
+            warning(.watch, "No answer from Apple Watch to a treatment sent from this iPhone")
+            return .noAnswer
+        }
+        return .answered(outcome)
+    }
+
+    private func answerTreatment(_ requestID: UUID, with outcome: WatchLoanTreatmentOutcome?) {
+        pendingTreatments.removeValue(forKey: requestID)?.resume(returning: outcome)
+    }
+
     /// The reply to the watch's status query: this phone's epoch, nothing while its state can't be read.
     func statusAnswer() -> [String: Any] {
         state.epoch.map { [WatchLoanWireKey.phoneEpoch: NSNumber(value: $0)] } ?? [:]
@@ -251,6 +305,8 @@ actor WatchLoanCoordinator {
             if case let .status(watchState) = envelope.message.kind, let pendingStatus {
                 self.pendingStatus = nil
                 pendingStatus.resume(returning: watchState)
+            } else if case let .treatmentResult(requestID, outcome) = envelope.message.kind {
+                answerTreatment(requestID, with: outcome)
             } else if WatchLoanInbox.passes(envelope.message, phoneEpoch: state.epoch) {
                 // a batch that came in before this message is merged first, so a hand-back finds the watch's doses
                 await recordsChain?.value
