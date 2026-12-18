@@ -346,7 +346,7 @@ extension Treatments {
                     .focused($focusedField, equals: .fat)
                     .onChange(of: state.fat) { handleDebouncedInput() }
                 }
-                .modifier(NutrientRowAccessibility(
+                .modifier(EntryFieldAccessibility(
                     name: String(localized: "Fat"),
                     amount: state.fat,
                     scanned: state.effectiveScannedFat,
@@ -377,7 +377,7 @@ extension Treatments {
                     .focused($focusedField, equals: .protein)
                     .onChange(of: state.protein) { handleDebouncedInput() }
                 }
-                .modifier(NutrientRowAccessibility(
+                .modifier(EntryFieldAccessibility(
                     name: String(localized: "Protein"),
                     amount: state.protein,
                     scanned: state.effectiveScannedProtein,
@@ -415,7 +415,7 @@ extension Treatments {
                 }
             }
             .font(.system(size: nutrientInputSize))
-            .modifier(NutrientRowAccessibility(
+            .modifier(EntryFieldAccessibility(
                 name: String(localized: "Carbs"),
                 amount: state.carbs,
                 scanned: state.scannedCarbs,
@@ -710,6 +710,7 @@ extension Treatments {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     TextFieldWithToolBar(
                         text: $state.amount,
@@ -720,7 +721,9 @@ extension Treatments {
                         numberFormatter: formatter,
                         showArrows: true,
                         previousTextField: { focusedField = previousField(from: .bolus) },
-                        nextTextField: { focusedField = nextField(from: .bolus) }
+                        nextTextField: { focusedField = nextField(from: .bolus) },
+                        spokenLabel: String(localized: "Bolus"),
+                        cursorStartsAtEnd: true
                     )
                     .font(.title3.weight(.semibold))
                     .focused($focusedField, equals: .bolus)
@@ -732,13 +735,21 @@ extension Treatments {
                     Text(String(localized: "U", comment: "Units for bolus amount"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .contentShape(Rectangle())
+            .modifier(EntryFieldAccessibility(
+                name: String(localized: "Bolus"),
+                amount: state.amount,
+                unit: String(localized: "units", comment: "Insulin units, spoken"),
+                isEditing: focusedField == .bolus,
+                vertical: 0,
+                edit: { focusedField = .bolus }
+            ))
             .onTapGesture { focusedField = .bolus }
         }
 
@@ -1301,34 +1312,35 @@ private enum TreatmentCardMetrics {
     static let height: CGFloat = 35
 }
 
-/// The whole row is one VoiceOver element; while editing, the text field itself is.
-private struct NutrientRowAccessibility: ViewModifier {
+/// The whole row or tile is one VoiceOver element; while editing, the text field itself is.
+private struct EntryFieldAccessibility: ViewModifier {
     var name: String
     var amount: Decimal
-    var scanned: Decimal
+    var scanned: Decimal = 0
+    var unit = UnitSpelling.spoken("g")
     var isEditing: Bool
     /// How far the row's card or the divider is from the content, so the element fills its part of the row.
-    var leading: CGFloat
-    var trailing: CGFloat
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+    var vertical: CGFloat = 14
     var edit: () -> Void
 
     private var value: String {
-        let grams = UnitSpelling.spoken("g")
-        var parts = ["\(amount.formatted()) \(grams)"]
-        if scanned > 0 { parts.append("+ \(scanned.formatted()) \(grams)") }
+        var parts = ["\(amount.formatted()) \(unit)"]
+        if scanned > 0 { parts.append("+ \(scanned.formatted()) \(unit)") }
         parts.append(String(localized: "text field", comment: "Accessibility: spoken after the amount"))
         return parts.joined(separator: ", ")
     }
 
     func body(content: Content) -> some View {
         content
-            .padding(EdgeInsets(top: 14, leading: leading, bottom: 14, trailing: trailing))
+            .padding(EdgeInsets(top: vertical, leading: leading, bottom: vertical, trailing: trailing))
             .contentShape(Rectangle())
             .accessibilityElement(children: isEditing ? .contain : .ignore)
             .accessibilityLabel(Text(verbatim: isEditing ? "" : name))
             .accessibilityValue(Text(verbatim: isEditing ? "" : value))
             .accessibilityHint(Text(verbatim: isEditing ? "" : String(localized: "Double-tap to edit.")))
             .accessibilityAction { edit() }
-            .padding(EdgeInsets(top: -14, leading: -leading, bottom: -14, trailing: -trailing))
+            .padding(EdgeInsets(top: -vertical, leading: -leading, bottom: -vertical, trailing: -trailing))
     }
 }
