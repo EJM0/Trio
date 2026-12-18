@@ -602,7 +602,7 @@ enum TrioOnWatchPhoneStart {
             return String(localized: "Turn on Closed Loop to start Trio on Watch.", comment: "Drag-to-watch Start refusal")
         case .unsupportedDevice:
             return String(
-                localized: "Trio on Watch works with an Omnipod DASH pod or a Medtrum Nano patch, and a Dexcom G7.",
+                localized: "Trio on Watch works with an Omnipod DASH pod or a Medtrum Nano patch, and a Dexcom G6 or G7.",
                 comment: "Drag-to-watch Start refusal"
             )
         case .cgmNotShared:

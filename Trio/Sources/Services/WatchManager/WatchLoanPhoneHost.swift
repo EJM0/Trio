@@ -1,6 +1,7 @@
 import Combine
 import CoreData
 import Foundation
+import G6SensorKit
 import G7SensorKit
 import HealthKit
 import LoopKit
@@ -65,6 +66,15 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
         case shared
         case sharingOff
         case unsupported
+    }
+
+    /// When the shared sensor stops giving readings, for the kits the watch can read (a G7's grace period included).
+    private static func readingsEndAt(_ cgm: DeviceConfigurationSharing) -> Date? {
+        switch cgm {
+        case let g7 as G7CGMManager: return g7.sensorEndsAt
+        case let g6 as G6CGMManager: return g6.state.sensorExpirationDate
+        default: return nil
+        }
     }
 
     private var cgmSharing: CGMSharing {
@@ -176,7 +186,7 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             deliveryPulseUnits: pump.pulse,
             releaseReading: release,
             podEndsAt: pump.endsAt,
-            sensorEndsAt: (cgm as? G7CGMManager)?.sensorEndsAt,
+            sensorEndsAt: Self.readingsEndAt(cgm),
             smoothGlucose: settings.smoothGlucose,
             smoothingWindow: settings.smoothGlucose ? try await fetchGlucoseManager.smoothingWindow() : [],
             tempTargetPresets: try await tempTargetPresets(),
@@ -226,7 +236,7 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             override: adjustments?.override,
             tempTarget: adjustments?.tempTarget,
             podEndsAt: pump?.endsAt,
-            sensorEndsAt: (sharedCGM as? G7CGMManager)?.sensorEndsAt,
+            sensorEndsAt: sharedCGM.flatMap(Self.readingsEndAt),
             pumpIsPatch: pumpIsPatch
         )
     }

@@ -21,6 +21,10 @@ protocol WatchReadableCGM: CGMManager & DeviceConfigurationSharing {
     var watchSensorHasEnded: Bool { get }
     /// The sensor link came up (true) or went down (false), as this log line of the manager's tells; nil otherwise.
     static func watchLinkIsUp(afterLog message: String) -> Bool?
+    /// The next connection pairs, which needs Trio in front.
+    var watchNeedsPairing: Bool { get }
+    /// Lets the kit start a pairing, which Trio on Watch allows only in front; a kit without that gate ignores it.
+    func setWatchPairingAllowed(_ allowed: Bool)
     /// Whether two of the phone's exports name the same sensor: only then may the watch keep its manager, and with
     /// it the sensor it has found and bonded. A key a kit update adds to the export is no new sensor.
     static func sameSensor(_ a: [String: Any], _ b: [String: Any]) -> Bool
@@ -62,6 +66,11 @@ extension G7CGMManager: WatchReadableCGM {
     private var hasTemporarySensorIssue: Bool {
         latestReading?.algorithmState.hasTemporaryError == true
     }
+
+    /// No key for this sensor yet.
+    var watchNeedsPairing: Bool { localState == nil }
+
+    func setWatchPairingAllowed(_ allowed: Bool) { pairingAllowed = allowed }
 
     var watchSensorNote: String? {
         lifecycleState == .gracePeriod ? String(localized: "Grace period") : nil
@@ -107,8 +116,8 @@ extension G7CGMManager: WatchReadableCGM {
 extension G6CGMManager: WatchReadableCGM {
     var watchSensorStateText: String? {
         switch connectionPhase {
-        case .awaitingPairing: return String(localized: "Pairing: keep Trio open, accept the request")
-        case .searching where !isPaired: return String(localized: "Searching for the transmitter")
+        case .awaitingPairing,
+             .searching where !isPaired: return String(localized: "Pairing: keep Trio open, accept the request")
         default: break
         }
         if state.isSensorFailed { return String(localized: "Sensor failed") }
@@ -121,6 +130,10 @@ extension G6CGMManager: WatchReadableCGM {
     }
 
     var watchSensorNote: String? { nil }
+
+    var watchNeedsPairing: Bool { connectionPhase == .awaitingPairing }
+
+    func setWatchPairingAllowed(_ allowed: Bool) { pairingAllowed = allowed }
 
     var watchWarmupEndsAt: Date? { state.isInWarmup ? state.warmupEndDate : nil }
 

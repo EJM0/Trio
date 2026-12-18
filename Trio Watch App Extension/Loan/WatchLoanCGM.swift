@@ -1,13 +1,12 @@
 import Foundation
-import G7SensorKit
 import LoopKit
 import WatchKit
 
-/// The G7 manager the watch keeps while it holds the pump: built once from the phone's configuration (the sensor is
+/// The CGM manager the watch keeps while it holds the pump: built once from the phone's configuration (the sensor is
 /// shared, the phone keeps reading it), then only from its own saved state. Only the kit's public API is used here.
 @MainActor final class WatchLoanCGM: NSObject, LoanCGMSource {
     private let files: WatchLoanFiles
-    private var manager: G7CGMManager?
+    private var manager: (any WatchReadableCGM)?
     /// The phone's export the manager reads: the watch's own reading takes the manager back for it. In memory only, so
     /// after a relaunch the manager is deleted at End.
     private var builtFrom: [String: Any]?
@@ -32,19 +31,18 @@ import WatchKit
 
     var isActive: Bool { manager != nil }
 
-    /// The watch has no key for this sensor yet, so its next connection pairs.
     var needsPairing: Bool {
-        manager.map { $0.localState == nil } ?? false
+        manager?.watchNeedsPairing ?? false
     }
 
     @objc private func appBecameActive() {
         guard let manager else { return }
-        manager.pairingAllowed = true
+        manager.setWatchPairingAllowed(true)
         if needsPairing { manager.fetchNewDataIfNeeded { _ in } }
     }
 
     @objc private func appWillResignActive() {
-        manager?.pairingAllowed = false
+        manager?.setWatchPairingAllowed(false)
     }
 
     func adopt(export: Data) async {
@@ -60,26 +58,23 @@ import WatchKit
         builtFrom = configuration.state
         let files = files
         if let shared = lent.manager {
-            if let shared = shared as? G7CGMManager {
-                install(shared)
-                let rawState = shared.rawState
-                WatchLoanFiles.later("the CGM state") { try files.savePlist(rawState, to: .cgmState) }
-                WatchLogger.shared.info(.cgm, "CGM manager taken over from the watch's own reading, with its connection")
-                return
-            }
-            await shared.delete()
+            install(shared)
+            let rawValue = shared.watchRawValue
+            WatchLoanFiles.later("the CGM state") { try files.savePlist(rawValue, to: .cgmState) }
+            WatchLogger.shared.info(.cgm, "CGM manager taken over from the watch's own reading, with its connection")
+            return
         }
         // the watch's own key for this sensor, from its own reading or an earlier loan: without it every loan pairs
         // again, and that pairing needs the system prompt answered with Trio in front
         let savedKey = try? await WatchLoanFiles.io { try files.loadPlist(from: .cgmLocalState) }
         let localState = lent.localState ?? savedKey
-        guard let adopted = G7CGMManager(adopting: configuration, localState: localState) else {
+        guard let adopted = watchCGMManager(adopting: configuration, localState: localState) else {
             WatchLogger.shared.error(.cgm, "The grant's CGM configuration can't be read on the watch")
             return
         }
         install(adopted)
-        let rawState = adopted.rawState
-        WatchLoanFiles.later("the CGM state") { try files.savePlist(rawState, to: .cgmState) }
+        let rawValue = adopted.watchRawValue
+        WatchLoanFiles.later("the CGM state") { try files.savePlist(rawValue, to: .cgmState) }
         WatchLogger.shared.info(
             .cgm,
             "CGM manager built from the grant\(adopted.localState != nil ? ", with this watch's key from an earlier loan" : "")"
@@ -89,7 +84,11 @@ import WatchKit
     func restore() {
         guard manager == nil else { return }
         do {
-            guard let raw = try files.loadPlist(from: .cgmState), let restored = G7CGMManager(rawState: raw) else { return }
+            guard let raw = try files.loadPlist(from: .cgmState) else { return }
+            // a loan saved before the state carried the kit's name is a G7's
+            let rawValue: [String: Any] = raw["managerIdentifier"] == nil ? ["managerIdentifier": "G7CGMManager", "state": raw] :
+                raw
+            guard let restored = watchCGMManager(rawValue: rawValue) else { return }
             install(restored)
             WatchLogger.shared.info(.cgm, "CGM manager restored from its saved state")
         } catch {
@@ -117,7 +116,7 @@ import WatchKit
         }
         try? await WatchLoanFiles.io { try files.remove(.cgmState) }
         // handed back with its connection, as it was lent: deleted, its central would keep the next one off
-        previous.pairingAllowed = true
+        previous.setWatchPairingAllowed(true)
         if let returnedTo, WatchCGMHost.shared.takeBack(previous, builtFrom: returnedTo) {
             WatchLogger.shared.info(.cgm, "CGM manager handed back to the watch's own reading")
         } else {
@@ -127,8 +126,8 @@ import WatchKit
         WatchCGMHost.shared.sensorReturned(localState: previous.localState)
     }
 
-    private func install(_ manager: G7CGMManager) {
-        manager.pairingAllowed = WKApplication.shared().applicationState == .active
+    private func install(_ manager: any WatchReadableCGM) {
+        manager.setWatchPairingAllowed(WKApplication.shared().applicationState == .active)
         manager.delegateQueue = delegateQueue
         manager.cgmManagerDelegate = self
         self.manager = manager
@@ -136,7 +135,7 @@ import WatchKit
 
     private nonisolated func save(_ manager: CGMManager) {
         do {
-            try files.savePlist(manager.rawState, to: .cgmState)
+            try files.savePlist(manager.watchRawValue, to: .cgmState)
         } catch {
             WatchLogger.shared.error(.cgm, "Saving the CGM state failed", error: error)
         }

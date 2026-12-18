@@ -562,7 +562,7 @@ extension TrioOnWatchStatus {
         if sensorNeedsPairing {
             sensorLines.append(String(
                 localized: "Keep Trio open on your watch to pair with the sensor.",
-                comment: "Watch status: the watch pairs with the G7 at its next connection"
+                comment: "Watch status: the watch pairs with the sensor at its next connection"
             ))
             sensorLineTints.append(.orange)
             sensorTint = .orange
@@ -828,7 +828,7 @@ extension TrioOnWatchStatus {
             return String(localized: "Bring your iPhone close and try again.", comment: "Watch refusal")
         case .unsupportedDevice:
             return String(
-                localized: "Trio on Watch works with an Omnipod DASH pod or a Medtrum Nano patch, and a Dexcom G7.",
+                localized: "Trio on Watch works with an Omnipod DASH pod or a Medtrum Nano patch, and a Dexcom G6 or G7.",
                 comment: "Watch refusal"
             )
         case .cgmNotShared:
