@@ -742,6 +742,10 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
                 .connectivity,
                 "Received loan message \(Self.kindName(envelope.message.kind)), epoch \(envelope.message.epoch)"
             )
+            if case let .treatmentRequest(request) = envelope.message.kind {
+                await handleTreatmentRequest(request, epoch: envelope.message.epoch)
+                return true
+            }
             await handle(.received(envelope.message))
         case let .unsupportedVersion(version):
             WatchLogger.shared.warning(.connectivity, "Loan message from protocol version \(version) dropped")

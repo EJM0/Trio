@@ -321,6 +321,19 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         ))
     }
 
+    /// A treatment the phone asks for in the loan of `epoch`, issued now unless `issuedAt` says otherwise.
+    func phoneRequest(_ treatment: WatchLoanTreatment, epoch: Int64 = 1, issuedAt: Date? = nil) throws -> [String: Any] {
+        let request = WatchLoanTreatmentRequest(requestID: UUID(), issuedAt: issuedAt ?? clock, treatment: treatment)
+        return try payload(WatchLoanMessage(epoch: epoch, kind: .treatmentRequest(request)))
+    }
+
+    var phoneResults: [WatchLoanTreatmentOutcome] {
+        transport.messages.compactMap {
+            if case let .treatmentResult(_, outcome) = $0.kind { return outcome }
+            return nil
+        }
+    }
+
     /// Five minutes later, a reading 10 s old.
     func reading(_ value: Int, after minutes: Double = 5) async {
         clock = clock.addingTimeInterval(minutes * 60)
@@ -1154,6 +1167,86 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.bolus == .done)
         #expect(world.host.cycleInfo.summary.cycles == cycles + 1, "looped after the bolus")
         #expect(world.host.cycleInfo.lastResult != TrioOnWatchStatus.CycleResult.bolusRunning)
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A meal bolus from the iPhone runs once on the watch, carbs first, and answers done") func phoneBolus() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let payload = try world.phoneRequest(.bolus(units: 0.5, carbs: 10))
+        await world.host.receive(payload)
+        await world.host.receive(payload)
+        #expect(world.pump?.commands.filter { $0 == "bolus 0.5 U" }.count == 1, "a copy never runs twice")
+        #expect(world.host.records.snapshot.carbs.map(\.carbs) == [10])
+        #expect(world.phoneResults == [.done])
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A request from iPhone that is too late or for another loan does nothing and says so") func phoneRequestRefused(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let issuedAt = world.clock
+        world.clock = issuedAt.addingTimeInterval(WatchLoanTreatmentRequest.liveLifetime + 1)
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 10), issuedAt: issuedAt))
+        await world.host.receive(try world.phoneRequest(.suspend, epoch: 2))
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") || $0 == "suspend" } == false)
+        #expect(world.host.records.snapshot.carbs.isEmpty)
+        #expect(world.phoneResults.count == 2)
+        #expect(world.phoneResults.allSatisfy { if case .refused = $0 { true } else { false } })
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("The watch's bolus checks refuse a bolus from iPhone and never leave it waiting for the crown") func phoneBolusChecks(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        await world.host.receive(try world.phoneRequest(.bolus(units: 11, carbs: 0)))
+        await world.host.receive(try world.phoneRequest(.bolus(units: 7, carbs: 20)))
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") } == false)
+        #expect(world.host.pendingBolus == nil, "no confirmation left waiting on the watch")
+        guard world.phoneResults.count == 2,
+              case let .refused(maxBolus) = world.phoneResults[0],
+              case let .refused(maxIOB) = world.phoneResults[1]
+        else {
+            Issue.record("not refused: \(world.phoneResults)")
+            return
+        }
+        #expect(!maxBolus.contains("carbs"))
+        #expect(maxIOB.contains("carbs were saved"), "the user learns the carbs stay")
+        #expect(world.host.records.snapshot.carbs.map(\.carbs) == [20])
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("Carbs, presets, cancels, suspend and resume from iPhone run on the watch and answer done") func phoneControls(
+    ) async throws {
+        let world = LoanFixture()
+        let preset = WatchLoanSnapshot.TempTargetPreset(id: "walk", name: "Walk", target: 140, duration: 30)
+        world.tempTargetPresets = [preset]
+        try await world.startLoan()
+        let entered = world.clock.addingTimeInterval(-600)
+        for treatment: WatchLoanTreatment in [
+            .carbs(grams: 15, at: entered),
+            .startAdjustment(.tempTarget, presetID: "walk"),
+            .cancelTempTarget,
+            .cancelOverride,
+            .suspend,
+            .resume
+        ] {
+            await world.host.receive(try world.phoneRequest(treatment))
+        }
+        #expect(world.phoneResults == Array(repeating: .done, count: 6))
+        #expect(world.host.records.snapshot.carbs.first?.createdAt == entered, "carbs keep the time entered on iPhone")
+        #expect(world.pump?.commands.contains("suspend") == true && world.pump?.commands.contains("resume") == true)
+
+        await world.host.receive(try world.phoneRequest(.startAdjustment(.override, presetID: "unknown")))
+        guard case .refused = world.phoneResults.last else {
+            Issue.record("unknown preset not refused")
+            return
+        }
         #expect(world.violations.isEmpty)
     }
 
