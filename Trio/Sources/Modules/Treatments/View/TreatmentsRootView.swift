@@ -329,7 +329,7 @@ extension Treatments {
         @ViewBuilder private func proteinAndFat() -> some View {
             HStack {
                 HStack {
-                    Text("Fat").font(.body)
+                    Text("Fat").font(.body).accessibilityHidden(true)
                     if state.effectiveScannedFat > 0 { scannedNutrientDeltaText(value: state.effectiveScannedFat) }
                     TextFieldWithToolBar(
                         text: $state.fat,
@@ -351,7 +351,7 @@ extension Treatments {
                 Divider().foregroundStyle(.primary).fontWeight(.bold).frame(width: 10)
 
                 HStack {
-                    Text("Protein").font(.body)
+                    Text("Protein").font(.body).accessibilityHidden(true)
                     if state.effectiveScannedProtein > 0 { scannedNutrientDeltaText(value: state.effectiveScannedProtein) }
                     TextFieldWithToolBar(
                         text: $state.protein,
@@ -375,7 +375,7 @@ extension Treatments {
 
         @ViewBuilder private func carbsTextField() -> some View {
             HStack {
-                Text("Carbs").font(.body)
+                Text("Carbs").font(.body).accessibilityHidden(true)
                 // what the scanned and searched items add on top of the typed amount
                 if state.scannedCarbs > 0 { scannedNutrientDeltaText(value: state.scannedCarbs) }
                 Spacer()
