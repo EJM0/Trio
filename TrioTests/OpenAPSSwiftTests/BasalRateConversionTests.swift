@@ -79,6 +79,7 @@ import Testing
             DeterminationGenerator.checkCurrentTempBasalRateSafety(
                 currentTemp: currentTemp,
                 lastTempTarget: lastTemp,
+                microBolusAllowed: true,
                 currentTime: now
             ) == nil
         )
@@ -100,6 +101,7 @@ import Testing
             DeterminationGenerator.checkCurrentTempBasalRateSafety(
                 currentTemp: currentTemp,
                 lastTempTarget: lastTemp,
+                microBolusAllowed: true,
                 currentTime: now
             ) == "Warning: currenttemp rate 0.57 != lastTemp rate 0.571 from pumphistory; canceling temp"
         )
