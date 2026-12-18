@@ -251,6 +251,7 @@ struct TrioOnWatchStatusView: View {
                         notes: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                     )
                 }
+                .trioRow()
 
                 ForEach(rows.filter { !TrioOnWatchTiles.mergedRowIDs.contains($0.id) }) { row in
                     VStack(alignment: .leading, spacing: 2) {
@@ -283,6 +284,7 @@ struct TrioOnWatchStatusView: View {
                             systemImage: "list.bullet"
                         )
                     }
+                    .trioRow()
                 }
 
                 Section {
@@ -298,6 +300,7 @@ struct TrioOnWatchStatusView: View {
                         Button(String(localized: "Start Without iPhone", comment: "Watch: start from the phone's copy")) {
                             showingStartWithoutPhone = true
                         }
+                        .trioRow()
                     } footer: {
                         Text(String(
                             localized: "From your iPhone's settings of \(copyMadeAt.formatted(date: .omitted, time: .shortened)).",
@@ -430,6 +433,7 @@ struct TrioOnWatchStatusView: View {
                 localized: "Ends Trio on Watch on this watch and stops its glucose alarms",
                 comment: "Watch accessibility hint for Done when stopped"
             )))
+            .trioRow()
         case nil:
             EmptyView()
         }
@@ -510,6 +514,7 @@ struct TrioOnWatchStatusView: View {
                 }
             }
         }
+        .trioRow()
     }
 }
 
@@ -659,7 +664,7 @@ struct ActionResultView: View {
 }
 
 private extension View {
-    /// A Trio-styled list row: a solid dark card (matching the Suspend/Resume buttons) with horizontal insets, so the
+    /// A Trio-styled list row: a solid dark card with horizontal insets, so the
     /// rows sit inset on the Trio gradient instead of edge to edge. A fixed dark color, so it never flips to the
     /// light (white) appearance of `Color.chart`.
     func trioRow() -> some View {
