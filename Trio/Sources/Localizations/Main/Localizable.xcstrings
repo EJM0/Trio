@@ -313609,6 +313609,16 @@
         }
       }
     },
+    "Reset time to now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeit auf jetzt zurücksetzen"
+          }
+        }
+      }
+    },
     "Reset to Defaults" : {
       "localizations" : {
         "bg" : {
