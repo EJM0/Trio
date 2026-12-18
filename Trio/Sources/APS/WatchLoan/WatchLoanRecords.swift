@@ -170,7 +170,8 @@ struct WatchLoanInbox: Codable, Equatable {
         switch message.kind {
         case .handBack,
              .records,
-             .request:
+             .request,
+             .treatmentResult:
             return true
         case .grantRejected:
             // a watch that never got the grant doesn't know its epoch; the phone acts only on its own request ID
@@ -180,7 +181,8 @@ struct WatchLoanInbox: Codable, Equatable {
              .holding,
              .refused,
              .status,
-             .statusQuery:
+             .statusQuery,
+             .treatmentRequest:
             return false
         }
     }

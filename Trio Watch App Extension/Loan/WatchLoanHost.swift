@@ -916,6 +916,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         case .refused: return "refused"
         case .handBackAck: return "handBackAck"
         case .statusQuery: return "statusQuery"
+        case .treatmentRequest: return "treatmentRequest"
+        case .treatmentResult: return "treatmentResult"
         }
     }
 }

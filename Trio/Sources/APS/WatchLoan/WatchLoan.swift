@@ -369,7 +369,9 @@ enum WatchLoan {
              .handBackAck,
              .refused,
              .status,
-             .statusQuery:
+             .statusQuery,
+             .treatmentRequest,
+             .treatmentResult:
             return (state, [])
         }
     }
@@ -573,7 +575,9 @@ enum WatchLoan {
              .holding,
              .records,
              .request,
-             .status:
+             .status,
+             .treatmentRequest,
+             .treatmentResult:
             return (state, [])
         }
     }

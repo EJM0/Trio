@@ -40,15 +40,82 @@ struct WatchLoanMessage: Codable, Equatable, Hashable {
         case records
         case handBack
         case status(WatchLoanState)
+        case treatmentResult(requestID: UUID, outcome: WatchLoanTreatmentOutcome)
         // Phone to watch
         case grant(requestID: UUID, expiresAt: Date)
         case refused(requestID: UUID, reason: LoanRefusal)
         case handBackAck
         case statusQuery
+        case treatmentRequest(WatchLoanTreatmentRequest)
     }
 
     let epoch: Int64
     let kind: Kind
+}
+
+/// What the phone asks the watch to do while the watch holds the pump. The watch runs it through the same path and
+/// checks as its own buttons; the phone never commands the pump itself.
+enum WatchLoanTreatment: Codable, Equatable, Hashable {
+    /// With `carbs`, a meal bolus: the watch books both, as its own Bolus button does.
+    case bolus(units: Decimal, carbs: Decimal)
+    case carbs(grams: Decimal, at: Date)
+    case startAdjustment(WatchLoanAdjustmentChange.Kind, presetID: String)
+    case cancelOverride
+    case cancelTempTarget
+    case suspend
+    case resume
+
+    /// Sent only while the watch is reachable, and never queued: insulin or its absence must not arrive late.
+    var isLiveOnly: Bool {
+        switch self {
+        case .bolus,
+             .resume,
+             .suspend: return true
+        case .cancelOverride,
+             .cancelTempTarget,
+             .carbs,
+             .startAdjustment: return false
+        }
+    }
+
+    /// How long a request stays valid after the phone issued it; carbs keep their entry time and never expire.
+    var lifetime: TimeInterval? {
+        switch self {
+        case .carbs: return nil
+        case .cancelOverride,
+             .cancelTempTarget,
+             .startAdjustment: return WatchLoanTreatmentRequest.queuedLifetime
+        case .bolus,
+             .resume,
+             .suspend: return WatchLoanTreatmentRequest.liveLifetime
+        }
+    }
+}
+
+struct WatchLoanTreatmentRequest: Codable, Equatable, Hashable {
+    /// A live request older than this was decided on a state that has moved on.
+    static let liveLifetime: TimeInterval = 30
+    /// An override or temp target that arrives this late is no longer what the user asked for.
+    static let queuedLifetime: TimeInterval = 5 * 60
+
+    let requestID: UUID
+    /// The phone's clock; the loan start checked both clocks agree.
+    let issuedAt: Date
+    let treatment: WatchLoanTreatment
+
+    /// Either way: a request dated far ahead is as untrustworthy as a stale one.
+    func isExpired(at now: Date) -> Bool {
+        guard let lifetime = treatment.lifetime else { return false }
+        return abs(now.timeIntervalSince(issuedAt)) > lifetime
+    }
+}
+
+enum WatchLoanTreatmentOutcome: Codable, Equatable, Hashable {
+    case done
+    /// The watch didn't run it; `reason` is the watch's own text for the user.
+    case refused(reason: String)
+    /// Sent to the pump without an answer: counted as given, and never sent again.
+    case unconfirmed
 }
 
 /// Stop (watch to phone) and revoke (phone to watch). Its wire format never changes, so any protocol version
