@@ -28,6 +28,8 @@ protocol WatchReadableCGM: CGMManager & DeviceConfigurationSharing {
     /// Whether two of the phone's exports name the same sensor: only then may the watch keep its manager, and with
     /// it the sensor it has found and bonded. A key a kit update adds to the export is no new sensor.
     static func sameSensor(_ a: [String: Any], _ b: [String: Any]) -> Bool
+    /// Takes the phone's settings from a newer export of the same sensor, which keeps its manager.
+    func applySharedSettings(_ shared: [String: Any])
 }
 
 /// Keyed by each manager's `pluginIdentifier`, which is what its export carries. Stated, as Trio's device catalog
@@ -75,6 +77,8 @@ extension G7CGMManager: WatchReadableCGM {
     var watchSensorNote: String? {
         lifecycleState == .gracePeriod ? String(localized: "Grace period") : nil
     }
+
+    func applySharedSettings(_: [String: Any]) {}
 
     var watchSensorHasEnded: Bool {
         lifecycleState == .failed || lifecycleState == .expired
@@ -130,6 +134,12 @@ extension G6CGMManager: WatchReadableCGM {
     }
 
     var watchSensorNote: String? { nil }
+
+    /// An Anubis sensor life set on the phone after this manager was built.
+    func applySharedSettings(_ shared: [String: Any]) {
+        guard let days = shared["sensorLifeDays"] as? Int, days != state.sensorLifeDays else { return }
+        setSensorLifeDays(days)
+    }
 
     var watchNeedsPairing: Bool { connectionPhase == .awaitingPairing }
 
