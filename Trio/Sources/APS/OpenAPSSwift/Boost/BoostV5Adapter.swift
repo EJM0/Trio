@@ -363,8 +363,11 @@ enum BoostV5Adapter {
     /// base target; `activeTempTargetMgdl` is the active temp-target value (clamped to
     /// AAPS `LIMIT_TEMP_TARGET_BG` = 72–200 mg/dL) or nil when no TT is active.
     /// Returns whether to suppress and a short reason tag.
+    /// `bg` and `cob` are the cycle's glucose and carbs on board as the engine is given them, unrounded: AAPS
+    /// lifts night mode at any carbs on board above 0.
     static func nightMode(
-        determination: Determination,
+        bg: Double,
+        cob: Double,
         preferences: Preferences,
         baseProfileTargetMgdl: Double,
         activeTempTargetMgdl: Double?,
@@ -379,8 +382,8 @@ enum BoostV5Adapter {
             .map { $0.isFresh(at: clock) && ($0.sleepState?.state ?? .awake) != .awake } ?? false
         let config = NightModeConfig(
             enabled: true,
-            startMinute: Int(((dbl(preferences.boostNightModeStartHour) ?? 22) * 60).rounded()),
-            endMinute: Int(((dbl(preferences.boostNightModeEndHour) ?? 7) * 60).rounded()),
+            startMinute: preferences.boostNightStartMinute,
+            endMinute: preferences.boostNightEndMinute,
             bgOffsetMgdl: dbl(preferences.boostNightModeBgOffset) ?? 27,
             disableWithCob: preferences.boostNightModeDisableWithCob,
             disableWithLowTt: preferences.boostNightModeDisableWithLowTt,
@@ -390,9 +393,9 @@ enum BoostV5Adapter {
             + Calendar.current.component(.minute, from: clock)
         let result = NightMode.evaluate(NightModeInputs(
             nowMinuteOfDay: nowMin,
-            bg: dbl(determination.bg) ?? 0,
+            bg: bg,
             profileTargetMgdl: baseProfileTargetMgdl,
-            cob: dbl(determination.cob) ?? 0,
+            cob: cob,
             activeTempTargetMgdl: activeTempTargetMgdl,
             sleepActive: sleepActive,
             sleepInActive: sleepInActive,
@@ -449,15 +452,13 @@ enum BoostV5Adapter {
 
     /// The configured night window in minutes of the day, defaulting to 22:00 to 07:00 as AAPS does.
     static func nightWindowMinutes(_ preferences: Preferences) -> (start: Int, end: Int) {
-        (
-            Int(((dbl(preferences.boostNightModeStartHour) ?? 22) * 60).rounded()),
-            Int(((dbl(preferences.boostNightModeEndHour) ?? 7) * 60).rounded())
-        )
+        (preferences.boostNightStartMinute, preferences.boostNightEndMinute)
     }
 
-    /// Hold applied after a boundary exit: the detector's sleep hysteresis (10 min, as the monitor
-    /// configures it) plus one cycle.
-    static let sleepBoundaryHoldMin = BoostGate.boundaryExitHoldMin(sleepHysteresisMin: 10)
+    /// Hold applied after a boundary exit: the detector's sleep hysteresis, from the setting, plus one cycle.
+    static func sleepBoundaryHoldMin(_ preferences: Preferences) -> Int {
+        BoostGate.boundaryExitHoldMin(sleepHysteresisMin: Int(dbl(preferences.boostSleepHysteresisMin) ?? 10))
+    }
 
     /// The Boost gate before the lie-in check (AAPS 47a815aedf `boostGateOpen`, with the a33752c9aa
     /// #18 boundary-exit hold). Closed inside the configured night window whatever the night-mode
@@ -487,7 +488,7 @@ enum BoostV5Adapter {
             autoBySleep: preferences.boostNightModeAutoBySleep,
             nowMs: clock.timeIntervalSince1970 * 1000.0,
             lastBoundaryExitMs: sleep.lastBoundaryExitMs,
-            holdMin: sleepBoundaryHoldMin
+            holdMin: sleepBoundaryHoldMin(preferences)
         )
         // Boost › Night & Sleep › Pause Boost, Only when asleep: the window and winding down only time the detector; sleeping, or the
         // hold after it, is what closes the gate. Only on a live reading: a stale one reads awake, and the window
@@ -533,7 +534,7 @@ enum BoostV5Adapter {
               let steps60 = snap.steps60min,
               // Unread steps are not a person in bed (AAPS StepFeed.sleepInActive).
               snap.stepsAvailable ?? true else { return false }
-        let configuredEnd = Int(((dbl(preferences.boostNightModeEndHour) ?? 7) * 60).rounded())
+        let configuredEnd = preferences.boostNightEndMinute
         let nightEnd = snap.effectiveNightEndMin ?? configuredEnd
         return LieIn.active(
             stepsAvailable: true, nowMs: clock.timeIntervalSince1970 * 1000, nowMinuteOfDay: minuteOfDay(clock),

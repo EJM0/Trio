@@ -74,7 +74,8 @@ struct BoostActivitySnapshot: Codable, Sendable {
     /// after `now` is no more evidence than an old one. Before 15 December 2026 only age was checked, so any
     /// snapshot dated after the clock counted as fresh: the hosted tests, which run on a fixed earlier clock, read
     /// the simulator's own SLEEPING snapshot at night and failed (REVIEW.md). The loop refreshes the snapshot
-    /// before each determination, so there it is always seconds old under either rule.
+    /// before each determination and waits up to 5 s for it, so there it is seconds old under either rule
+    /// unless refreshes have been failing to finish.
     func isFresh(at now: Date) -> Bool {
         abs(now.timeIntervalSince(updatedAt)) <= 1800
     }
@@ -139,6 +140,23 @@ final class BoostActivityStore: @unchecked Sendable {
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
+    /// What the last real loop cycle gave the sleep detector's next evaluation: V1's meal-model score (AAPS
+    /// lastMlMealLikely, which holds off sleep at 0.30 or above) and the glucose cadence in minutes. In
+    /// memory only, so both are nil after a restart, as in AAPS.
+    private var loopSignalsValue: (mlMealLikely: Double?, cadenceMinutes: Double?) = (nil, nil)
+    var loopSignals: (mlMealLikely: Double?, cadenceMinutes: Double?) {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return loopSignalsValue
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            loopSignalsValue = newValue
+        }
+    }
+
     var snapshot: BoostActivitySnapshot? {
         get {
             lock.lock()
@@ -156,6 +174,28 @@ final class BoostActivityStore: @unchecked Sendable {
                 defaults.removeObject(forKey: key)
             }
         }
+    }
+
+    /// The classifier's activity profile %, which applies only while no override percentage other than 100
+    /// runs: AAPS's classifier changes the profile only with the profile switch at 100%, and an override's
+    /// percentage is Trio's profile switch. Until 16 December 2026 Trio stacked the two. `snapshot` is the
+    /// fresh snapshot, or nil.
+    static func activityProfilePercent(_ snapshot: BoostActivitySnapshot?, _ variables: TrioCustomOrefVariables) -> Double {
+        if variables.useOverride, variables.overridePercentage != 100 { return 100 }
+        return snapshot?.profilePercent ?? 100
+    }
+
+    /// AAPS's profileSwitch, the percentage Boost applies on top of the profile it is given: the override's
+    /// percentage while one other than 100 runs, else the activity percentage. The profile Boost reads is
+    /// already scaled by the override, so the percentage bites twice on ISF and basal (a 50% override gives
+    /// the engine a quarter of the profile basal) and it scales Boost Scale and the percent scale. This is
+    /// deliberate in AAPS (the owner's decision of 8 November 2026): the percentage says the person is more
+    /// or less resistant, and Boost's own rules follow it. Until 16 December 2026 Trio applied it once.
+    static func dosingProfilePercent(_ snapshot: BoostActivitySnapshot?, _ variables: TrioCustomOrefVariables) -> Double {
+        if variables.useOverride, variables.overridePercentage != 100 {
+            return Double(truncating: variables.overridePercentage as NSNumber)
+        }
+        return snapshot?.profilePercent ?? 100
     }
 
     /// V5 context flags for the adapter, guarding on freshness (`isFresh`). Stale → all false.

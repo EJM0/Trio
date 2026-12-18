@@ -173,7 +173,8 @@ extension PumpEventStored {
             timestamp: timestamp,
             type: type,
             bolus: bolus.map { (amount: $0.amount?.doubleValue, isSMB: $0.isSMB, isExternal: $0.isExternal) },
-            tempBasal: tempBasal.map { (duration: Int($0.duration), rate: $0.rate?.doubleValue, tempType: $0.tempType) }
+            tempBasal: tempBasal.map { (duration: Int($0.duration), rate: $0.rate?.doubleValue, tempType: $0.tempType) },
+            insulinType: insulinType
         )
     }
 }

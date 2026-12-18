@@ -34,6 +34,7 @@ enum BoostRedriveStore {
     /// counts one towards its two-run confirmation; only another overridden run can.
     private static let overridePendingKey = "boost.redrive.pending.override"
     private static let lastRunKey = "boost.redrive.lastRunMs"
+    private static let fullHistoryKey = "boost.redrive.fullHistoryBaselines"
     private static let writtenKey = "boost.redrive.written"
 
     private static let lock = NSLock()
@@ -103,6 +104,13 @@ enum BoostRedriveStore {
         update(writtenKey) { $0[knob.rawValue] = value }
     }
 
+    /// The tranche release threshold auto-config last wrote. It is written as an absolute value, so this is
+    /// how a later run tells its own value from one set by hand.
+    static var trancheThresholdWritten: Double? {
+        get { map(writtenKey)["trancheThreshold"] }
+        set { update(writtenKey) { $0["trancheThreshold"] = newValue } }
+    }
+
     /// A boolean knob's last write, read as AAPS reads it: a value of 0 or more (the user-set mark
     /// is negative) as true at 0.5 and above.
     static func lastWrittenBool(_ knob: BoostAutoConfigKnob) -> Bool? {
@@ -167,6 +175,15 @@ enum BoostRedriveStore {
         UserDefaults.standard.removeObject(forKey: overridePendingKey)
     }
 
+    /// Clears the movement ledgers once, the first time the weekly run reads its full window. Its baselines
+    /// until 16 December 2026 were derived from one day of doses, and movement measured from those to a
+    /// 28-day derivation would be the change of source, not a change in the person's dosing.
+    static func clearMovementLedgersForFullHistoryOnce() {
+        guard !UserDefaults.standard.bool(forKey: fullHistoryKey) else { return }
+        clearMovementLedgers()
+        UserDefaults.standard.set(true, forKey: fullHistoryKey)
+    }
+
     /// Clear everything. Used by tests for isolation.
     static func reset() {
         lock.lock()
@@ -178,6 +195,7 @@ enum BoostRedriveStore {
         UserDefaults.standard.removeObject(forKey: writtenKey)
         UserDefaults.standard.removeObject(forKey: lastResetKey)
         UserDefaults.standard.removeObject(forKey: lastRerunKey)
+        UserDefaults.standard.removeObject(forKey: fullHistoryKey)
     }
 
     private static func map(_ key: String) -> [String: Double] {

@@ -47,6 +47,10 @@ enum BoostPicker {
     static let recoveryMinDuration = PickerSetting(value: 10, step: 1, min: 1, max: 120, type: .minute)
 
     static let nightOffset = PickerSetting(value: 27, step: 1, min: 0, max: 90, type: .glucose)
+    static let preSleepLead = PickerSetting(value: 60, step: 5, min: 0, max: 180, type: .minute)
+    static let sleepConfirm = PickerSetting(value: 10, step: 1, min: 5, max: 30, type: .minute)
+    static let wakeConfirm = PickerSetting(value: 5, step: 1, min: 2, max: 15, type: .minute)
+    static let hrWindow = PickerSetting(value: 15, step: 1, min: 5, max: 60, type: .minute)
     static let lieInHours = PickerSetting(value: 2, step: 0.5, min: 0, max: 18, type: .hour)
     static let lieInSteps = PickerSetting(value: 250, step: 50, min: 0, max: 1000, type: .steps)
 

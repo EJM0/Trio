@@ -59,11 +59,12 @@ import Testing
         (0 ..< 48).map { tick(value, $0) }
     }
 
-    private func variables(smbIsOff: Bool = false, tdd: Decimal = 0) -> TrioCustomOrefVariables {
+    private func variables(smbIsOff: Bool = false, tdd: Decimal = 0, override: Decimal? = nil) -> TrioCustomOrefVariables {
         TrioCustomOrefVariables(
             average_total_data: tdd, weightedAverage: tdd, currentTDD: tdd, past2hoursAverage: 0, date: now,
-            overridePercentage: 100, useOverride: false, duration: 0, unlimited: false, overrideTarget: 0,
-            smbIsOff: smbIsOff, advancedSettings: false, isfAndCr: false, isf: false, cr: false,
+            overridePercentage: override ?? 100, useOverride: override != nil, duration: 0, unlimited: true,
+            overrideTarget: 0,
+            smbIsOff: smbIsOff, advancedSettings: false, isfAndCr: false, isf: override != nil, cr: false,
             smbIsScheduledOff: false, start: 0, end: 0, smbMinutes: 30, uamMinutes: 30
         )
     }
@@ -76,7 +77,8 @@ import Testing
         boostMaxIOB: Decimal = 12,
         dynamicIsf: DynamicIsfState = .off,
         tdd: Decimal = 0,
-        autosens: Decimal = 1.0
+        autosens: Decimal = 1.0,
+        override: Decimal? = nil
     ) throws -> Determination? {
         let readingTime = now.addingTimeInterval(-1800)
         let readings = [BloodGlucose(
@@ -97,7 +99,7 @@ import Testing
                 lastCalIndex: nil, device: "test"
             ),
             microBolusAllowed: true,
-            trioCustomOrefVariables: variables(smbIsOff: smbIsOff, tdd: tdd),
+            trioCustomOrefVariables: variables(smbIsOff: smbIsOff, tdd: tdd, override: override),
             currentTime: now,
             boostV1Context: mode == .active ? .preview : nil,
             boostGlucose: readings
@@ -230,12 +232,85 @@ import Testing
         p.curve = .ultraRapid
         prefs.useCustomPeakTime = true
         p.insulinPeakTime = 38
-        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs) == 38)
+        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs, lyumjev: false) == 38)
         p.insulinPeakTime = 20
-        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs) == 30)
+        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs, lyumjev: false) == 30)
         prefs.useCustomPeakTime = false
-        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs) == 55)
+        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs, lyumjev: false) == 55)
+        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs, lyumjev: true) == 45)
         p.curve = .rapidActing
-        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs) == 75)
+        #expect(BoostV1Determination.insulinPeakMinutes(profile: p, preferences: prefs, lyumjev: false) == 75)
+    }
+
+    @Test("A manual reading in the last 15 minutes blocks SMBs, as AAPS's calibration block does") func calibrationBlock() {
+        let now = Date(timeIntervalSince1970: 1_760_000_000)
+        func reading(_ minutesAgo: Double, manual: Bool) -> BloodGlucose {
+            let date = now.addingTimeInterval(-minutesAgo * 60)
+            return BloodGlucose(
+                sgv: manual ? nil : 120, date: Decimal(date.timeIntervalSince1970 * 1000), dateString: date,
+                glucose: manual ? 120 : nil
+            )
+        }
+        #expect(BoostV1Determination.calibrationBlocked([reading(5, manual: true)], now: now))
+        #expect(!BoostV1Determination.calibrationBlocked([reading(16, manual: true)], now: now))
+        #expect(!BoostV1Determination.calibrationBlocked([reading(5, manual: false)], now: now))
+        #expect(!BoostV1Determination.calibrationBlocked([reading(-1, manual: true)], now: now))
+    }
+
+    @Test("The activity profile % applies only with no override percentage running") func activityPercentAtOverride() {
+        let snap = BoostActivitySnapshot(
+            steps30min: 0, steps60min: 0, latestHeartRate: 0, restingHeartRate: 0,
+            exerciseActive: true, inPostExerciseWindow: false, asleep: false,
+            exerciseState: "active", profilePercent: 80, targetBgMgdl: 150, updatedAt: now
+        )
+        var v = variables()
+        #expect(BoostActivityStore.dosingProfilePercent(snap, v) == 80)
+        #expect(BoostActivityStore.dosingProfilePercent(nil, v) == 100)
+        v.useOverride = true
+        v.overridePercentage = 100
+        #expect(BoostActivityStore.dosingProfilePercent(snap, v) == 80)
+        v.overridePercentage = 50
+        #expect(BoostActivityStore.activityProfilePercent(snap, v) == 100)
+        // AAPS's profileSwitch: the override's percentage takes the activity percentage's place.
+        #expect(BoostActivityStore.dosingProfilePercent(snap, v) == 50)
+        #expect(BoostActivityStore.dosingProfilePercent(nil, v) == 50)
+        v.useOverride = false
+        #expect(BoostActivityStore.dosingProfilePercent(snap, v) == 80)
+    }
+
+    @Test("Targets are held to AAPS's limits") func targets() {
+        typealias D = BoostV1Determination
+        #expect(D.engineTargets(minBg: 60, maxBg: 250, tempTargetSet: false) == (72, 200))
+        #expect(D.engineTargets(minBg: 190, maxBg: 300, tempTargetSet: true) == (180, 270))
+    }
+
+    @Test("The cycle context reads Lyumjev from the newest bolus that names its insulin") func lyumjevFromHistory() {
+        func bolus(_ minutesAgo: Double, _ insulin: String?) -> PumpHistoryEvent {
+            PumpHistoryEvent(
+                id: UUID().uuidString, type: .bolus, timestamp: now.addingTimeInterval(-minutesAgo * 60), amount: 0.5,
+                isSMB: true, insulinType: insulin
+            )
+        }
+        func lyumjev(_ history: [PumpHistoryEvent]) -> Bool {
+            BoostV1CycleContext.from(pumpHistory: history, carbs: [], clock: now, persistState: false).lyumjev
+        }
+        #expect(lyumjev([bolus(5, "lyumjev"), bolus(60, "novolog")]))
+        #expect(!lyumjev([bolus(5, "fiasp"), bolus(60, "lyumjev")]))
+        #expect(lyumjev([bolus(5, nil), bolus(60, "lyumjev")])) // an event that names no insulin is passed over
+        #expect(!lyumjev([]))
+    }
+
+    @Test("An override's percentage reaches V1 twice, as an AAPS profile switch percentage does") func overridePercentTwice() throws {
+        let base = try #require(try run(.active, tdd: 40))
+        let baseBasal = try #require(base.boostV1?.currentBasal)
+        let baseIsf = try #require(base.isf)
+        // 50%: the override halves the basal and doubles the ISF, and Boost applies the percentage again.
+        let half = try #require(try run(.active, tdd: 40, override: 50))
+        #expect(abs(try #require(half.boostV1?.currentBasal) - baseBasal * 0.25) < 1E-9)
+        #expect(abs(try #require(half.isf) - baseIsf * 4) <= 0.2)
+        // 120%: 1.44 times the basal, the ISF divided by 1.44.
+        let raised = try #require(try run(.active, tdd: 40, override: 120))
+        #expect(abs(try #require(raised.boostV1?.currentBasal) - baseBasal * 1.44) < 1E-9)
+        #expect(abs(try #require(raised.isf) - baseIsf / 1.44) <= 0.2)
     }
 }

@@ -175,6 +175,7 @@ enum DeterminationReason {
         }
         for (marker, tag) in [
             ("nightMode(SMB suppressed)", "Night mode: no SMB"),
+            ("calibration(SMB blocked", "After fingerstick: no SMB"),
             ("V6 suppressed (SLEEPING)", "V6: asleep"),
             ("Boost inactive: night", "V6: night"),
             ("Boost inactive: morning", "V6: lie-in"),

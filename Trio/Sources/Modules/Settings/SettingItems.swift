@@ -181,6 +181,9 @@ enum SettingItems {
                 "Allow with carbs on board",
                 "Allow with a low temp target",
                 "Follow sleep detection",
+                "Winding down before the night",
+                "Asleep after",
+                "Awake after",
                 "Lie-in up to",
                 "Lie-in ends at"
             ],
@@ -214,6 +217,7 @@ enum SettingItems {
                 "Heart-rate values",
                 "Resting heart rate",
                 "HR integration",
+                "Average heart rate over",
                 "Maximum heart rate",
                 "Stress detection"
             ],

@@ -33,6 +33,14 @@ import Testing
         #expect(steps == nil)
     }
 
+    @Test("An answer after the limit is dropped") func lateAnswerDropped() async {
+        let steps: Double? = await boundedRead("test", orElse: nil, limit: 0.05) { finish in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { finish(42) }
+        }
+        #expect(steps == nil)
+        try? await Task.sleep(for: .milliseconds(150))
+    }
+
     @Test("An answer in time counts, and a second one is ignored") func answerCounts() async {
         let steps: Double? = await boundedRead("test", orElse: nil, limit: 0.05) { finish in
             finish(42)

@@ -249,15 +249,9 @@ public enum BoostV5AutoConfigApply {
             committedCapU: operative[.committedCapU]!
         ))
         resolve(.boostBolus, suggestion.bolusCapU)
-        // Primer ceiling, resolved after the caps so it can be sized from the FINAL operative
-        // committed cap rather than the derivation's own, for the same reason the cumulative cap is.
-        // The primer is an advance on the commit shot, so a kept user cap must bound it too.
-        if suggestion.committedCapU > 0 {
-            let sized = (operative[.committedCapU]! * suggestion.primerFrac * 100).rounded() / 100
-            resolve(.primerCapU, min(max(sized, 0), min(operative[.committedCapU]!, BoostV5AutoConfig.primerCapMaxU)))
-        } else {
-            resolve(.primerCapU, suggestion.primerCapU)
-        }
+        // The derivation's own primer, as AAPS writes it. Until 16 December 2026 Trio sized it from the
+        // operative committed cap, so a kept hand-set cap gave a larger primer than AAPS and a held one a smaller.
+        resolve(.primerCapU, suggestion.primerCapU)
         return resolutions
     }
 
@@ -418,9 +412,10 @@ public enum BoostV5AutoConfigApply {
             let stepCap = abs(current) * redriveMaxStepRatio
             let bounded = min(max(rawProposed, current - stepCap), current + stepCap)
             var proposed = (bounded * 100).rounded() / 100
-            // The committed cap stays inside its setting's range, as the Kotlin's coerceIn(key.min, key.max)
-            // keeps every knob. Trio's other knobs rely on the decode clamp (REVIEW.md, pre-existing).
-            if knob == .committedCapU { proposed = min(max(proposed, 0), BoostV5AutoConfig.committedCapMaxU) }
+            // Every knob stays inside its setting's range, as the Kotlin's coerceIn(key.min, key.max) keeps
+            // it. Until 16 December 2026 only the committed cap was held here, so a confirmed cap could be
+            // written above 7.5 U and used until the preferences were next decoded.
+            if let range = redriveRange(knob) { proposed = min(max(proposed, range.lowerBound), range.upperBound) }
             // Aggression is never auto-raised above neutral. A raise stops at 1.0, and from a value
             // already at or above 1.0, which only the user can have set, it does not move. The
             // baseline is not advanced, so the withheld movement stays available.
@@ -594,10 +589,10 @@ public enum BoostV5AutoConfigApply {
     /// The primer delivery route (true = temp basal). Not well controlled while on the bolus moves to
     /// the temp basal at once, a tightening; well controlled while on the temp basal moves back to
     /// the bolus, which adds insulin, only after two consecutive well-controlled windows. A stored
-    /// value that differs from auto-config's last write was set by someone else and is kept.
-    /// Trio-specific: the move back to the bolus also needs a record that auto-config wrote the
-    /// temp basal. AAPS takes an unrecorded value as its own because it has no screen entry for the
-    /// route; Trio's settings had one until 15 November 2026, so an unrecorded temp basal may be the person's choice.
+    /// value that differs from auto-config's last write was set by someone else and is kept. With no
+    /// record of a write the stored value is taken as auto-config's own, as in AAPS: the route has no
+    /// switch on screen (Trio's was removed on 15 November 2026), and until 16 December 2026 Trio kept
+    /// an unrecorded temp basal as the person's.
     public static func resolvePrimerRoute(
         wellControlled: Bool,
         bgReadings: Int,
@@ -621,9 +616,6 @@ public enum BoostV5AutoConfigApply {
             put(true)
             recordWritten(true)
             return SwitchResolution(outcome: .redriven, value: true, reason: "bolus to temp basal: window not well controlled")
-        }
-        if wellControlled, current, lastWritten != true {
-            return SwitchResolution(outcome: .keptUserTuned, value: true, reason: "kept:unrecorded tbrFallback=true")
         }
         if wellControlled, current, previousWellControlled == true {
             put(false)
@@ -847,9 +839,79 @@ public enum BoostV5AutoConfigApply {
         return raised ? defaultValue : current
     }
 
+    /// The AAPS key range of each setting `redriveKnobs` tracks (BoostSettingsAapsTests holds the same figures
+    /// against the AAPS keys). The computed settings are bounded where they are computed.
+    static func redriveRange(_ knob: BoostAutoConfigKnob) -> ClosedRange<Double>? {
+        switch knob {
+        case .aggression: return 0.7 ... 1.6
+        case .hypoCaution: return 1.0 ... 2.0
+        case .confirmedCapU: return 0 ... 7.5
+        case .committedCapU: return 0 ... BoostV5AutoConfig.committedCapMaxU
+        default: return nil
+        }
+    }
+
+    /// The threshold's setting range and default (AAPS ApsBoostV5TrancheThreshold).
+    public static let trancheThresholdRange = 0.20 ... 0.80
+    public static let trancheThresholdDefault = 0.48
+    /// Labelled episodes a lowering would need, were lowering allowed.
+    public static let trancheMinLabelledToLower = 30
+    /// Auto-config does not lower the threshold: with the tranche running, episodes it withheld insulin from
+    /// peak higher, more are labelled large, and the derived threshold falls (AAPS TRANCHE_ALLOW_LOWERING).
+    public static let trancheAllowLowering = false
+
+    public enum TrancheOutcome: Equatable, Sendable {
+        case keptUserTuned
+        case insufficientEvidence
+        case insideDeadband
+        case looseningHeld
+        case written
+    }
+
+    /// Resolves the confirm-tranche release threshold from a derivation (AAPS `resolveTrancheThreshold`). A
+    /// stored value off the default that is not the value auto-config last wrote was set by hand and is kept.
+    /// No derived threshold writes nothing. A derived value above the operative one withholds more and is
+    /// written whatever the time below range; one below it releases more and is held unless lowering is
+    /// allowed, the window is well controlled and there are at least `trancheMinLabelledToLower` episodes.
+    /// Returns the outcome, the operative value after it, and a reason for the log.
+    public static func resolveTrancheThreshold(
+        derivation: TrancheThresholdDeriver.Derivation?,
+        tbrBelow70Pct: Double,
+        timeBelow54Pct: Double,
+        stored: Double,
+        lastWritten: Double?,
+        allowLowering: Bool = trancheAllowLowering
+    ) -> (outcome: TrancheOutcome, value: Double, reason: String) {
+        let derived = derivation?.threshold
+        let offDefault = abs(stored - trancheThresholdDefault) > defaultEps
+        if offDefault, lastWritten.map({ abs(stored - $0) > defaultEps }) ?? true {
+            return (.keptUserTuned, stored, "kept:user-set \(stored) (derived \(derived.map { String($0) } ?? "-"))")
+        }
+        guard let derived else {
+            return (
+                .insufficientEvidence, stored,
+                "held:evidence \(derivation?.nSmall ?? 0) small \(derivation?.nLarge ?? 0) large; operative \(stored)"
+            )
+        }
+        let target = (min(max(derived, trancheThresholdRange.lowerBound), trancheThresholdRange.upperBound) * 100).rounded() / 100
+        if abs(target - stored) <= defaultEps { return (.insideDeadband, stored, "unchanged \(stored)") }
+        if target < stored {
+            let wellControlled = tbrBelow70Pct < BoostV5AutoConfig.wellControlledMaxTbr70
+                && timeBelow54Pct < BoostV5AutoConfig.wellControlledMaxSev54
+            var why: [String] = []
+            if !allowLowering { why.append("lowering-off") }
+            if !wellControlled { why.append("not-well-controlled") }
+            if (derivation?.nLabelled ?? 0) < trancheMinLabelledToLower { why.append("n<\(trancheMinLabelledToLower)") }
+            if !why.isEmpty {
+                return (.looseningHeld, stored, "held:\(why.joined(separator: "+")) lowering \(stored) to \(target)")
+            }
+        }
+        return (.written, target, "set \(stored) to \(target)")
+    }
+
     /// Reset for the confirm-tranche release threshold (AAPS 6.4.4 counts it raised when lower, since a lower
     /// threshold releases the held part more often): one below its default goes back. It is not a
-    /// `BoostAutoConfigKnob` because Trio does not derive it from history, so onboarding and Re-run leave it.
+    /// `BoostAutoConfigKnob`: it is written as an absolute value under its own rules (`resolveTrancheThreshold`).
     public static func resetTrancheThreshold(current: Double, defaultValue: Double) -> Double {
         current < defaultValue - defaultEps ? defaultValue : current
     }

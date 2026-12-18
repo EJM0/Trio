@@ -246,6 +246,21 @@ struct BoostNightPage: View {
                 }
             }
 
+            Section(header: Text("Sleep Detection")) {
+                BoostValueRow(
+                    title: "Winding down before the night", info: BoostSettingInfo.preSleepLead,
+                    value: $state.boostPreSleepLeadMin, setting: BoostPicker.preSleepLead
+                )
+                BoostValueRow(
+                    title: "Asleep after", info: BoostSettingInfo.sleepHysteresis,
+                    value: $state.boostSleepHysteresisMin, setting: BoostPicker.sleepConfirm
+                )
+                BoostValueRow(
+                    title: "Awake after", info: BoostSettingInfo.wakeHysteresis,
+                    value: $state.boostWakeHrHysteresisMin, setting: BoostPicker.wakeConfirm
+                )
+            }
+
             Section(header: Text("Lie-In")) {
                 BoostValueRow(
                     title: "Lie-in up to", info: BoostSettingInfo.sleepInHours,
@@ -383,6 +398,10 @@ struct BoostStepsAndHeartRatePage: View {
                     title: "HR integration", info: BoostSettingInfo.hrIntegration, isOn: $state.boostHrIntegrationEnabled
                 )
                 if state.boostHrIntegrationEnabled {
+                    BoostValueRow(
+                        title: "Average heart rate over", info: BoostSettingInfo.hrWindow,
+                        value: $state.boostHrWindowMinutes, setting: BoostPicker.hrWindow
+                    )
                     if state.boostHealthHeartRate {
                         fixedHeartRate("Maximum heart rate", state.boostHrMaxBpm)
                     } else {
@@ -482,7 +501,7 @@ struct BoostExpertPage: View {
                     )
                     BoostValueRow(
                         title: "Release above", info: BoostSettingInfo.trancheThreshold,
-                        value: $state.boostV5TrancheThreshold, setting: BoostPicker.trancheThreshold
+                        value: $state.boostV5TrancheThreshold, setting: BoostPicker.trancheThreshold, badge: .autoConfig
                     )
                 }
             }

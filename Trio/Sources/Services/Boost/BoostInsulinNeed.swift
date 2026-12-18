@@ -122,15 +122,6 @@ enum BoostInsulinNeed {
         )
     }
 
-    /// The median of the stored daily totals of the complete days since `start`; nil with fewer than 3 days.
-    static func medianDailyTDD(since start: Date, now: Date = Date()) async -> Double? {
-        let today = Calendar.current.startOfDay(for: now)
-        guard let days = try? await storedDays(from: Calendar.current.startOfDay(for: start), before: today),
-              days.count >= 3
-        else { return nil }
-        return percentile(days.map(\.tdd), 50)
-    }
-
     private static func storedDays(from start: Date, before today: Date) async throws -> [Day] {
         let context = CoreDataStack.shared.newTaskContext()
         return try await context.perform {

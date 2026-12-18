@@ -72,7 +72,13 @@ enum BoostSettingInfo {
     static let disableWithLowTt: LocalizedStringResource =
         "SMBs go on at night while a temp target below your normal target runs."
     static let autoBySleep: LocalizedStringResource =
-        "Applies the limit near target while you sleep too, not only in the night window. It begins 60 minutes before the window and lasts past its end while you are still asleep. Waking takes a higher heart rate and steps. Needs a heart-rate source such as a watch."
+        "Applies the limit near target while you sleep too, not only in the night window. It begins with the winding down before the window and lasts past its end while you are still asleep. Waking takes a higher heart rate and steps. Needs a heart-rate source such as a watch."
+    static let preSleepLead: LocalizedStringResource =
+        "How long before the night window sleep detection may start. With \"Follow sleep detection\" the limit near target applies from then. Default: 60 min."
+    static let sleepHysteresis: LocalizedStringResource =
+        "How long heart rate and steps must look like sleep before it counts as sleep. Default: 10 min."
+    static let wakeHysteresis: LocalizedStringResource =
+        "How long a raised heart rate and steps must last before it counts as waking. Default: 5 min."
     static let sleepInHours: LocalizedStringResource =
         "How long after the night window Boost stays paused while you are still in bed. With an end of 07:00 and 2 hours, until 09:00 at the latest. 0 turns it off; sleep detection can still extend the night. Default: 2 hours."
     static let sleepInSteps: LocalizedStringResource =
@@ -108,11 +114,13 @@ enum BoostSettingInfo {
     static let inactivitySteps: LocalizedStringResource =
         "Below this many steps in an hour you count as inactive. Default: 500."
     static let hrResting: LocalizedStringResource =
-        "Measured on waking, before getting up. The exercise zones and the sleep detection use it. Default: 60 bpm."
+        "Measured on waking, before getting up. The exercise zones and the sleep detection use it until sleep detection has learned yours. Default: 60 bpm."
     static let hrIntegration: LocalizedStringResource =
         "Uses heart rate to tell kinds of exercise apart and to confirm steps. Needs heart rate in Apple Health, for example from a watch. Without a recent reading, steps decide alone."
     static let hrMax: LocalizedStringResource =
         "For the exercise zones. A common estimate is 220 minus your age. Default: 180 bpm."
+    static let hrWindow: LocalizedStringResource =
+        "The minutes of heart rate averaged to tell kinds of exercise apart. Longer is steadier and slower. Default: 15 min."
     static let hrStress: LocalizedStringResource =
         "Reads a raised heart rate without movement as stress or illness and raises the target. Turn it off if it is often wrong."
 
@@ -146,5 +154,5 @@ enum BoostSettingInfo {
     static let trancheFraction: LocalizedStringResource =
         "How much of the meal dose is given at once. The rest is held."
     static let trancheThreshold: LocalizedStringResource =
-        "The rest is released when the chance that the rise goes on is above this. Higher holds back more. Default: 48 %."
+        "The rest is released when the chance that the rise goes on is above this. Higher holds back more. Auto-config raises it when your meal rises of the last 45 days support that, and keeps a value you set. Default: 48 %."
 }

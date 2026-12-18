@@ -197,7 +197,8 @@ enum WatchLoopInputs {
                 timestamp: timestamp,
                 type: type.rawValue,
                 bolus: bolus.map { (amount: $0.0, isSMB: $0.1, isExternal: $0.2) },
-                tempBasal: tempBasal.map { (duration: $0.0, rate: $0.1, tempType: $0.2) }
+                tempBasal: tempBasal.map { (duration: $0.0, rate: $0.1, tempType: $0.2) },
+                insulinType: event.dose?.insulinType?.identifier
             )
         }
 

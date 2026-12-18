@@ -3,9 +3,13 @@ import HealthKit
 import Swinject
 
 /// Reads step + heart-rate activity from HealthKit and publishes a `BoostActivitySnapshot`
-/// for the Boost V5 engine's context (exercise / post-exercise / asleep). Observer queries
-/// (with background delivery) refresh on new data; an initial refresh runs at launch. Inert
-/// until the user grants Health read access (queries silently return nothing).
+/// for the Boost V5 engine's context (exercise / post-exercise / asleep). The loop refreshes it
+/// once per cycle, as AAPS runs its detector on each loop, and an initial refresh runs at launch.
+/// Inert until the user grants Health read access (queries silently return nothing).
+///
+/// Until 17 December 2026 HealthKit observer queries on steps and heart rate also called `refresh`.
+/// In a tester's log of 16 December they called it 3,273 times in two minutes while the iPhone was
+/// locked, and a loop waiting behind queued refreshes took 255 s (REVIEW.md).
 ///
 /// Each refresh runs the ported sensing modules: ActivityClassifier (step buckets + HR),
 /// SleepStateDetector, and PostExerciseRecovery — advancing the latter two machines from the
@@ -13,6 +17,7 @@ import Swinject
 /// settings tree lands. Sleep + post-exercise are enabled here (they steer V5 conservatively:
 /// no fast-carb overnight, reduced budget post-exercise); both become user settings later.
 protocol BoostActivityMonitor {
+    /// Returns when the snapshot is written. A caller that must not wait bounds it with `boundedRead`.
     func refresh() async
     func requestAuthorization()
 }
@@ -43,7 +48,7 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     init(resolver: Resolver) {
         injectServices(resolver)
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        sensor.startObserving { [weak self] in await self?.refresh() }
+        sensor.stopBackgroundDelivery()
         Task { await refresh() }
         debug(.healthKit, "BoostActivityMonitor did create")
     }
@@ -71,7 +76,7 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
         }
         let recovery = await sensor.refresh(
             preferences: preferences,
-            feeds: await stepFeeds(now: Date()),
+            feeds: await stepFeeds(now: Date(), hrWindowMin: Int(truncating: preferences.boostHrWindowMinutes as NSNumber)),
             targets: { [weak self] in await self?.boostTargets() ?? BoostTargets(tempTargets: [], overrideRunning: false) }
         )
         // during a loan the watch's loop sets its own
@@ -131,8 +136,8 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     private func calibrateSteps(bins: [Double], prefs: inout Preferences, hypoGuardTripped: Bool, now: Date) -> Bool {
         let night = BoostNightWindow.last.map { ($0.startMinute, $0.endMinute) }
             ?? (
-                Int((prefs.boostNightModeStartHour * 60 as NSDecimalNumber).doubleValue.rounded()),
-                Int((prefs.boostNightModeEndHour * 60 as NSDecimalNumber).doubleValue.rounded())
+                prefs.boostNightStartMinute,
+                prefs.boostNightEndMinute
             )
         let awake = bins.indices
             .map { !NightMode.minuteInWindow(now: ($0 % BoostStepCalibration.binsPerDay) * 5, start: night.0, end: night.1) }
@@ -194,7 +199,7 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
     }
 
     /// The three extra sources as Diabettech reads them.
-    private func stepFeeds(now: Date) async -> BoostStepFeeds {
+    private func stepFeeds(now: Date, hrWindowMin: Int) async -> BoostStepFeeds {
         let nowMs = now.timeIntervalSince1970 * 1000.0
         let pedometer = await PhonePedometerFeed.shared.read(now: now)
         // Watch windows end at its newest minute, since the minutes since the last wake are still on the
@@ -208,14 +213,14 @@ final class BaseBoostActivityMonitor: BoostActivityMonitor, Injectable {
         // Worn as well: a watch on its charger still wakes for the sensor and counts 0 steps.
         let watchWorn = watchActivityStorage.heartRates(since: now.addingTimeInterval(-12 * 60)).contains { $0.date <= now }
         let watchReliable = !watch.contains(nil) && watchWorn && watchActivityStorage.latestStatus()?.stepSource == "motion"
-        // a minute past the watch-awake window (BoostGate.watchAwakeWindowMin), the longest any reader of these needs
-        let watchHr = watchActivityStorage
-            .heartRates(since: now.addingTimeInterval(-Double(BoostGate.watchAwakeWindowMin + 1) * 60))
+        // the longest any reader of these needs: the detector's 30 minutes or the averaging window
+        let hrFetchMin = Double(max(30, hrWindowMin) + 1)
+        let watchHr = watchActivityStorage.heartRates(since: now.addingTimeInterval(-hrFetchMin * 60))
         // The Boost Garmin face, which wakes every 5 minutes whatever the iPhone does. Its steps count once
         // it is live, worn and has covered the whole hour (GarminActivityStore).
         let garmin = GarminActivityStore.shared
         let garminWindows: [Double?] = [5, 15, 30, 60].map { garmin.steps(lastMinutes: $0, nowMs: nowMs) }
-        let garminHr = garmin.heartRate(sinceMs: nowMs - 16 * 60000, nowMs: nowMs)
+        let garminHr = garmin.heartRate(sinceMs: nowMs - hrFetchMin * 60000, nowMs: nowMs)
         let resting = watchActivityStorage.latestRestingHeartRate()
         return BoostStepFeeds(
             pedometerWindows: pedometer.windows,

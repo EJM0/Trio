@@ -12,7 +12,8 @@ extension OrefInputs {
         timestamp: Date?,
         type: String?,
         bolus: (amount: Double?, isSMB: Bool, isExternal: Bool)?,
-        tempBasal: (duration: Int, rate: Double?, tempType: String?)?
+        tempBasal: (duration: Int, rate: Double?, tempType: String?)?,
+        insulinType: String? = nil
     ) -> [PumpHistoryEvent] {
         guard let timestamp else { return [] }
         var events: [PumpHistoryEvent] = []
@@ -25,7 +26,8 @@ extension OrefInputs {
                 amount: Decimal(algorithmValue: amount),
                 duration: 0,
                 isSMB: bolus.isSMB,
-                isExternal: bolus.isExternal
+                isExternal: bolus.isExternal,
+                insulinType: insulinType // Boost reads Lyumjev from it for the insulin peak (AAPS 45 min)
             ))
         }
 

@@ -545,6 +545,7 @@
 				Sources/Models/Preferences.swift,
 				"Sources/Models/Preferences+DosingMode.swift",
 				Sources/Models/PumpHistoryEvent.swift,
+				"Sources/Models/PumpHistoryEvent+LoopKit.swift",
 				Sources/Models/PumpSettings.swift,
 				Sources/Models/TDD.swift,
 				Sources/Models/TempBasal.swift,
