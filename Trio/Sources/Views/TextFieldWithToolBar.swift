@@ -20,6 +20,7 @@ public struct TextFieldWithToolBar: View {
     var initialFocus: Bool
     var unitsText: String?
     var unitsTextColor: Color
+    var cursorAtEnd: Bool
 
     @FocusState private var isFocused: Bool
     @State private var localText: String = ""
@@ -44,7 +45,8 @@ public struct TextFieldWithToolBar: View {
         nextTextField: (() -> Void)? = nil,
         initialFocus: Bool = false,
         unitsText: String? = nil,
-        unitsTextColor: Color = .secondary
+        unitsTextColor: Color = .secondary,
+        cursorAtEnd: Bool = false
     ) {
         _text = text
         self.placeholder = placeholder
@@ -65,6 +67,7 @@ public struct TextFieldWithToolBar: View {
         self.initialFocus = initialFocus
         self.unitsText = unitsText
         self.unitsTextColor = unitsTextColor
+        self.cursorAtEnd = cursorAtEnd
     }
 
     public var body: some View {
@@ -220,6 +223,19 @@ public struct TextFieldWithToolBar: View {
                         isFocused = true
                     }
             }
+        }
+        .onReceive(
+            Foundation.NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification),
+            perform: moveCursorToEnd
+        )
+    }
+
+    /// The selection is only settled after the begin-editing callback, hence the hop.
+    private func moveCursorToEnd(_ note: Notification) {
+        guard cursorAtEnd, let field = note.object as? UITextField else { return }
+        DispatchQueue.main.async {
+            guard isFocused else { return }
+            field.selectedTextRange = field.textRange(from: field.endOfDocument, to: field.endOfDocument)
         }
     }
 

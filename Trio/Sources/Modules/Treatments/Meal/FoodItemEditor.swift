@@ -15,6 +15,9 @@ struct FoodItemEditor: View {
     let showsFatAndProtein: Bool
     let onSave: (FoodItem) -> Void
 
+    private enum Field { case carbs, fat, protein }
+
+    @FocusState private var focusedField: Field?
     @State private var draft: FoodItem
     @State private var photoSelection: PhotosPickerItem?
     @State private var showsPhotoPicker = false
@@ -45,6 +48,8 @@ struct FoodItemEditor: View {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 1
+        // "1,000" would parse back as 1 in the text field, so 1 l never stuck.
+        formatter.usesGroupingSeparator = false
         return formatter
     }()
 
@@ -54,7 +59,12 @@ struct FoodItemEditor: View {
 
     private var quickPortions: [(label: String, amount: Decimal)] {
         draft.isMl
-            ? [("0.25l", 250), ("0.33l", 333), ("0.5l", 500), ("1l", 1000)]
+            ? (
+                Locale.current.measurementSystem == .us
+                    // Whole US fluid ounces, stored in ml like every other amount.
+                    ? [("8 fl oz", 237), ("12 fl oz", 355), ("16 fl oz", 473), ("32 fl oz", 946)]
+                    : [("0.25l", 250), ("0.33l", 333), ("0.5l", 500), ("1l", 1000)]
+            )
             : [("50g", 50), ("100g", 100), ("150g", 150), ("200g", 200)]
     }
 
@@ -65,25 +75,11 @@ struct FoodItemEditor: View {
                     header
                     nutrition
                     portion
+                    saveButton
                 }
                 .padding()
             }
             .scrollDismissesKeyboard(.interactively)
-            // Pinned, so saving does not need the keyboard out of the way first.
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    onSave(draft)
-                    dismiss()
-                } label: {
-                    Label(saveTitle, systemImage: "plus.circle.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isPreset && trimmedName.isEmpty)
-                .padding()
-            }
             .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -117,6 +113,20 @@ struct FoodItemEditor: View {
     }
 
     // MARK: - Sections
+
+    private var saveButton: some View {
+        Button {
+            onSave(draft)
+            dismiss()
+        } label: {
+            Label(saveTitle, systemImage: "plus.circle.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(isPreset && trimmedName.isEmpty)
+    }
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -183,19 +193,19 @@ struct FoodItemEditor: View {
                 .foregroundStyle(.secondary)
 
             VStack(spacing: 0) {
-                macroField(String(localized: "Carbs"), value: $draft.carbsPer100)
+                macroField(String(localized: "Carbs"), value: $draft.carbsPer100, field: .carbs)
                 if showsFatAndProtein {
                     Divider().padding(.leading)
-                    macroField(String(localized: "Fat"), value: $draft.fatPer100)
+                    macroField(String(localized: "Fat"), value: $draft.fatPer100, field: .fat)
                     Divider().padding(.leading)
-                    macroField(String(localized: "Protein"), value: $draft.proteinPer100)
+                    macroField(String(localized: "Protein"), value: $draft.proteinPer100, field: .protein)
                 }
             }
             .background(Color.chart, in: RoundedRectangle(cornerRadius: 12))
         }
     }
 
-    private func macroField(_ label: String, value: Binding<Decimal>) -> some View {
+    private func macroField(_ label: String, value: Binding<Decimal>, field: Field) -> some View {
         HStack {
             Text(label)
             Spacer()
@@ -203,10 +213,14 @@ struct FoodItemEditor: View {
                 text: value,
                 placeholder: "0",
                 numberFormatter: Self.formatter,
-                unitsText: String(localized: "g", comment: "Units for carbs")
+                unitsText: String(localized: "g", comment: "Units for carbs"),
+                cursorAtEnd: true
             )
+            .focused($focusedField, equals: field)
         }
         .padding()
+        .contentShape(Rectangle())
+        .onTapGesture { focusedField = field }
     }
 
     private var portion: some View {
@@ -220,7 +234,8 @@ struct FoodItemEditor: View {
                     text: $draft.amount,
                     placeholder: "0",
                     numberFormatter: Self.formatter,
-                    unitsText: draft.unit
+                    unitsText: draft.unit,
+                    cursorAtEnd: true
                 )
                 .font(.title2.weight(.semibold))
                 .padding()

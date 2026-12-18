@@ -90,36 +90,44 @@ extension Treatments {
 
         @ViewBuilder private func proteinAndFat() -> some View {
             HStack {
-                HStack {
-                    Text("Fat")
-                    TextFieldWithToolBar(
-                        text: $state.fat,
-                        placeholder: "0",
-                        keyboardType: .numberPad,
-                        numberFormatter: mealFormatter,
-                        showArrows: true,
-                        previousTextField: { focusedField = previousField(from: .fat) },
-                        nextTextField: { focusedField = nextField(from: .fat) },
-                        unitsText: String(localized: "g", comment: "Units for carbs")
-                    )
-                    .focused($focusedField, equals: .fat)
+                VStack(spacing: 2) {
+                    HStack {
+                        Text("Fat")
+                            .onTapGesture { focusedField = .fat }
+                        TextFieldWithToolBar(
+                            text: $state.fat,
+                            placeholder: "0",
+                            keyboardType: .numberPad,
+                            numberFormatter: mealFormatter,
+                            showArrows: true,
+                            previousTextField: { focusedField = previousField(from: .fat) },
+                            nextTextField: { focusedField = nextField(from: .fat) },
+                            unitsText: String(localized: "g", comment: "Units for carbs")
+                        )
+                        .focused($focusedField, equals: .fat)
+                    }
+                    mealExtra(state.meal.fat)
                 }
 
                 Divider().foregroundStyle(.primary).fontWeight(.bold).frame(width: 10)
 
-                HStack {
-                    Text("Protein")
-                    TextFieldWithToolBar(
-                        text: $state.protein,
-                        placeholder: "0",
-                        keyboardType: .numberPad,
-                        numberFormatter: mealFormatter,
-                        showArrows: true,
-                        previousTextField: { focusedField = previousField(from: .protein) },
-                        nextTextField: { focusedField = nextField(from: .protein) },
-                        unitsText: String(localized: "g", comment: "Units for carbs")
-                    )
-                    .focused($focusedField, equals: .protein)
+                VStack(spacing: 2) {
+                    HStack {
+                        Text("Protein")
+                            .onTapGesture { focusedField = .protein }
+                        TextFieldWithToolBar(
+                            text: $state.protein,
+                            placeholder: "0",
+                            keyboardType: .numberPad,
+                            numberFormatter: mealFormatter,
+                            showArrows: true,
+                            previousTextField: { focusedField = previousField(from: .protein) },
+                            nextTextField: { focusedField = nextField(from: .protein) },
+                            unitsText: String(localized: "g", comment: "Units for carbs")
+                        )
+                        .focused($focusedField, equals: .protein)
+                    }
+                    mealExtra(state.meal.protein)
                 }
             }
         }
@@ -219,23 +227,27 @@ extension Treatments {
         }
 
         @ViewBuilder private func carbsTextField() -> some View {
-            HStack {
-                Text("Carbs")
-                Spacer()
-                TextFieldWithToolBar(
-                    text: $state.carbs,
-                    placeholder: "0",
-                    keyboardType: .numberPad,
-                    numberFormatter: mealFormatter,
-                    showArrows: true,
-                    previousTextField: { focusedField = previousField(from: .carbs) },
-                    nextTextField: { focusedField = nextField(from: .carbs) },
-                    unitsText: String(localized: "g", comment: "Units for carbs")
-                )
-                .focused($focusedField, equals: .carbs)
-                .onChange(of: state.carbs) {
-                    handleDebouncedInput()
+            VStack(spacing: 2) {
+                HStack {
+                    Text("Carbs")
+                        .onTapGesture { focusedField = .carbs }
+                    Spacer()
+                    TextFieldWithToolBar(
+                        text: $state.carbs,
+                        placeholder: "0",
+                        keyboardType: .numberPad,
+                        numberFormatter: mealFormatter,
+                        showArrows: true,
+                        previousTextField: { focusedField = previousField(from: .carbs) },
+                        nextTextField: { focusedField = nextField(from: .carbs) },
+                        unitsText: String(localized: "g", comment: "Units for carbs")
+                    )
+                    .focused($focusedField, equals: .carbs)
+                    .onChange(of: state.carbs) {
+                        handleDebouncedInput()
+                    }
                 }
+                mealExtra(state.meal.carbs)
             }
         }
 
@@ -324,34 +336,19 @@ extension Treatments {
             }.listRowBackground(Color.chart)
         }
 
-        /// What the meal adds on top of the typed macros; tapping it opens the meal.
-        private var mealSummaryRow: some View {
-            Button {
-                openMealSheet()
-            } label: {
-                HStack {
-                    Image(systemName: "fork.knife")
-                    Text("^[\(state.meal.items.count) item](inflect: true)")
-                    Spacer()
-                    Text(mealSummary)
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+        /// "+ 12g" under a typed macro: what the meal adds on top. Hidden when it adds nothing; tapping opens the meal.
+        @ViewBuilder private func mealExtra(_ amount: Decimal) -> some View {
+            if amount > 0 {
+                Button {
+                    openMealSheet()
+                } label: {
+                    Text("+ \(amount.formatted(.number.precision(.fractionLength(0 ... 1))))" + String(localized: "g"))
+                        .font(.footnote)
+                        .foregroundStyle(.blue)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-        }
-
-        private var mealSummary: String {
-            let format: (Decimal) -> String = { $0.formatted(.number.precision(.fractionLength(0 ... 1))) }
-            var parts = ["+\(format(state.meal.carbs)) " + String(localized: "g carbs")]
-            if state.useFPUconversion, state.meal.fat > 0 || state.meal.protein > 0 {
-                parts.append("+\(format(state.meal.fat)) " + String(localized: "g fat"))
-                parts.append("+\(format(state.meal.protein)) " + String(localized: "g protein"))
-            }
-            return parts.joined(separator: " · ")
         }
 
         /// Opens the meal sheet; its badge counts the items in the meal.
@@ -493,22 +490,18 @@ extension Treatments {
                 VStack {
                     ScrollViewReader { proxy in
                         List {
-                            Section {
-                                ForecastChart(state: state)
-                                    .padding(.vertical)
-                            }.listRowBackground(Color.chart)
-
                             if state.displayPresets {
                                 mealSearchSection
                             }
 
                             Section {
+                                ForecastChart(state: state)
+                                    .padding(.vertical)
+                            }.listRowBackground(Color.chart)
+
+                            Section {
                                 carbsTextField()
                                     .id(FocusedField.carbs)
-
-                                if !state.meal.items.isEmpty {
-                                    mealSummaryRow
-                                }
 
                                 if state.useFPUconversion {
                                     proteinAndFat()
@@ -592,8 +585,8 @@ extension Treatments {
                             treatmentButton
                         }
                         .listSectionSpacing(sectionSpacing)
-                        // iOS's default on iPhone; iPhone Duo defaults to 0, which put the first row under the sheet's bar
-                        .contentMargins(.top, 35, for: .scrollContent)
+                        // The list starts below the nav bar (as on the boost branch), so nothing scrolls under its blur at rest
+                        .contentMargins(.top, 8, for: .scrollContent)
                         .onChange(of: focusedField) { _, newValue in
                             scrollFocusedFieldIntoView(newValue, proxy: proxy)
                         }
@@ -620,9 +613,7 @@ extension Treatments {
                     CustomProgressView(text: progressText.displayName)
                 }
             }
-            .padding(.top)
-            .ignoresSafeArea(edges: .top)
-            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme))
+            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
             .blur(radius: state.showInfo ? 3 : 0)
             .navigationTitle("Treatments")
             .navigationBarTitleDisplayMode(.inline)

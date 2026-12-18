@@ -16,6 +16,19 @@ struct MealSearchBar: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
+                .toolbar {
+                    if isFocused.wrappedValue {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Button { query = "" } label: { Image(systemName: "trash") }
+                                .accessibilityLabel(Text("Clear"))
+                            Spacer()
+                            Button { isFocused.wrappedValue = false } label: {
+                                Image(systemName: "keyboard.chevron.compact.down")
+                            }
+                            .accessibilityLabel(Text("Dismiss keyboard"))
+                        }
+                    }
+                }
 
             if !query.isEmpty {
                 Button {
