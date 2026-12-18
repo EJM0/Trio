@@ -344,7 +344,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                         options: 0
                     )
                 }
-                watchState.watchNightscout = self.watchNightscoutCredentials()
+                // only to a watch that reads the sensor: a watch without readings of its own has nothing to upload
+                watchState.watchNightscout = watchState.watchReadsSensor ? self.watchNightscoutCredentials() : nil
                 watchState.deviceStatus = self.watchDeviceStatus()
 
                 // A glucose of 0 is physiologically impossible: it marks a gap or sensor error, never a real

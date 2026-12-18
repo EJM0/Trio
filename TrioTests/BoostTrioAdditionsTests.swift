@@ -48,25 +48,20 @@ import Testing
     }
 
     @Test(
-        "Both smoothers give every reading a whole value of at least 39, and a 38 none",
-        arguments: [false, true]
-    ) func smoothing(useUKF: Bool) {
+        "Adaptive Smoothing gives every reading after a 38 a whole value of at least 39, and the 38 and older ones none"
+    ) func smoothing() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         var readings = (0 ..< 60).map { (date: start.addingTimeInterval(Double($0) * 300), glucose: Int16(100 + ($0 % 7) * 3)) }
         readings[30].glucose = 38
         let smoothed = AdaptiveGlucoseSmoothing.smoothed(
             readings,
-            useUKF: useUKF,
             smoother: AdaptiveGlucoseSmoothing.smoother(state: nil)
         )
         #expect(smoothed.count == readings.count)
-        #expect(smoothed[30] == nil)
-        #expect(smoothed.last != nil)
+        #expect(smoothed[...30].allSatisfy { $0 == nil })
+        #expect(smoothed[31...].allSatisfy { $0 != nil })
         #expect(smoothed.compactMap { $0 }.allSatisfy { $0 >= 39 && $0 == $0.rounded(toPlaces: 0) })
-        #expect(
-            AdaptiveGlucoseSmoothing.smoothed([], useUKF: useUKF, smoother: AdaptiveGlucoseSmoothing.smoother(state: nil))
-                .isEmpty
-        )
+        #expect(AdaptiveGlucoseSmoothing.smoothed([], smoother: AdaptiveGlucoseSmoothing.smoother(state: nil)).isEmpty)
     }
 
     @Test("Insulin need: a lasting rise is reported, a basal profile change is reported as that") func insulinNeed() {

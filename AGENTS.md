@@ -1,19 +1,21 @@
 # Trio — project instructions for Codex
 
-## Glucose smoothing: two smoothers, the UKF input follows Trio's own gap rule
+## Glucose smoothing: upstream's UKF, no picker
 
-Since 8 December 2026 (PR #1302 review) Smooth Glucose Value has a Smoother picker: Exponential
-(default, upstream's double-exponential arithmetic in `ExponentialSmoother.swift`) or Adaptive (UKF).
-The selected one writes `smoothedGlucose`, which oref doses from; the other runs and is logged.
+Since 18 December 2026 smoothing is upstream's (PR #1302 as merged, 1.0.2.142), by the user's decision: Smooth
+Glucose Value on means the Adaptive (UKF) smoother writes `smoothedGlucose`, which oref doses from. The exponential
+smoother only runs to be logged beside it. The Smoother picker and the `glucoseSmoother` setting are gone; don't bring
+them back, and take upstream's side for smoothing code.
 
-The UKF core (`smooth()`, learned noise, persistence) is still the AAPS port and still matches the
-Kotlin golden vectors and the Python `V4UKF` per call. Its input no longer matches AAPS, by the
-user's decision of 8 December 2026: the UKF is fed only the readings after the newest gap of 12 min or
-more (rounded, as the exponential smoother counts it), with readings 2 min or less apart averaged
-(`GlucoseBucketing.recentWindow`). Gaps are never filled, and with fewer than 4 rows after a gap the
-raw value floored at 39 is stored, as the exponential smoother does. The earlier three-way
-Swift/Kotlin/Python full-history replay therefore no longer describes production input, and the AAPS
-input-parity rule below (34 h, 5-min buckets) is retired.
+`GlucoseSmoothing/` is upstream's, file for file. `FetchGlucoseManager.swift` is upstream's plus what the watch loan
+needs (`smoothingWindow`, `fetchSmoothingWindow`, `smoothStoredGlucose`, `smootherState`). The watch smooths its loan
+readings in `AdaptiveGlucoseSmoothing.swift`, which repeats `ukfSmoothed`: change the two together
+(`WatchLoopPhoneEquivalenceTests.smoothing` compares them).
+
+The UKF is fed only the readings after the newest gap of 12 min or more and after the newest 38 (xDrip's error value),
+with readings 2 min or less apart averaged (`GlucoseBucketing.recentWindow`). Gaps are never filled, and with fewer
+than 4 rows the raw value floored at 39 is stored. The earlier three-way Swift/Kotlin/Python full-history replay
+therefore no longer describes production input, and the AAPS input-parity rule below (34 h, 5-min buckets) is retired.
 
 What still binds: one persistent `sharedSmoother` (never a fresh instance per cycle, mistake #3), and
 newest-first input (mistake #1). A change to the UKF input or to the write-back is checked by a
@@ -24,7 +26,7 @@ and with the exponential smoother, before it is put on a dosing phone.
 - `GlucoseSmoothing/Sources/GlucoseSmoothingCore/UnscentedKalmanFilter.swift` — the core. Documented
   *"one instance carries the learned state across `smooth` calls"*; carries state, resets on
   `shouldResetLearning` (sensor change / >24 h gap / first call).
-- `Trio/Sources/APS/FetchGlucoseManager.swift` — integration: `applyAdaptiveSmoothingAndStore` (reuses
+- `Trio/Sources/APS/FetchGlucoseManager.swift` — integration: `applySmoothingAndStore` (reuses
   the lock-guarded static `sharedSmoother`; `resetSharedSmoother()` for tests), and
   `fetchGlucose(context:)` (34 h / limit 500 — **private to smoothing**; every other caller has its
   own `fetchGlucose`).
@@ -34,7 +36,7 @@ and with the exponential smoother, before it is put on a dosing phone.
 ## Work done (chronological)
 - Ported AAPS UKF → `GlucoseSmoothingCore` (pure Swift package), behind the "Smooth Glucose Value"
   toggle (OFF by default). Rebranded user-facing name from "Kalman/UKF" → **Adaptive Smoothing**.
-- Made Adaptive the **sole** smoother — removed the double-exponential smoother and the picker (reversed 8 December 2026: both are back, exponential the default).
+- Made Adaptive the **sole** smoother — removed the double-exponential smoother and the picker (reversed 8 December 2026, and again the sole smoother since 18 December 2026).
 - Per-call validation: 9 golden vectors + bit-exact Python parity (`UkfPythonParityTests`); then a
   665k-point three-way (Swift/Kotlin/Python, fresh instances) — all bit-exact.
 - Found + fixed the production-behaviour bugs below.

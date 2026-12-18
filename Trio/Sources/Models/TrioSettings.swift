@@ -20,21 +20,6 @@ enum GlucoseNotificationsOption: String, Codable, Equatable, CaseIterable {
     case disabled
 }
 
-/// Which smoother feeds oref when `smoothGlucose` is on. The other one runs in shadow and is logged.
-enum GlucoseSmoother: String, JSON, CaseIterable, Identifiable {
-    case exponential
-    case ukf
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .exponential: return String(localized: "Exponential")
-        case .ukf: return String(localized: "Adaptive (UKF)")
-        }
-    }
-}
-
 struct TrioSettings: JSON, Equatable, Encodable {
     /// Maximum number of meal-time reminder preset buttons offered in the bolus calculator.
     static let mealTimeReminderPresetLimit = 3
@@ -68,7 +53,6 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var delay: Decimal = 60
     var useAppleHealth: Bool = false
     var smoothGlucose: Bool = false
-    var glucoseSmoother: GlucoseSmoother = .exponential
     var eA1cDisplayUnit: EstimatedA1cDisplayUnit = .percent
     var high: Decimal = 180
     var low: Decimal = 70
@@ -385,10 +369,6 @@ extension TrioSettings: Decodable {
 
         if let smoothGlucose = try? container.decode(Bool.self, forKey: .smoothGlucose) {
             settings.smoothGlucose = smoothGlucose
-        }
-
-        if let glucoseSmoother = try? container.decode(GlucoseSmoother.self, forKey: .glucoseSmoother) {
-            settings.glucoseSmoother = glucoseSmoother
         }
 
         if let low = try? container.decode(Decimal.self, forKey: .low) {
