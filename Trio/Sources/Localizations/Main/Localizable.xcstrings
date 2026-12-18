@@ -145761,6 +145761,16 @@
     "Double-Tap and Hold, then Drag" : {
 
     },
+    "Double-tap to edit." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Bearbeiten doppeltippen."
+          }
+        }
+      }
+    },
     "Drag" : {
       "localizations" : {
         "bg" : {
@@ -364183,6 +364193,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "臨時目標預設"
+          }
+        }
+      }
+    },
+    "text field" : {
+      "comment" : "Accessibility: spoken after the amount",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texteingabe"
           }
         }
       }
