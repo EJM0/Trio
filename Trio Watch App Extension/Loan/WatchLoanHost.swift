@@ -350,6 +350,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         case .audit,
              .awaitPumpIdle,
              .cancelOutstandingTransfers,
+             .forgetPump,
              .podSession,
              .takeControl:
             WatchLogger.shared.error(.loop, "Phone effect reached the watch; ignored")

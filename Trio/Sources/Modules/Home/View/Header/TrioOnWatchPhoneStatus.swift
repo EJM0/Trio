@@ -115,6 +115,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
     }
 
     var offersUsePod: Bool { podRefusesSessions && (phase == .podRefused || phase == .takingBackStuck) }
+    var offersDiscard: Bool { phase == .takingBackStuck }
 
     // MARK: Pill (P1)
 
@@ -492,6 +493,12 @@ struct TrioOnWatchPhoneStatus: Equatable {
     func usePodOnThisPhone() async {
         guard let coordinator = resolver?.resolve(WatchLoanCoordinator.self) else { return }
         await coordinator.usePodOnThisPhone()
+        await refresh()
+    }
+
+    func discardPump() async {
+        guard let coordinator = resolver?.resolve(WatchLoanCoordinator.self) else { return }
+        await coordinator.forgetPumpOnThisPhone()
         await refresh()
     }
 

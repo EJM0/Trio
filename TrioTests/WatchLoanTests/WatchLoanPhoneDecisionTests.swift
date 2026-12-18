@@ -454,6 +454,19 @@ enum LoanFixture {
         #expect(decide(inWindow, .usePodOnThisPhoneConfirmed).0 == .takingBack(epoch: 6, loan: F.superseding(4)))
     }
 
+    @Test("takingBack + Discard (the take-back can't reach a dead pump): forget it under takingBack, then home") func discard() {
+        let takingBack = PhoneLoanState.takingBack(epoch: 5, loan: LoanRecord(epoch: 4))
+        let (state, effects) = decide(takingBack, .forgetPumpConfirmed)
+        let home = PhoneLoanState.home(epoch: 5, lastLoan: LoanRecord(epoch: 4))
+        #expect(state == home)
+        #expect(effects == [.forgetPump, .persist(home)])
+        #expect(state.mayCommandPump)
+
+        for other in [PhoneLoanState.initial, .lent(epoch: 4), .lending(epoch: 4, requestID: F.requestA), .unreadable] {
+            #expect(decide(other, .forgetPumpConfirmed) == (other, []))
+        }
+    }
+
     @Test("P45 \"Use the pod on this iPhone\" inside a Take Back window from a known watch loan: keep that window") func p45() {
         let home = PhoneLoanState.home(epoch: 5, lastLoan: F.superseding(4))
         let (state, effects) = decide(home, .usePodOnThisPhoneConfirmed)

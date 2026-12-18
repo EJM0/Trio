@@ -77,6 +77,7 @@ struct TrioOnWatchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showingTakeBack = false
     @State private var showingUsePod = false
+    @State private var showingDiscard = false
 
     var body: some View {
         let status = model.status
@@ -203,6 +204,53 @@ struct TrioOnWatchSheet: View {
                         }
                     } footer: {
                         Text(status.refusedFooter)
+                    }
+                }
+
+                if status.offersDiscard {
+                    Section {
+                        Button(
+                            status.pumpIsPatch ?
+                                String(localized: "Discard Patch", comment: "Trio on Watch sheet button") :
+                                String(localized: "Discard Pod", comment: "Trio on Watch sheet button"),
+                            role: .destructive
+                        ) {
+                            showingDiscard = true
+                        }
+                        .confirmationDialog(
+                            status.pumpIsPatch ?
+                                String(localized: "Discard Patch?", comment: "Confirmation title") :
+                                String(localized: "Discard Pod?", comment: "Confirmation title"),
+                            isPresented: $showingDiscard,
+                            titleVisibility: .visible
+                        ) {
+                            Button(
+                                status.pumpIsPatch ?
+                                    String(localized: "Discard Patch", comment: "Confirmation button") :
+                                    String(localized: "Discard Pod", comment: "Confirmation button"),
+                                role: .destructive
+                            ) {
+                                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                                Task { await model.discardPump() }
+                            }
+                            Button(String(localized: "Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(status.pumpIsPatch ? String(
+                                localized: "Only do this if your patch has stopped working or is already off your body. This iPhone stops using it without reaching it, so you can start a new patch.",
+                                comment: "Discard patch confirmation message"
+                            ) : String(
+                                localized: "Only do this if your pod has stopped working or is already off your body. This iPhone stops using it without reaching it, so you can start a new pod.",
+                                comment: "Discard pod confirmation message"
+                            ))
+                        }
+                    } footer: {
+                        Text(status.pumpIsPatch ? String(
+                            localized: "If your patch has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
+                            comment: "Trio on Watch sheet footer under Discard Patch"
+                        ) : String(
+                            localized: "If your pod has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
+                            comment: "Trio on Watch sheet footer under Discard Pod"
+                        ))
                     }
                 }
             }

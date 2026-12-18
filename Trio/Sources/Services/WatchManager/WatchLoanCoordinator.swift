@@ -219,6 +219,10 @@ actor WatchLoanCoordinator {
         await handle(.usePodOnThisPhoneConfirmed)
     }
 
+    func forgetPumpOnThisPhone() async {
+        await handle(.forgetPumpConfirmed)
+    }
+
     /// The reply to the watch's status query: this phone's epoch, nothing while its state can't be read.
     func statusAnswer() -> [String: Any] {
         state.epoch.map { [WatchLoanWireKey.phoneEpoch: NSNumber(value: $0)] } ?? [:]
@@ -493,6 +497,11 @@ actor WatchLoanCoordinator {
 
         case .adoptControl:
             break
+
+        case .forgetPump:
+            guard let pump = host.pump else { break }
+            await pump.forgetUnreachable()
+            info(.pump, "Pump discarded on this iPhone: the take-back could not reach it")
 
         case let .audit(scope):
             if case .foreignPodSession = event, let pump = host.pump, pump.holdsPod {
