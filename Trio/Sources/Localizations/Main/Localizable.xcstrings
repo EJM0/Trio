@@ -220714,6 +220714,16 @@
         }
       }
     },
+    "Keep a bolus taken from the recommendation up to date." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält einen aus der Empfehlung übernommenen Bolus aktuell."
+          }
+        }
+      }
+    },
     "Keep Boost on with high targets" : {
       "localizations" : {
         "de" : {
@@ -413534,6 +413544,16 @@
         }
       }
     },
+    "Update Bolus Automatically" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bolus automatisch anpassen"
+          }
+        }
+      }
+    },
     "Update every number of minutes:" : {
       "comment" : "How often to update the statistics",
       "extractionState" : "manual",
@@ -430175,6 +430195,16 @@
         }
       }
     },
+    "When off, the bolus stays as it is until you tap the recommendation again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn ausgeschaltet, bleibt der Bolus unverändert, bis du erneut auf die Empfehlung tippst."
+          }
+        }
+      }
+    },
     "When Remote Control is enabled, you can send boluses, overrides, temporary targets, carbs, and other commands to Trio via push notifications." : {
       "localizations" : {
         "bg" : {
@@ -431894,6 +431924,16 @@
         }
       }
     },
+    "When you change carbs, the time or a bolus option after using the recommendation, the bolus changes to the new recommendation. A bolus you typed yourself stays as it is." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du nach dem Übernehmen der Empfehlung die Kohlenhydrate, die Zeit oder eine Bolus-Option änderst, wechselt der Bolus zur neuen Empfehlung. Ein selbst eingetippter Bolus bleibt unverändert."
+          }
+        }
+      }
+    },
     "When your CGM reports a state where it cannot give a usable reading, such as a sensor error or warmup, Trio uploads that state to Nightscout as a note." : {
       "localizations" : {
         "bg" : {
@@ -432818,6 +432858,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在入門期間，Trio 繼續根據您的先前設定運作。"
+          }
+        }
+      }
+    },
+    "While the keyboard is open, the bolus waits, so clearing a field doesn't set it to 0. The treatment button is locked until the bolus is up to date." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange die Tastatur offen ist, wartet der Bolus. So setzt ein geleertes Feld ihn nicht auf 0. Der Behandlungsknopf ist gesperrt, bis der Bolus aktuell ist."
           }
         }
       }

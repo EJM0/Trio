@@ -45,7 +45,6 @@ extension Treatments {
         // Meal search state lives on MealManager.StateModel, which this screen shares with the
         // Meal Manager sheet -- it used to be duplicated here as a second, independent copy.
         @FocusState private var isSearchFocused: Bool
-        @State private var isKeyboardVisible = false
         /// Queued scroll target, consumed once the keyboard is up.
         @State private var pendingScrollTarget: FocusedField?
 
@@ -112,6 +111,7 @@ extension Treatments {
         /// The Bolus field uses this too, with `followingAcceptedRecommendation: false`: its edits
         /// change the forecast the chart draws, but must not rewrite the amount being typed.
         func handleDebouncedInput(followingAcceptedRecommendation: Bool = true) {
+            if followingAcceptedRecommendation { state.holdAcceptedRecommendation() }
             debounce?.cancel()
             debounce = DispatchWorkItem { [self] in
                 Task { @MainActor in
@@ -541,7 +541,7 @@ extension Treatments {
             // Fat and Protein share a single row, which is tagged with `.fat`.
             let targetID: FocusedField = (field == .protein) ? .fat : field
 
-            if isKeyboardVisible {
+            if state.isKeyboardVisible {
                 // The keyboard is already on screen (e.g. the user is tabbing between fields with the
                 // arrow buttons) - there's no animation to wait for, so scroll right away.
                 withAnimation {
@@ -555,7 +555,7 @@ extension Treatments {
 
         /// Performs the scroll queued by `scrollFocusedFieldIntoView`
         private func handleKeyboardWillShow(_ notification: Notification, proxy: ScrollViewProxy) {
-            isKeyboardVisible = true
+            state.isKeyboardVisible = true
 
             guard let target = pendingScrollTarget else { return }
             pendingScrollTarget = nil
@@ -802,7 +802,11 @@ extension Treatments {
                         Foundation.NotificationCenter.default
                             .publisher(for: UIResponder.keyboardWillHideNotification)
                     ) { _ in
-                        isKeyboardVisible = false
+                        state.isKeyboardVisible = false
+                        if state.isBolusUpdatePending {
+                            debounce?.cancel()
+                            state.refreshInsulinRecommendation(updatingForecasts: true)
+                        }
                         // if the keyboard went away before a queued target was ever consumed, drop it.
                         pendingScrollTarget = nil
                     }
@@ -1233,6 +1237,7 @@ extension Treatments {
 
         private var disableTaskButton: Bool {
             treatmentsBlocked || bolusInProgressForEntry || state.addButtonPressed || limitExceeded
+                || state.isBolusUpdatePending
         }
     }
 

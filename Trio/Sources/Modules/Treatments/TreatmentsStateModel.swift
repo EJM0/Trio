@@ -27,7 +27,12 @@ extension Treatments {
         var glucoseColorScheme: GlucoseColorScheme = .staticColor
 
         var predictions: Predictions?
-        var amount: Decimal = 0
+        var amount: Decimal = 0 {
+            didSet { if amount != oldValue { isBolusUpdatePending = false } }
+        }
+
+        var isBolusUpdatePending = false
+        var isKeyboardVisible = false
         var insulinRecommended: Decimal = 0
         var insulinRequired: Decimal = 0
         var units: GlucoseUnits = .mgdL
@@ -93,6 +98,7 @@ extension Treatments {
         var useFattyMealCorrectionFactor: Bool = false
         var displayPresets: Bool = true
         var confirmBolus: Bool = false
+        var bolusFollowsRecommendation: Bool = true
 
         var currentBasal: Decimal = 0
         var currentCarbRatio: Decimal = 0
@@ -413,6 +419,7 @@ extension Treatments {
             mealTimeReminderPresets = TrioSettings.normalizedMealTimeReminderPresets(settings.settings.mealTimeReminderPresets)
             displayPresets = settings.settings.displayPresets
             confirmBolus = settings.settings.confirmBolus
+            bolusFollowsRecommendation = settings.settings.bolusFollowsRecommendation
             forecastDisplayType = settings.settings.forecastDisplayType
             lowGlucose = settingsManager.settings.low
             highGlucose = settingsManager.settings.high
@@ -550,41 +557,33 @@ extension Treatments {
             return apsManager.roundBolus(amount: result.insulinCalculated)
         }
 
-        /// Recomputes the recommendation after a user-driven input change and keeps an already
-        /// accepted Bolus amount in sync.
+        /// Marks a bolus taken from the recommendation, so it follows the next one.
+        @MainActor func holdAcceptedRecommendation() {
+            guard bolusFollowsRecommendation, amount > 0, amount == insulinCalculated else { return }
+            isBolusUpdatePending = true
+        }
+
+        /// An accepted bolus follows only once the keyboard is closed, so a cleared field can't zero it.
+        @MainActor func applyRecommendation(_ recommendation: Decimal) {
+            insulinCalculated = recommendation
+            guard isBolusUpdatePending, !isKeyboardVisible else { return }
+            amount = recommendation
+            isBolusUpdatePending = false
+        }
+
+        /// Recomputes the recommendation after a user-driven input change. A newer call cancels the
+        /// one in flight, so only the last calculation publishes.
         ///
-        /// Every user-driven input of the calculation routes through here — the Reduced/Super Bolus
-        /// toggles (selecting *and* deselecting), carbs/fat/protein including scanned amounts, and the
-        /// entry time — so the three things below hold no matter which one changed:
-        /// - If the user had already accepted the previous recommendation (the Bolus field still holds
-        ///   exactly that value), the entered amount follows the new recommendation instead of going
-        ///   stale. Accepting first and changing an input second is the common order when no carbs are
-        ///   entered.
-        /// - Toggling one option clears the other, which fires a second change. Cancelling the in-flight
-        ///   run makes the last (flag-consistent) calculation the one that publishes, so the two
-        ///   concurrent CoreData round-trips can't finish out of order.
-        /// - Where the forecast feeds the calculation (`minPredBG`, simulated COB), it is refreshed
-        ///   first and under the same cancellation, so a superseded forecast cannot leak into the
-        ///   recommendation that publishes.
-        ///
-        /// `followsAcceptedAmount: false` recalculates without touching the Bolus field — used by the
-        /// field's own edits, which must never rewrite what the user is typing.
-        ///
-        /// Note: the determination-driven refresh (`scheduleInsulinAndForecastUpdate()`) deliberately
-        /// does not follow the accepted amount either — a new loop cycle must not silently change an
-        /// insulin amount the user already entered.
+        /// `followsAcceptedAmount: false` is for the Bolus field's own edits. New determinations go
+        /// through `scheduleInsulinAndForecastUpdate()`, which never changes the entered bolus.
         @MainActor func refreshInsulinRecommendation(
             updatingForecasts: Bool = false,
             forceForecasts: Bool = false,
             followsAcceptedAmount: Bool = true
         ) {
+            if followsAcceptedAmount { holdAcceptedRecommendation() }
             recommendationTask?.cancel()
             recommendationTask = Task { @MainActor in
-                let previousRecommendation = insulinCalculated
-                let hasAcceptedRecommendation = followsAcceptedAmount
-                    && amount > 0
-                    && amount == previousRecommendation
-
                 if updatingForecasts {
                     await updateForecasts(force: forceForecasts)
                     guard !Task.isCancelled else { return }
@@ -593,10 +592,7 @@ extension Treatments {
                 let newRecommendation = await calculateInsulin()
                 guard !Task.isCancelled else { return }
 
-                insulinCalculated = newRecommendation
-                if hasAcceptedRecommendation {
-                    amount = newRecommendation
-                }
+                applyRecommendation(newRecommendation)
             }
         }
 
