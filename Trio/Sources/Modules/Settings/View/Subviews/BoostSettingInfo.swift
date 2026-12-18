@@ -106,7 +106,7 @@ enum BoostSettingInfo {
     static let healthSteps: LocalizedStringResource =
         "From Apple Health, the active, inactive and lie-in steps come from your last 28 days and are worked out again each week."
     static let healthHeartRate: LocalizedStringResource =
-        "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week. The exercise zones use the resting one only until sleep detection has learned your daytime heart rate."
+        "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week."
     static func activitySteps(_ minutes: Int, _ defaultSteps: Int) -> LocalizedStringResource {
         "From this many steps in \(minutes) minutes you count as active. Default: \(defaultSteps)."
     }
@@ -114,7 +114,9 @@ enum BoostSettingInfo {
     static let inactivitySteps: LocalizedStringResource =
         "Below this many steps in an hour you count as inactive. Default: 500."
     static let hrResting: LocalizedStringResource =
-        "Measured on waking, before getting up. The exercise zones and the sleep detection use it until sleep detection has learned yours. Default: 60 bpm."
+        "Measured on waking, before getting up. The exercise zones and the sleep detection use it; with the learned one on, only until yours is learned. Default: 60 bpm."
+    static let learnedRestingHr: LocalizedStringResource =
+        "Learned from your heart rate: awake for the exercise zones, asleep for the sleep detection. Each is used after 7 nights with enough readings, until then the resting heart rate above, from Apple Health or set by hand. Off, that one is always used. Default: on."
     static let hrIntegration: LocalizedStringResource =
         "Uses heart rate to tell kinds of exercise apart and to confirm steps. Needs heart rate in Apple Health, for example from a watch. Without a recent reading, steps decide alone."
     static let hrMax: LocalizedStringResource =

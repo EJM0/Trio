@@ -216,6 +216,7 @@ enum SettingItems {
                 "Inactive in 60 min",
                 "Heart-rate values",
                 "Resting heart rate",
+                "Learned resting heart rate",
                 "HR integration",
                 "Average heart rate over",
                 "Maximum heart rate",

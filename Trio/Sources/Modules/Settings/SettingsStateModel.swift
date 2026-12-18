@@ -56,6 +56,7 @@ extension Settings {
         @Published var boostHealthNightWindow: Bool = true
         @Published var boostHealthStepThresholds: Bool = true
         @Published var boostHealthHeartRate: Bool = true
+        @Published var boostLearnedRestingHr: Bool = true
         @Published var boostSleepInHours: Decimal = 2.0
         @Published var boostSleepInSteps: Decimal = 250
         @Published var boostPreSleepLeadMin: Decimal = 60
@@ -172,6 +173,8 @@ extension Settings {
                 boostHealthStepThresholds = $0 }
             subscribePreferencesSetting(\.boostHealthHeartRate, on: $boostHealthHeartRate) {
                 boostHealthHeartRate = $0 }
+            subscribePreferencesSetting(\.boostLearnedRestingHr, on: $boostLearnedRestingHr) {
+                boostLearnedRestingHr = $0 }
             subscribePreferencesSetting(\.boostPreSleepLeadMin, on: $boostPreSleepLeadMin) { boostPreSleepLeadMin = $0 }
             subscribePreferencesSetting(\.boostSleepHysteresisMin, on: $boostSleepHysteresisMin) {
                 boostSleepHysteresisMin = $0 }

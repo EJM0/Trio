@@ -118,6 +118,23 @@ import Testing
         #expect(merged.map(\.beatsPerMinute) == [60, 62])
     }
 
+    @Test("The learned resting heart rates count only with their switch on and after 7 nights") func restingRates() {
+        func rates(nights: Int, useLearned: Bool) -> [Double] {
+            let sessions = (0 ..< nights).map {
+                SleepHistoryTracker.Session(
+                    sleepStartMs: Double($0) * 86_400_000, wakeMs: Double($0) * 86_400_000 + 28_800_000,
+                    sleepHrP10: 50, daytimeHrP10: 65
+                )
+            }
+            let learned = SleepHistoryTracker.aggregate(.init(sessions: sessions), localOffsetMs: 0)
+            let r = BoostActivitySensor.restingRates(learned, setting: 58, useLearned: useLearned)
+            return [r.awake, r.asleep]
+        }
+        #expect(rates(nights: 7, useLearned: true) == [65, 50])
+        #expect(rates(nights: 6, useLearned: true) == [58, 58])
+        #expect(rates(nights: 7, useLearned: false) == [58, 58])
+    }
+
     @Test("A data gap keeps the last state read from data for two loops, never past what data says") func gapHold() {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
         let inactive = ActivityResult(state: .inactive, profilePercent: 130, targetBgMgdl: nil, exerciseActive: false)

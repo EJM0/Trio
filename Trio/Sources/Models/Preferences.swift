@@ -170,6 +170,7 @@ struct Preferences: JSON, Equatable {
     var boostHealthNightWindow: Bool = true
     var boostHealthStepThresholds: Bool = true
     var boostHealthHeartRate: Bool = true
+    var boostLearnedRestingHr: Bool = true
     // V6 anticipatory pre-meal target.
     var boostV6PreMealEnabled: Bool = false
     var boostV6PreMealTargetMgdl: Decimal = 72
@@ -320,6 +321,7 @@ extension Preferences {
         case boostHealthNightWindow
         case boostHealthStepThresholds
         case boostHealthHeartRate
+        case boostLearnedRestingHr
         case boostV6PreMealEnabled
         case boostV6PreMealTargetMgdl
         case boostV6PreMealLeadMin
@@ -741,6 +743,9 @@ extension Preferences: Decodable {
         }
         if let v = try? container.decode(Bool.self, forKey: .boostHealthHeartRate) {
             preferences.boostHealthHeartRate = v
+        }
+        if let v = try? container.decode(Bool.self, forKey: .boostLearnedRestingHr) {
+            preferences.boostLearnedRestingHr = v
         }
         if let v = try? container.decode(Bool.self, forKey: .boostV6PreMealEnabled) {
             preferences.boostV6PreMealEnabled = v

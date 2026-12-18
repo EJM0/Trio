@@ -195,14 +195,15 @@ final class BoostActivitySensor: @unchecked Sendable {
         let prev = BoostActivityStore.shared.snapshot
 
         // 1) Activity classification — thresholds from user settings.
-        // Resting heart rate is the learned daytime value, else the setting, as in AAPS (hrLearnedDaytimeBpmCached ?:
-        // hrRestingBpm). With "Heart-rate values from Health" the setting is the 28-day median of Health's.
+        // With "Learned resting heart rate" on, the learned daytime value here and the learned sleeping one for the
+        // detector, as in AAPS, each falling back to the setting (set by hand, or the 28-day median of Health's).
         let history = BoostSleepHistoryStore.load()
         let agg = SleepHistoryTracker.aggregate(history, offsetAt: { ms in
             Double(TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: ms / 1000))) * 1000.0
         })
-        let settingResting = d(prefs.boostHrRestingBpm)
-        let resting = agg.daytimeHrBpm.map(Double.init) ?? settingResting
+        let restingRates = Self.restingRates(
+            agg, setting: d(prefs.boostHrRestingBpm), useLearned: prefs.boostLearnedRestingHr
+        )
         var thresholds = ActivityThresholds(
             steps5: Int(d(prefs.boostActivitySteps5)),
             steps15: Int(d(prefs.boostActivitySteps15)),
@@ -212,7 +213,7 @@ final class BoostActivitySensor: @unchecked Sendable {
             inactivitySteps: Int(d(prefs.boostInactivitySteps)),
             inactivityPct: d(prefs.boostInactivityPct),
             hrMaxBpm: Int(d(prefs.boostHrMaxBpm)),
-            hrRestingBpm: Int(resting),
+            hrRestingBpm: Int(restingRates.awake),
             hrStressDetection: prefs.boostHrStressDetection,
             hrIntegrationEnabled: prefs.boostHrIntegrationEnabled
         )
@@ -256,7 +257,7 @@ final class BoostActivitySensor: @unchecked Sendable {
             configNightEnd,
             allowEarlier: false
         )
-        let effectiveResting = agg.restingHrBpm.map(Double.init) ?? settingResting
+        let effectiveResting = restingRates.asleep
         BoostNightWindow.save(BoostNightWindow(
             startMinute: effectiveNightStart,
             endMinute: effectiveNightEnd,
@@ -613,7 +614,8 @@ final class BoostActivitySensor: @unchecked Sendable {
         )
         snap.reasoning = Self.reasoning(
             thresholds: thresholds, steps: [steps5, steps15, Int(steps30), steps60], stepSums: stepSums,
-            stepsAvailable: stepsAvailable, avgHr: avgHr, hrWindowMin: hrWindow, hrFrozen: hrFrozen, hrReadings: hrReadings, nowMs: nowMs,
+            stepsAvailable: stepsAvailable, avgHr: avgHr, hrWindowMin: hrWindow, hrFrozen: hrFrozen, hrReadings: hrReadings,
+            nowMs: nowMs,
             exclusion: inNightWindow ? "night window" : inBed ? "in bed" : lieIn ? "morning lie-in" : nil,
             raiseGateOpen: raiseGateOpen, motion: read == classified ? nil : motion,
             heldFrom: activity == steadied ? nil : steadied.state,
@@ -690,6 +692,14 @@ final class BoostActivitySensor: @unchecked Sendable {
     /// `extraStepFeedsDose` off. Health's readings come from the same watch, so on a locked iPhone it fills the
     /// windows Health cannot.
     static let watchFeedDoses = true
+
+    /// The resting heart rates for the exercise zones (awake) and the sleep detector (asleep).
+    static func restingRates(
+        _ learned: SleepHistoryTracker.Aggregate, setting: Double, useLearned: Bool
+    ) -> (awake: Double, asleep: Double) {
+        guard useLearned else { return (setting, setting) }
+        return (learned.daytimeHrBpm.map(Double.init) ?? setting, learned.restingHrBpm.map(Double.init) ?? setting)
+    }
 
     /// How long a data gap (`stepsUnknown`, `hrUnavailable`) keeps the last state read from data: two loops.
     static let gapHoldMin = 10

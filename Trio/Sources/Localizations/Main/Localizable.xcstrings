@@ -17429,6 +17429,16 @@
     "%lld bpm" : {
 
     },
+    "%lld bpm, %lld nights" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld bpm, %2$lld Nächte"
+          }
+        }
+      }
+    },
     "%lld bpm, zone %lld" : {
       "localizations" : {
         "en" : {
@@ -19245,6 +19255,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld / %lld 個字元"
+          }
+        }
+      }
+    },
+    "%lld of %lld nights" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld Nächten"
           }
         }
       }
@@ -67923,6 +67943,16 @@
         }
       }
     },
+    "Asleep, for the sleep detection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Schlaf, für die Schlaferkennung"
+          }
+        }
+      }
+    },
     "at least" : {
       "localizations" : {
         "bg" : {
@@ -74556,6 +74586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wach gilt nach"
+          }
+        }
+      }
+    },
+    "Awake, for the exercise zones" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wach, für die Trainingszonen"
           }
         }
       }
@@ -181324,12 +181364,12 @@
         }
       }
     },
-    "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week. The exercise zones use the resting one only until sleep detection has learned your daytime heart rate." : {
+    "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus Apple Health: Die Werte kommen aus deinen letzten 28 Tagen, der Median des Ruhepulses und das 90. Perzentil der Tageshöchstwerte, jede Woche neu berechnet. Die Trainingszonen verwenden den Ruhepuls nur, bis die Schlaferkennung deine Herzfrequenz am Tag gelernt hat."
+            "value" : "Aus Apple Health: Die Werte kommen aus deinen letzten 28 Tagen, der Median des Ruhepulses und das 90. Perzentil der Tageshöchstwerte, jede Woche neu berechnet."
           }
         }
       }
@@ -191766,8 +191806,12 @@
         }
       }
     },
+    "Glucose, the Small Line and IOB next to the last three hours of readings, with boluses, carbs and 1.5 hours of forecast. Rectangular slots only." : {
+      "comment" : "Description of the glucose chart watch complication"
+    },
     "Glucose, the Small Line and IOB next to the last three hours of readings. Rectangular slots only." : {
       "comment" : "Description of the glucose chart watch complication",
+      "extractionState" : "stale",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -191896,9 +191940,6 @@
           }
         }
       }
-    },
-    "Glucose, the Small Line and IOB next to the last three hours of readings, with boluses, carbs and 1.5 hours of forecast. Rectangular slots only." : {
-      "comment" : "Description of the glucose chart watch complication"
     },
     "Glucose, Trend, Delta" : {
       "comment" : "Live Activity widget icon label for Glucose, Trend, Delta",
@@ -225015,6 +225056,26 @@
         }
       }
     },
+    "Learned from your heart rate: awake for the exercise zones, asleep for the sleep detection. Each is used after 7 nights with enough readings, until then the resting heart rate above, from Apple Health or set by hand. Off, that one is always used. Default: on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus deiner Herzfrequenz gelernt: im Wachzustand für die Trainingszonen, im Schlaf für die Schlaferkennung. Jeder Wert gilt nach 7 Nächten mit genug Messwerten, bis dahin der Ruhepuls oben, aus Apple Health oder von Hand. Aus: Es gilt immer der Ruhepuls oben. Standard: an."
+          }
+        }
+      }
+    },
+    "Learned resting heart rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelernter Ruhepuls"
+          }
+        }
+      }
+    },
     "Learned times move the configured night by at most 90 minutes, the end only later. The Apple Watch (Settings › Watch › Apple Watch) fills in for Health while the iPhone is locked; the iPhone pedometer and a Boost Garmin face are only logged." : {
       "localizations" : {
         "de" : {
@@ -248244,12 +248305,12 @@
         }
       }
     },
-    "Measured on waking, before getting up. The exercise zones and the sleep detection use it until sleep detection has learned yours. Default: 60 bpm." : {
+    "Measured on waking, before getting up. The exercise zones and the sleep detection use it; with the learned one on, only until yours is learned. Default: 60 bpm." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beim Aufwachen gemessen, vor dem Aufstehen. Die Trainingszonen und die Schlaferkennung verwenden ihn, bis die Schlaferkennung deinen gelernt hat. Standard: 60 bpm."
+            "value" : "Beim Aufwachen gemessen, vor dem Aufstehen. Die Trainingszonen und die Schlaferkennung verwenden ihn; mit dem gelernten Ruhepuls nur, bis deiner gelernt ist. Standard: 60 bpm."
           }
         }
       }
@@ -260159,6 +260220,9 @@
     "No carbs in the last 6 hours." : {
       "comment" : "Watch history, no carb entries"
     },
+    "no change" : {
+
+    },
     "No change" : {
       "localizations" : {
         "de" : {
@@ -260168,9 +260232,6 @@
           }
         }
       }
-    },
-    "no change" : {
-
     },
     "No change needed." : {
       "comment" : "Watch loop result"
@@ -275488,6 +275549,12 @@
         }
       }
     },
+    "on the clock" : {
+
+    },
+    "On your watch, Trio's alarms may only tap your wrist when Silent Mode or a Focus is on. Keep your watch on and notifications allowed." : {
+      "comment" : "Watch Start disclosure about alarms (G-6b)"
+    },
     "Once a day (or after a new build is installed), Trio sends a small JSON object to a self-hosted endpoint maintained by the Trio team and hosted in the European Union. No third-party analytics service is involved." : {
       "localizations" : {
         "bg" : {
@@ -275617,12 +275684,6 @@
           }
         }
       }
-    },
-    "on the clock" : {
-
-    },
-    "On your watch, Trio's alarms may only tap your wrist when Silent Mode or a Focus is on. Keep your watch on and notifications allowed." : {
-      "comment" : "Watch Start disclosure about alarms (G-6b)"
     },
     "Once a day (or after a new build is installed), Trio sends a small JSON object to a self-hosted endpoint maintained by the Trio team. No third-party analytics service is involved." : {
       "extractionState" : "stale",
@@ -343673,9 +343734,6 @@
         }
       }
     },
-    "Smooth CGM readings using Adaptive Smoothing." : {
-
-    },
     "SMBs stop below your target plus this. The target itself does not change. Default: 27 mg/dL (1.5 mmol/L)." : {
       "localizations" : {
         "de" : {
@@ -343685,6 +343743,9 @@
           }
         }
       }
+    },
+    "Smooth CGM readings using Adaptive Smoothing." : {
+
     },
     "Smooth CGM readings using exponential smoothing." : {
       "extractionState" : "stale",
@@ -439779,8 +439840,15 @@
         }
       }
     },
+    "Your watch already handled this bolus. Check recent doses before trying again." : {
+      "comment" : "Bolus from the iPhone refused by the watch: it came twice"
+    },
+    "Your watch and iPhone show different times. Check the time settings on both." : {
+      "comment" : "Watch refusal"
+    },
     "Your watch can get readings straight from your %@. This helps when your iPhone is out of reach.\n\nYour watch shows the readings from your iPhone first. If they stop coming, your watch reads the sensor itself. You then see a small watch symbol in the glucose bubble.\n\nTo turn this on or off, open your %@ settings and use “Read on Apple Watch”." : {
       "comment" : "A description of how to enable or disable the \"Read on Apple Watch\" feature for a specific CGM device. The argument is the name of the CGM device.",
+      "extractionState" : "stale",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -439916,7 +439984,20 @@
         }
       }
     },
+    "Your watch can get readings straight from your %@. This helps when your iPhone is out of reach.\n\nYour watch shows the readings from your iPhone first. If they stop coming, your watch reads the sensor itself. You then see a small watch symbol in the glucose bubble.\n\nTrio on Watch needs this. Turn it on before you start Trio on Watch.\n\nTo turn this on or off, open your %@ settings and use “Read on Apple Watch”." : {
+      "comment" : "A description of how to enable \"Read on Apple Watch\" for a specific CGM device. The argument is the name of the CGM device.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your watch can get readings straight from your %1$@. This helps when your iPhone is out of reach.\n\nYour watch shows the readings from your iPhone first. If they stop coming, your watch reads the sensor itself. You then see a small watch symbol in the glucose bubble.\n\nTrio on Watch needs this. Turn it on before you start Trio on Watch.\n\nTo turn this on or off, open your %2$@ settings and use “Read on Apple Watch”."
+          }
+        }
+      }
+    },
     "Your watch can read your %@ by itself when your iPhone is out of reach." : {
+      "extractionState" : "stale",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -440042,24 +440123,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone 不在身邊時，手錶可以自行讀取你的 %@。"
-          }
-        }
-      }
-    },
-    "Your watch already handled this bolus. Check recent doses before trying again." : {
-      "comment" : "Bolus from the iPhone refused by the watch: it came twice"
-    },
-    "Your watch and iPhone show different times. Check the time settings on both." : {
-      "comment" : "Watch refusal"
-    },
-    "Your watch can get readings straight from your %@. This helps when your iPhone is out of reach.\n\nYour watch shows the readings from your iPhone first. If they stop coming, your watch reads the sensor itself. You then see a small watch symbol in the glucose bubble.\n\nTrio on Watch needs this. Turn it on before you start Trio on Watch.\n\nTo turn this on or off, open your %@ settings and use “Read on Apple Watch”." : {
-      "comment" : "A description of how to enable \"Read on Apple Watch\" for a specific CGM device. The argument is the name of the CGM device.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your watch can get readings straight from your %1$@. This helps when your iPhone is out of reach.\n\nYour watch shows the readings from your iPhone first. If they stop coming, your watch reads the sensor itself. You then see a small watch symbol in the glucose bubble.\n\nTrio on Watch needs this. Turn it on before you start Trio on Watch.\n\nTo turn this on or off, open your %2$@ settings and use “Read on Apple Watch”."
           }
         }
       }

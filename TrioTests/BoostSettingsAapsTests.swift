@@ -80,6 +80,7 @@ import Testing
     /// Settings this branch adds to Boost; AAPS has none of them.
     static let branchSettings: Set<String> = [
         "boostOffOnlyWhenAsleep", "boostHealthNightWindow", "boostHealthStepThresholds", "boostHealthHeartRate",
+        "boostLearnedRestingHr",
         "boostPreWorkoutEnabled", "boostPreWorkoutTarget", "boostPreWorkoutLeadMin", "boostPreWorkoutMaxMin",
         "boostActivityTargetsEnabled", "boostActivityTarget", "boostVigorousPct", "boostVigorousTarget",
         "boostStrengthPct", "boostStrengthTarget", "boostCustomActivities"

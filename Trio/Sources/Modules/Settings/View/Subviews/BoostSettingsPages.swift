@@ -395,6 +395,19 @@ struct BoostStepsAndHeartRatePage: View {
                     )
                 }
                 BoostToggleRow(
+                    title: "Learned resting heart rate", info: BoostSettingInfo.learnedRestingHr,
+                    isOn: $state.boostLearnedRestingHr
+                )
+                if state.boostLearnedRestingHr {
+                    let learned = SleepHistoryTracker.aggregate(BoostSleepHistoryStore.load(), localOffsetMs: 0)
+                    learnedHeartRate(
+                        "Awake, for the exercise zones", learned.daytimeHrBpm, nights: learned.daytimeHrSampleCount
+                    )
+                    learnedHeartRate(
+                        "Asleep, for the sleep detection", learned.restingHrBpm, nights: learned.restingHrSampleCount
+                    )
+                }
+                BoostToggleRow(
                     title: "HR integration", info: BoostSettingInfo.hrIntegration, isOn: $state.boostHrIntegrationEnabled
                 )
                 if state.boostHrIntegrationEnabled {
@@ -424,6 +437,15 @@ struct BoostStepsAndHeartRatePage: View {
 
     private func fixedHeartRate(_ title: LocalizedStringResource, _ bpm: Decimal) -> some View {
         BoostFixedRow(title: title, value: String(localized: "\(bpm.formatted()) bpm"), badge: .health)
+    }
+
+    /// The learned value once it is in use, else how many of the nights it needs are recorded.
+    private func learnedHeartRate(_ title: LocalizedStringResource, _ bpm: Int?, nights: Int) -> some View {
+        BoostFixedRow(
+            title: title,
+            value: bpm.map { String(localized: "\($0) bpm, \(nights) nights") }
+                ?? String(localized: "\(nights) of \(SleepHistoryTracker.minSessionsForLearned) nights")
+        )
     }
 
     private var stepsFooter: String {
