@@ -680,12 +680,13 @@ final class BaseAPSManager: APSManager, Injectable {
             let boostEnabled = (boostPrefs?.boostMode ?? .off) != .off
             if boostEnabled {
                 let monitor = boostActivityMonitor
-                await boundedRead("this loop's activity refresh", orElse: (), limit: 5) { finish in
+                let refreshed = await answer(within: 5, else: false) { finish in
                     Task {
                         await monitor?.refresh()
-                        finish(())
+                        finish(true)
                     }
                 }
+                if !refreshed { warning(.loop, "Boost activity refresh took over 5 s; this cycle uses the last snapshot") }
                 // once a day, off the dose path: a month of TDD rows
                 let basalProfile = storage.retrieve(OpenAPS.Settings.basalProfile, as: [BasalProfileEntry].self)
                 Task.detached(priority: .utility) { await BoostInsulinNeed.check(now: now, basalProfile: basalProfile) }

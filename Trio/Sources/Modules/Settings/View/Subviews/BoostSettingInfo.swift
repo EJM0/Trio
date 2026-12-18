@@ -106,7 +106,7 @@ enum BoostSettingInfo {
     static let healthSteps: LocalizedStringResource =
         "From Apple Health, the active, inactive and lie-in steps come from your last 28 days and are worked out again each week."
     static let healthHeartRate: LocalizedStringResource =
-        "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week."
+        "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week. The exercise zones use the resting one only until sleep detection has learned your daytime heart rate."
     static func activitySteps(_ minutes: Int, _ defaultSteps: Int) -> LocalizedStringResource {
         "From this many steps in \(minutes) minutes you count as active. Default: \(defaultSteps)."
     }

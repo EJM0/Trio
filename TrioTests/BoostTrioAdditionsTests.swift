@@ -118,20 +118,11 @@ import Testing
         #expect(merged.map(\.beatsPerMinute) == [60, 62])
     }
 
-    @Test("Heart rate up to 30 min old counts when the last 15 min hold none") func restHrWindow() {
-        let now = 1_800_000_000_000.0
-        #expect(
-            BoostActivitySensor.restHr([hr(20, 50, now: now), hr(4, 60, now: now), hr(2, 70, now: now)], nowMs: now)
-                == (65, 70)
-        )
-        #expect(BoostActivitySensor.restHr([hr(22, 50, now: now)], nowMs: now) == (50, 50))
-        #expect(BoostActivitySensor.restHr([hr(31, 50, now: now)], nowMs: now) == (0, 0))
-    }
-
     @Test("A data gap keeps the last state read from data for two loops, never past what data says") func gapHold() {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
         let inactive = ActivityResult(state: .inactive, profilePercent: 130, targetBgMgdl: nil, exerciseActive: false)
-        let gap = ActivityResult(state: .hrUnavailable, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
+        let gap = ActivityResult(state: .stepsUnknown, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
+        let noHr = ActivityResult(state: .hrUnavailable, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
         let elevated = ActivityResult(state: .hrElevated, profilePercent: 100, targetBgMgdl: nil, exerciseActive: false)
         func held(_ r: ActivityResult, after minutes: Double, raiseAllowed: Bool = true) -> ActivityResult {
             BoostActivitySensor.heldOverGap(
@@ -142,6 +133,7 @@ import Testing
         #expect(held(gap, after: 11) == gap)
         #expect(held(elevated, after: 5) == elevated)
         #expect(held(gap, after: 5, raiseAllowed: false) == gap)
+        #expect(held(noHr, after: 1) == noHr) // a missing heart rate ends the inactivity raise at once
     }
 
     @Test("The Apple Watch's steps dose on a locked iPhone; the pedometer stays logged only") func watchStepsDose() {

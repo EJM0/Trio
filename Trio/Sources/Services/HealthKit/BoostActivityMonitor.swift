@@ -17,7 +17,7 @@ import Swinject
 /// settings tree lands. Sleep + post-exercise are enabled here (they steer V5 conservatively:
 /// no fast-carb overnight, reduced budget post-exercise); both become user settings later.
 protocol BoostActivityMonitor {
-    /// Returns when the snapshot is written. A caller that must not wait bounds it with `boundedRead`.
+    /// Returns when the snapshot is written. A caller that must not wait bounds it with `answer(within:else:_:)`.
     func refresh() async
     func requestAuthorization()
 }

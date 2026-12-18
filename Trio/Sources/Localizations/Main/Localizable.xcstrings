@@ -181324,12 +181324,12 @@
         }
       }
     },
-    "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week." : {
+    "From Apple Health, these come from your last 28 days: the median resting heart rate and the 90th percentile of the daily maxima, worked out again each week. The exercise zones use the resting one only until sleep detection has learned your daytime heart rate." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus Apple Health: Die Werte kommen aus deinen letzten 28 Tagen, der Median des Ruhepulses und das 90. Perzentil der Tageshöchstwerte, jede Woche neu berechnet."
+            "value" : "Aus Apple Health: Die Werte kommen aus deinen letzten 28 Tagen, der Median des Ruhepulses und das 90. Perzentil der Tageshöchstwerte, jede Woche neu berechnet. Die Trainingszonen verwenden den Ruhepuls nur, bis die Schlaferkennung deine Herzfrequenz am Tag gelernt hat."
           }
         }
       }

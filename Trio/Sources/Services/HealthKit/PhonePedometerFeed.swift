@@ -58,7 +58,7 @@ final class PhonePedometerFeed: @unchecked Sendable {
     private static func motionQuery(_ pedometer: CMPedometer) -> Query {
         { from, to in
             guard CMPedometer.isStepCountingAvailable() else { return (nil, "unavailable") }
-            return await boundedRead("pedometer steps", orElse: (nil, "timeout")) { finish in
+            return await answer(within: BoostActivitySensor.readLimit, else: (nil, "timeout")) { finish in
                 pedometer.queryPedometerData(from: from, to: to) { data, error in
                     if let error = error as NSError? {
                         finish((nil, "\(error.domain) \(error.code)"))
