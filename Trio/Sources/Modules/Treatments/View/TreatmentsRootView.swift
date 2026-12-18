@@ -88,47 +88,38 @@ extension Treatments {
             }
         }
 
-        @ViewBuilder private func proteinAndFat() -> some View {
+        private func proteinAndFat() -> some View {
             HStack {
-                VStack(spacing: 2) {
-                    HStack {
-                        Text("Fat")
-                            .onTapGesture { focusedField = .fat }
-                        TextFieldWithToolBar(
-                            text: $state.fat,
-                            placeholder: "0",
-                            keyboardType: .numberPad,
-                            numberFormatter: mealFormatter,
-                            showArrows: true,
-                            previousTextField: { focusedField = previousField(from: .fat) },
-                            nextTextField: { focusedField = nextField(from: .fat) },
-                            unitsText: String(localized: "g", comment: "Units for carbs")
-                        )
-                        .focused($focusedField, equals: .fat)
-                    }
-                    mealExtra(state.meal.fat)
-                }
-
+                macroField("Fat", text: $state.fat, field: .fat, fromMeal: state.meal.fat)
                 Divider().foregroundStyle(.primary).fontWeight(.bold).frame(width: 10)
+                macroField("Protein", text: $state.protein, field: .protein, fromMeal: state.meal.protein)
+            }
+        }
 
-                VStack(spacing: 2) {
-                    HStack {
-                        Text("Protein")
-                            .onTapGesture { focusedField = .protein }
-                        TextFieldWithToolBar(
-                            text: $state.protein,
-                            placeholder: "0",
-                            keyboardType: .numberPad,
-                            numberFormatter: mealFormatter,
-                            showArrows: true,
-                            previousTextField: { focusedField = previousField(from: .protein) },
-                            nextTextField: { focusedField = nextField(from: .protein) },
-                            unitsText: String(localized: "g", comment: "Units for carbs")
-                        )
-                        .focused($focusedField, equals: .protein)
-                    }
-                    mealExtra(state.meal.protein)
+        /// A typed macro, with what the meal adds to it below.
+        private func macroField(
+            _ title: LocalizedStringKey,
+            text: Binding<Decimal>,
+            field: FocusedField,
+            fromMeal: Decimal
+        ) -> some View {
+            VStack(spacing: 2) {
+                HStack {
+                    Text(title)
+                        .onTapGesture { focusedField = field }
+                    TextFieldWithToolBar(
+                        text: text,
+                        placeholder: "0",
+                        keyboardType: .numberPad,
+                        numberFormatter: mealFormatter,
+                        showArrows: true,
+                        previousTextField: { focusedField = previousField(from: field) },
+                        nextTextField: { focusedField = nextField(from: field) },
+                        unitsText: String(localized: "g", comment: "Units for carbs")
+                    )
+                    .focused($focusedField, equals: field)
                 }
+                mealExtra(fromMeal)
             }
         }
 
@@ -226,29 +217,11 @@ extension Treatments {
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         }
 
-        @ViewBuilder private func carbsTextField() -> some View {
-            VStack(spacing: 2) {
-                HStack {
-                    Text("Carbs")
-                        .onTapGesture { focusedField = .carbs }
-                    Spacer()
-                    TextFieldWithToolBar(
-                        text: $state.carbs,
-                        placeholder: "0",
-                        keyboardType: .numberPad,
-                        numberFormatter: mealFormatter,
-                        showArrows: true,
-                        previousTextField: { focusedField = previousField(from: .carbs) },
-                        nextTextField: { focusedField = nextField(from: .carbs) },
-                        unitsText: String(localized: "g", comment: "Units for carbs")
-                    )
-                    .focused($focusedField, equals: .carbs)
-                    .onChange(of: state.carbs) {
-                        handleDebouncedInput()
-                    }
+        private func carbsTextField() -> some View {
+            macroField("Carbs", text: $state.carbs, field: .carbs, fromMeal: state.meal.carbs)
+                .onChange(of: state.carbs) {
+                    handleDebouncedInput()
                 }
-                mealExtra(state.meal.carbs)
-            }
         }
 
         /// Determines the next field to focus on based on the current focused field.
@@ -328,11 +301,7 @@ extension Treatments {
         @ViewBuilder private var mealSearchSection: some View {
             Section {
                 MealSearchBar(query: Bindable(state.meal).searchQuery, isFocused: $isSearchFocused)
-                MealSearchResults(query: state.meal.searchQuery) { item in
-                    state.meal.items.append(item)
-                    state.meal.searchQuery = ""
-                    isSearchFocused = false
-                }
+                MealSearchResults(meal: state.meal, isFocused: $isSearchFocused)
             }.listRowBackground(Color.chart)
         }
 
@@ -342,7 +311,7 @@ extension Treatments {
                 Button {
                     openMealSheet()
                 } label: {
-                    Text("+ \(amount.formatted(.number.precision(.fractionLength(0 ... 1))))" + String(localized: "g"))
+                    Text("+ \(amount.formatted(.macro))" + String(localized: "g"))
                         .font(.footnote)
                         .foregroundStyle(.blue)
                         .frame(maxWidth: .infinity, alignment: .trailing)

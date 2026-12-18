@@ -27,6 +27,14 @@ extension Formatter {
         formatter.maximumFractionDigits = 0
         return formatter
     }()
+
+    /// For fields that edit what `.macro` displays.
+    static let macroInput: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 1
+        return formatter
+    }()
 }
 
 extension Duration {
@@ -132,6 +140,9 @@ extension Decimal {
 extension FormatStyle where Self == Decimal.FormatStyle {
     /// Insulin amounts, exact to the smallest pump step: 0.025 → "0.025", 2 → "2".
     static var insulin: Self { .number.precision(.fractionLength(0 ... 3)).rounded(rule: .toNearestOrAwayFromZero) }
+
+    /// Carbs, fat, protein and food amounts, up to one decimal: 33.3 → "33.3", 60 → "60".
+    static var macro: Self { .number.precision(.fractionLength(0 ... 1)) }
 }
 
 extension JSONDecoder.DateDecodingStrategy {

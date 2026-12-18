@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Presets tab: tap a preset to add it to the meal; create, edit and delete presets.
 struct MealPresetListView: View {
-    @Bindable var meal: MealModel
+    let meal: MealModel
     let showsFatAndProtein: Bool
 
     @Environment(\.managedObjectContext) private var moc
@@ -25,28 +25,9 @@ struct MealPresetListView: View {
     var body: some View {
         List {
             ForEach(presets) { preset in
-                let item = preset.foodItem
-                Button {
-                    withAnimation {
-                        meal.items.append(preset.foodItem)
-                        meal.tab = .meal
-                    }
-                } label: {
-                    HStack(spacing: 12) {
-                        FoodThumbnail(imageData: item.imageData)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.name)
-                                .font(.headline)
-                            Text(item.summary)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                MealPresetRow(preset: preset) { item in
+                    withAnimation { meal.add(item) }
                 }
-                .buttonStyle(.plain)
                 .contextMenu {
                     editButton(for: preset)
                     deleteButton(for: preset)
@@ -86,9 +67,7 @@ struct MealPresetListView: View {
         .sheet(item: $edit) { edit in
             FoodItemEditor(
                 item: edit.preset?.foodItem ?? FoodItem(),
-                title: edit.preset == nil ? String(localized: "New Preset") : String(localized: "Edit Preset"),
-                saveTitle: edit.preset == nil ? String(localized: "Save Preset") : String(localized: "Update Preset"),
-                isPreset: true,
+                mode: edit.preset == nil ? .newPreset : .editPreset,
                 showsFatAndProtein: showsFatAndProtein
             ) { item in
                 (edit.preset ?? MealPresetStored(context: moc)).update(from: item)

@@ -6,17 +6,16 @@ public extension MealPresetStored {
         NSFetchRequest<MealPresetStored>(entityName: "MealPresetStored")
     }
 
-    /// The portion the preset adds, in g or ml (`isMl`). Presets saved before this existed get 100,
-    /// which keeps their totals unchanged now that the macros below are per 100 g/ml.
+    /// The portion the preset adds, in g or ml (`isMl`); 1 when `isPerPortion`.
     @NSManaged var amount: NSDecimalNumber?
-    /// Per 100 g/ml.
+    /// Per 100 g/ml, or per portion when `isPerPortion`. The same goes for `fat` and `protein`.
     @NSManaged var carbs: NSDecimalNumber?
     @NSManaged var dish: String?
-    /// Per 100 g/ml.
     @NSManaged var fat: NSDecimalNumber?
     @NSManaged var imageData: Data?
     @NSManaged var isMl: Bool
-    /// Per 100 g/ml.
+    /// Nil for presets saved before this existed; `MealPresetStored.foodItem` says how those are read.
+    @NSManaged var isPerPortion: NSNumber?
     @NSManaged var protein: NSDecimalNumber?
 }
 

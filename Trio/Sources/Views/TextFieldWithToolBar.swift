@@ -60,6 +60,8 @@ public struct TextFieldWithToolBar: View {
         self.textDidChange = textDidChange
         self.numberFormatter = numberFormatter
         self.numberFormatter.numberStyle = .decimal
+        // The field can't read its own "1,000" back: typing rejects it, which would turn 1000 into 0.
+        self.numberFormatter.usesGroupingSeparator = false
         self.allowDecimalSeparator = allowDecimalSeparator
         self.showArrows = showArrows
         self.previousTextField = previousTextField
@@ -80,6 +82,7 @@ public struct TextFieldWithToolBar: View {
                 .toolbar {
                     if isFocused {
                         ToolbarItemGroup(placement: .keyboard) {
+                            // `.font(nil)`: a font set on the field would otherwise resize these icons too.
                             Button(action: {
                                 localText = ""
                                 text = 0
@@ -88,16 +91,19 @@ public struct TextFieldWithToolBar: View {
                             }) {
                                 Image(systemName: "trash")
                             }
+                            .font(nil)
                             .accessibilityLabel(Text("Clear"))
 
                             if showArrows {
                                 Button(action: { previousTextField?() }) {
                                     Image(systemName: "chevron.up")
                                 }
+                                .font(nil)
                                 .accessibilityLabel(Text("Previous field"))
                                 Button(action: { nextTextField?() }) {
                                     Image(systemName: "chevron.down")
                                 }
+                                .font(nil)
                                 .accessibilityLabel(Text("Next field"))
                             }
 
@@ -107,6 +113,7 @@ public struct TextFieldWithToolBar: View {
                                 Button(action: { isFocused = false }) {
                                     Image(systemName: "keyboard.chevron.compact.down")
                                 }
+                                .font(nil)
                                 .accessibilityLabel(Text("Dismiss keyboard"))
                             }
                         }

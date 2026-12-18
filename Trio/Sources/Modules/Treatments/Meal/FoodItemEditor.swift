@@ -2,16 +2,26 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-#if canImport(ImagePlayground)
-    import ImagePlayground
-#endif
-
 /// Edits a copy of a `FoodItem` and hands it back on save; Cancel simply drops the copy.
 /// Used for meal presets (name and photo editable) and for items already in the meal.
 struct FoodItemEditor: View {
-    let title: String
-    let saveTitle: String
-    let isPreset: Bool
+    enum Mode {
+        case newPreset
+        case editPreset
+        case mealItem
+
+        var isPreset: Bool { self != .mealItem }
+
+        var title: String {
+            switch self {
+            case .newPreset: String(localized: "New Preset")
+            case .editPreset: String(localized: "Edit Preset")
+            case .mealItem: String(localized: "Edit Item")
+            }
+        }
+    }
+
+    let mode: Mode
     let showsFatAndProtein: Bool
     let onSave: (FoodItem) -> Void
 
@@ -30,42 +40,32 @@ struct FoodItemEditor: View {
 
     init(
         item: FoodItem,
-        title: String,
-        saveTitle: String,
-        isPreset: Bool,
+        mode: Mode,
         showsFatAndProtein: Bool,
         onSave: @escaping (FoodItem) -> Void
     ) {
         _draft = State(initialValue: item)
-        self.title = title
-        self.saveTitle = saveTitle
-        self.isPreset = isPreset
+        self.mode = mode
         self.showsFatAndProtein = showsFatAndProtein
         self.onSave = onSave
     }
-
-    private static let formatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = 1
-        // "1,000" would parse back as 1 in the text field, so 1 l never stuck.
-        formatter.usesGroupingSeparator = false
-        return formatter
-    }()
 
     private var trimmedName: String {
         draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var quickPortions: [(label: String, amount: Decimal)] {
-        draft.isMl
-            ? (
-                Locale.current.measurementSystem == .us
-                    // Whole US fluid ounces, stored in ml like every other amount.
-                    ? [("8 fl oz", 237), ("12 fl oz", 355), ("16 fl oz", 473), ("32 fl oz", 946)]
-                    : [("0.25l", 250), ("0.33l", 333), ("0.5l", 500), ("1l", 1000)]
-            )
-            : [("50g", 50), ("100g", 100), ("150g", 150), ("200g", 200)]
+        switch draft.basis {
+        case .grams:
+            [("50g", 50), ("100g", 100), ("150g", 150), ("200g", 200)]
+        case .milliliters:
+            Locale.current.measurementSystem == .us
+                // Whole US fluid ounces, stored in ml like every other amount.
+                ? [("8 fl oz", 237), ("12 fl oz", 355), ("16 fl oz", 473), ("32 fl oz", 946)]
+                : [("0.25l", 250), ("0.33l", 333), ("0.5l", 500), ("1l", 1000)]
+        case .portion:
+            []
+        }
     }
 
     var body: some View {
@@ -74,18 +74,27 @@ struct FoodItemEditor: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     nutrition
-                    portion
-                    saveButton
+                    // A portion has no size to enter.
+                    if draft.basis != .portion {
+                        portion
+                    }
                 }
                 .padding()
             }
             .scrollDismissesKeyboard(.interactively)
             .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
-            .navigationTitle(title)
+            .navigationTitle(mode.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(String(localized: "Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "Save")) {
+                        onSave(draft)
+                        dismiss()
+                    }
+                    .disabled(mode.isPreset && (trimmedName.isEmpty || draft.amount <= 0))
                 }
             }
             .photosPicker(isPresented: $showsPhotoPicker, selection: $photoSelection, matching: .images)
@@ -114,30 +123,16 @@ struct FoodItemEditor: View {
 
     // MARK: - Sections
 
-    private var saveButton: some View {
-        Button {
-            onSave(draft)
-            dismiss()
-        } label: {
-            Label(saveTitle, systemImage: "plus.circle.fill")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(isPreset && trimmedName.isEmpty)
-    }
-
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            if isPreset {
+            if mode.isPreset {
                 photoMenu
             } else {
                 FoodThumbnail(imageData: draft.imageData, size: 70)
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                if isPreset {
+                if mode.isPreset {
                     TextField(String(localized: "Name"), text: $draft.name)
                         .font(.headline)
                         .textFieldStyle(.roundedBorder)
@@ -188,17 +183,27 @@ struct FoodItemEditor: View {
 
     private var nutrition: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(draft.isMl ? "Nutrition (per 100ml)" : "Nutrition (per 100g)")
+            Text("Nutrition")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
 
+            Picker(
+                String(localized: "Nutrition"),
+                selection: Binding(get: { draft.basis }, set: { draft.changeBasis(to: $0) })
+            ) {
+                Text("Per 100 g").tag(FoodItem.Basis.grams)
+                Text("Per 100 ml").tag(FoodItem.Basis.milliliters)
+                Text("Per portion").tag(FoodItem.Basis.portion)
+            }
+            .pickerStyle(.segmented)
+
             VStack(spacing: 0) {
-                macroField(String(localized: "Carbs"), value: $draft.carbsPer100, field: .carbs)
+                macroField(String(localized: "Carbs"), value: $draft.carbsPerBasis, field: .carbs)
                 if showsFatAndProtein {
                     Divider().padding(.leading)
-                    macroField(String(localized: "Fat"), value: $draft.fatPer100, field: .fat)
+                    macroField(String(localized: "Fat"), value: $draft.fatPerBasis, field: .fat)
                     Divider().padding(.leading)
-                    macroField(String(localized: "Protein"), value: $draft.proteinPer100, field: .protein)
+                    macroField(String(localized: "Protein"), value: $draft.proteinPerBasis, field: .protein)
                 }
             }
             .background(Color.chart, in: RoundedRectangle(cornerRadius: 12))
@@ -212,7 +217,7 @@ struct FoodItemEditor: View {
             TextFieldWithToolBar(
                 text: value,
                 placeholder: "0",
-                numberFormatter: Self.formatter,
+                numberFormatter: Formatter.macroInput,
                 unitsText: String(localized: "g", comment: "Units for carbs"),
                 cursorAtEnd: true
             )
@@ -225,29 +230,20 @@ struct FoodItemEditor: View {
 
     private var portion: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Amount you're eating")
+            Text(mode.isPreset ? "Default portion" : "Amount you're eating")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 12) {
-                TextFieldWithToolBar(
-                    text: $draft.amount,
-                    placeholder: "0",
-                    numberFormatter: Self.formatter,
-                    unitsText: draft.unit,
-                    cursorAtEnd: true
-                )
-                .font(.title2.weight(.semibold))
-                .padding()
-                .background(Color.chart, in: RoundedRectangle(cornerRadius: 12))
-
-                Picker(String(localized: "Unit"), selection: $draft.isMl) {
-                    Text("g").tag(false)
-                    Text("ml").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 100)
-            }
+            TextFieldWithToolBar(
+                text: $draft.amount,
+                placeholder: "0",
+                numberFormatter: Formatter.macroInput,
+                unitsText: draft.basis.unit,
+                cursorAtEnd: true
+            )
+            .font(.title2.weight(.semibold))
+            .padding()
+            .background(Color.chart, in: RoundedRectangle(cornerRadius: 12))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -268,83 +264,9 @@ struct FoodItemEditor: View {
                 .padding(.vertical, 4)
             }
 
-            Text("Total \(draft.carbs.formatted(.number.precision(.fractionLength(0 ... 1)))) g carbs")
+            Text("Total \(draft.carbs.formatted(.macro)) g carbs")
                 .font(.footnote)
                 .foregroundStyle(.blue)
         }
-    }
-}
-
-// MARK: - Camera
-
-struct CameraPicker: UIViewControllerRepresentable {
-    let onImage: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: CameraPicker
-        init(_ parent: CameraPicker) { self.parent = parent }
-
-        func imagePickerController(
-            _: UIImagePickerController,
-            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-        ) {
-            if let image = info[.originalImage] as? UIImage {
-                parent.onImage(image)
-            }
-            parent.dismiss()
-        }
-
-        func imagePickerControllerDidCancel(_: UIImagePickerController) {
-            parent.dismiss()
-        }
-    }
-}
-
-// MARK: - Image Playground
-
-/// Image Playground needs iOS 18.1 and Apple Intelligence; elsewhere the menu entry is absent.
-enum MealPhotoGeneration {
-    static var isAvailable: Bool {
-        #if canImport(ImagePlayground)
-            if #available(iOS 18.1, *) {
-                return ImagePlaygroundViewController.isAvailable
-            }
-        #endif
-        return false
-    }
-}
-
-/// A modifier because `.imagePlaygroundSheet` is iOS 18.1+ and the deployment target is lower.
-struct MealPhotoGenerationSheet: ViewModifier {
-    @Binding var isPresented: Bool
-    let concept: String
-    let onImage: (UIImage) -> Void
-
-    func body(content: Content) -> some View {
-        #if canImport(ImagePlayground)
-            if #available(iOS 18.1, *) {
-                content.imagePlaygroundSheet(isPresented: $isPresented, concept: concept) { url in
-                    if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
-                        onImage(image)
-                    }
-                }
-            } else {
-                content
-            }
-        #else
-            content
-        #endif
     }
 }

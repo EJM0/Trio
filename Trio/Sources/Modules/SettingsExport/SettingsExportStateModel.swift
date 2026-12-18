@@ -1267,66 +1267,37 @@ extension SettingsExport {
                         let request: NSFetchRequest<MealPresetStored> = MealPresetStored.fetchRequest()
                         let mealPresets = try self.viewContext.fetch(request)
 
-                        return mealPresets.map { preset -> (
-                            dish: String,
-                            amount: Decimal?,
-                            isMl: Bool,
-                            carbs: Decimal?,
-                            fat: Decimal?,
-                            protein: Decimal?
-                        ) in
-                            (
-                                dish: preset.dish ?? "Unknown Meal",
-                                amount: preset.amount?.decimalValue,
-                                isMl: preset.isMl,
-                                carbs: preset.carbs?.decimalValue,
-                                fat: preset.fat?.decimalValue,
-                                protein: preset.protein?.decimalValue
-                            )
-                        }
+                        return mealPresets.map(\.foodItem)
                     }
 
                     debug(.settings, "Exporting \(mealPresetData.count) meal presets")
 
                     if !mealPresetData.isEmpty {
                         for mealPreset in mealPresetData {
-                            // Carbs, fat and protein below are per 100 g/ml of this amount.
-                            if let amount = mealPreset.amount {
+                            let dish = mealPreset.name.isEmpty ? "Unknown Meal" : mealPreset.name
+
+                            // With an amount, carbs, fat and protein below are per 100 g/ml. Without, per portion.
+                            if mealPreset.basis != .portion {
                                 addSetting(
                                     category: presetsCategory,
-                                    subcategory: mealPreset.dish,
+                                    subcategory: dish,
                                     name: "Amount",
-                                    value: String(describing: amount),
-                                    unit: mealPreset.isMl ? String(localized: "ml") : String(localized: "g")
+                                    value: String(describing: mealPreset.amount),
+                                    unit: mealPreset.basis.unit
                                 )
                             }
 
-                            if let carbs = mealPreset.carbs, carbs > 0 {
+                            let macros = [
+                                ("Carbs", mealPreset.carbsPerBasis),
+                                ("Fat", mealPreset.fatPerBasis),
+                                ("Protein", mealPreset.proteinPerBasis)
+                            ]
+                            for (name, value) in macros where value > 0 {
                                 addSetting(
                                     category: presetsCategory,
-                                    subcategory: mealPreset.dish,
-                                    name: "Carbs",
-                                    value: String(describing: carbs),
-                                    unit: String(localized: "g", comment: "Units for carbs")
-                                )
-                            }
-
-                            if let fat = mealPreset.fat, fat > 0 {
-                                addSetting(
-                                    category: presetsCategory,
-                                    subcategory: mealPreset.dish,
-                                    name: "Fat",
-                                    value: String(describing: fat),
-                                    unit: String(localized: "g", comment: "Units for carbs")
-                                )
-                            }
-
-                            if let protein = mealPreset.protein, protein > 0 {
-                                addSetting(
-                                    category: presetsCategory,
-                                    subcategory: mealPreset.dish,
-                                    name: "Protein",
-                                    value: String(describing: protein),
+                                    subcategory: dish,
+                                    name: name,
+                                    value: String(describing: value),
                                     unit: String(localized: "g", comment: "Units for carbs")
                                 )
                             }

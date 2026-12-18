@@ -3,48 +3,82 @@ import UIKit
 
 /// One food in the meal being entered, or the draft a meal preset is edited as.
 ///
-/// Macros are per 100 g (or 100 ml when `isMl`); `amount` is the portion in the same unit.
+/// Macros are per `basis`; `amount` is in g, ml or portions to match.
 struct FoodItem: Identifiable, Equatable {
+    /// What the macros refer to.
+    enum Basis: CaseIterable {
+        // ponytail: g and ml are treated 1:1, add a density per item if anyone logs oil by weight
+        case grams
+        case milliliters
+        case portion
+
+        /// The `amount` the macros are given for.
+        var amount: Decimal { self == .portion ? 1 : 100 }
+
+        var unit: String {
+            switch self {
+            case .grams: String(localized: "g")
+            case .milliliters: String(localized: "ml")
+            case .portion: "×"
+            }
+        }
+    }
+
     let id: UUID
     var name: String
     /// JPEG, already downscaled by `FoodItem.imageData(from:)`.
     var imageData: Data?
-    // ponytail: g and ml are treated 1:1, add a density per item if anyone logs oil by weight
-    var isMl: Bool
-    var carbsPer100: Decimal
-    var fatPer100: Decimal
-    var proteinPer100: Decimal
+    /// Change it with `changeBasis(to:)`, which keeps the total.
+    private(set) var basis: Basis
+    var carbsPerBasis: Decimal
+    var fatPerBasis: Decimal
+    var proteinPerBasis: Decimal
     var amount: Decimal
-    /// What one portion is, for the row's portion stepper. Nil hides the stepper.
-    var servingSize: Decimal?
+    /// The `amount` one portion is, for the row's portion stepper.
+    private(set) var servingSize: Decimal
 
+    /// `amount` defaults to what the macros are given for, so it adds exactly those.
     init(
         id: UUID = UUID(),
         name: String = "",
         imageData: Data? = nil,
-        isMl: Bool = false,
-        carbsPer100: Decimal = 0,
-        fatPer100: Decimal = 0,
-        proteinPer100: Decimal = 0,
-        amount: Decimal = 100,
-        servingSize: Decimal? = nil
+        basis: Basis = .grams,
+        carbsPerBasis: Decimal = 0,
+        fatPerBasis: Decimal = 0,
+        proteinPerBasis: Decimal = 0,
+        amount: Decimal? = nil
     ) {
         self.id = id
         self.name = name
         self.imageData = imageData
-        self.isMl = isMl
-        self.carbsPer100 = carbsPer100
-        self.fatPer100 = fatPer100
-        self.proteinPer100 = proteinPer100
-        self.amount = amount
-        self.servingSize = servingSize
+        self.basis = basis
+        self.carbsPerBasis = carbsPerBasis
+        self.fatPerBasis = fatPerBasis
+        self.proteinPerBasis = proteinPerBasis
+        self.amount = amount ?? basis.amount
+        servingSize = self.amount
     }
 
-    var carbs: Decimal { carbsPer100 * amount / 100 }
-    var fat: Decimal { fatPer100 * amount / 100 }
-    var protein: Decimal { proteinPer100 * amount / 100 }
+    var carbs: Decimal { carbsPerBasis * amount / basis.amount }
+    var fat: Decimal { fatPerBasis * amount / basis.amount }
+    var protein: Decimal { proteinPerBasis * amount / basis.amount }
 
-    var unit: String { isMl ? String(localized: "ml") : String(localized: "g") }
+    /// How many portions `amount` is: 130 g of a 100 g portion is 1.3.
+    var portions: Decimal { servingSize > 0 ? amount / servingSize : 0 }
+
+    /// Switching to or from portions turns the current total into the new macros, so the item
+    /// never adds a different number of carbs because of the switch.
+    mutating func changeBasis(to newBasis: Basis) {
+        guard newBasis != basis else { return }
+        if newBasis == .portion || basis == .portion {
+            if amount > 0 {
+                (carbsPerBasis, fatPerBasis, proteinPerBasis) = (carbs, fat, protein)
+            }
+            amount = newBasis.amount
+            servingSize = newBasis.amount
+        }
+        basis = newBasis
+    }
 
     /// Downscales to at most 512 px and encodes once, so saving a preset again does not
     /// recompress an image that did not change.
@@ -62,44 +96,34 @@ struct FoodItem: Identifiable, Equatable {
 }
 
 extension MealPresetStored {
+    /// Presets from before `isPerPortion` existed hold the totals of one portion. They have no
+    /// portion size (nil, or the model's default of 100), so reading them per portion adds what they always did.
+    private var basis: FoodItem.Basis {
+        let isPerPortion = isPerPortion?.boolValue ?? (!isMl && (amount?.decimalValue ?? 100) == 100)
+        return isPerPortion ? .portion : isMl ? .milliliters : .grams
+    }
+
     /// A new item each time (fresh id), so the same preset can be in the meal twice.
     var foodItem: FoodItem {
-        let portion = amount?.decimalValue ?? 100
-        return FoodItem(
+        FoodItem(
             name: dish ?? "",
             imageData: imageData,
-            isMl: isMl,
-            carbsPer100: carbs?.decimalValue ?? 0,
-            fatPer100: fat?.decimalValue ?? 0,
-            proteinPer100: protein?.decimalValue ?? 0,
-            amount: portion,
-            servingSize: portion
+            basis: basis,
+            carbsPerBasis: carbs?.decimalValue ?? 0,
+            fatPerBasis: fat?.decimalValue ?? 0,
+            proteinPerBasis: protein?.decimalValue ?? 0,
+            amount: basis == .portion ? nil : amount?.decimalValue
         )
     }
 
     func update(from item: FoodItem) {
         dish = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
         imageData = item.imageData
-        isMl = item.isMl
-        carbs = item.carbsPer100 as NSDecimalNumber
-        fat = item.fatPer100 as NSDecimalNumber
-        protein = item.proteinPer100 as NSDecimalNumber
+        isMl = item.basis == .milliliters
+        isPerPortion = NSNumber(value: item.basis == .portion)
+        carbs = item.carbsPerBasis as NSDecimalNumber
+        fat = item.fatPerBasis as NSDecimalNumber
+        protein = item.proteinPerBasis as NSDecimalNumber
         amount = item.amount as NSDecimalNumber
     }
-}
-
-/// The meal being put together on the Treatments screen, shared with the meal sheet.
-@Observable final class MealModel {
-    enum Tab: Hashable {
-        case meal
-        case presets
-    }
-
-    var items: [FoodItem] = []
-    var searchQuery = ""
-    var tab: Tab = .meal
-
-    var carbs: Decimal { items.reduce(0) { $0 + $1.carbs } }
-    var fat: Decimal { items.reduce(0) { $0 + $1.fat } }
-    var protein: Decimal { items.reduce(0) { $0 + $1.protein } }
 }

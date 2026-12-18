@@ -45,50 +45,32 @@ struct MealSearchBar: View {
     }
 }
 
-/// Saved meal presets whose name matches `query`, as list rows. Tapping one hands back a new
-/// `FoodItem` for it.
+/// Saved meal presets whose name matches the meal's search, as list rows. Tapping one adds it to the meal.
 struct MealSearchResults: View {
-    let query: String
-    let onSelect: (FoodItem) -> Void
+    let meal: MealModel
+    var isFocused: FocusState<Bool>.Binding
 
     @FetchRequest(
         entity: MealPresetStored.entity(),
         sortDescriptors: [NSSortDescriptor(key: "dish", ascending: true)]
     ) private var presets: FetchedResults<MealPresetStored>
 
+    private var query: String { meal.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var matches: [MealPresetStored] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
         return presets.filter { ($0.dish ?? "").localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
         ForEach(matches) { preset in
-            let item = preset.foodItem
-            Button { onSelect(preset.foodItem) } label: {
-                HStack(spacing: 12) {
-                    FoodThumbnail(imageData: item.imageData, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                        Text(item.summary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.blue)
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
+            MealPresetRow(preset: preset) { item in
+                meal.add(item)
+                isFocused.wrappedValue = false
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Add \(item.name)"))
         }
 
-        if matches.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if matches.isEmpty, !query.isEmpty {
             Text("No matching presets")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -96,35 +78,41 @@ struct MealSearchResults: View {
     }
 }
 
-/// A food's photo, or a fork-and-knife placeholder.
-struct FoodThumbnail: View {
-    let imageData: Data?
-    var size: CGFloat = 56
+/// A saved preset in the search results or the Presets tab. Tapping it hands back a new `FoodItem` for it.
+struct MealPresetRow: View {
+    @ObservedObject var preset: MealPresetStored
+    let onAdd: (FoodItem) -> Void
 
     var body: some View {
-        Group {
-            if let imageData, let image = UIImage(data: imageData) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Color.secondary.opacity(0.2)
-                    .overlay(
-                        Image(systemName: "fork.knife")
-                            .foregroundStyle(.secondary)
-                    )
+        let item = preset.foodItem
+        Button { onAdd(preset.foodItem) } label: {
+            HStack(spacing: 12) {
+                FoodThumbnail(imageData: item.imageData)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                    Text(item.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "plus.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.blue)
             }
+            .contentShape(Rectangle())
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size / 4.5, style: .continuous))
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Add \(item.name)"))
+        .accessibilityValue(item.summary)
     }
 }
 
 extension FoodItem {
-    /// "333 ml · 33.3 g carbs": the portion and what it adds.
+    /// "333 ml · 33.3 g carbs": the portion and what it adds. Just the carbs when a portion has no size.
     var summary: String {
-        let amount = amount.formatted(.number.precision(.fractionLength(0 ... 1)))
-        let carbs = carbs.formatted(.number.precision(.fractionLength(0 ... 1)))
-        return "\(amount) \(unit) · \(carbs) \(String(localized: "g carbs"))"
+        let carbs = "\(carbs.formatted(.macro)) \(String(localized: "g carbs"))"
+        return basis == .portion ? carbs : "\(amount.formatted(.macro)) \(basis.unit) · \(carbs)"
     }
 }

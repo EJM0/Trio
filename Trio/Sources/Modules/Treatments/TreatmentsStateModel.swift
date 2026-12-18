@@ -107,8 +107,10 @@ extension Treatments {
         /// Foods added from meal presets. Their macros count on top of what is typed above.
         let meal = MealModel()
         var totalCarbs: Decimal { carbs + meal.carbs }
-        var totalFat: Decimal { fat + meal.fat }
-        var totalProtein: Decimal { protein + meal.protein }
+        // Without FPU conversion, fat and protein are not shown, and storing them would still
+        // create carb equivalents.
+        var totalFat: Decimal { fat + (useFPUconversion ? meal.fat : 0) }
+        var totalProtein: Decimal { protein + (useFPUconversion ? meal.protein : 0) }
 
         var date = Date()
         let defaultDate = Date()
