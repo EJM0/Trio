@@ -342,7 +342,7 @@ struct TrioOnWatchSheet: View {
                             }
                             Button(String(localized: "Cancel"), role: .cancel) {}
                         } message: {
-                            Text(TrioOnWatchPhoneStatus.takeBackMessage(status.takeBackContext, patch: status.pumpIsPatch))
+                            Text(TrioOnWatchPhoneStatus.takeBackMessage(status.takeBackContext, kind: status.pumpKind))
                         }
                     }
                 }
@@ -350,39 +350,47 @@ struct TrioOnWatchSheet: View {
                 if status.offersUsePod {
                     Section {
                         Button(
-                            status
-                                .pumpIsPatch ?
-                                String(localized: "Use the Patch on This iPhone", comment: "Trio on Watch sheet button") :
-                                String(localized: "Use the Pod on This iPhone", comment: "Trio on Watch sheet button")
+                            status.pumpKind.text(
+                                pod: String(localized: "Use the Pod on This iPhone", comment: "Trio on Watch sheet button"),
+                                patch: String(localized: "Use the Patch on This iPhone", comment: "Trio on Watch sheet button"),
+                                pump: String(localized: "Use the Pump on This iPhone", comment: "Trio on Watch sheet button")
+                            )
                         ) {
                             showingUsePod = true
                         }
                         .confirmationDialog(
-                            status.pumpIsPatch ? String(
-                                localized: "Use the Patch on This iPhone?",
-                                comment: "Confirmation title"
-                            ) : String(localized: "Use the Pod on This iPhone?", comment: "Confirmation title"),
+                            status.pumpKind.text(
+                                pod: String(localized: "Use the Pod on This iPhone?", comment: "Confirmation title"),
+                                patch: String(localized: "Use the Patch on This iPhone?", comment: "Confirmation title"),
+                                pump: String(localized: "Use the Pump on This iPhone?", comment: "Confirmation title")
+                            ),
                             isPresented: $showingUsePod,
                             titleVisibility: .visible
                         ) {
                             Button(
-                                status
-                                    .pumpIsPatch ? String(
-                                        localized: "Use the Patch on This iPhone",
-                                        comment: "Confirmation button"
-                                    ) :
-                                    String(localized: "Use the Pod on This iPhone", comment: "Confirmation button")
+                                status.pumpKind.text(
+                                    pod: String(localized: "Use the Pod on This iPhone", comment: "Confirmation button"),
+                                    patch: String(localized: "Use the Patch on This iPhone", comment: "Confirmation button"),
+                                    pump: String(localized: "Use the Pump on This iPhone", comment: "Confirmation button")
+                                )
                             ) {
                                 Task { await model.usePodOnThisPhone() }
                             }
                             Button(String(localized: "Cancel"), role: .cancel) {}
                         } message: {
-                            Text(status.pumpIsPatch ? String(
-                                localized: "Only do this if no other device should control this patch. If another device still runs it, stop Trio there first: with a patch, that device may not notice right away.",
-                                comment: "Use the patch on this iPhone confirmation message"
-                            ) : String(
-                                localized: "Only do this if no other device should control this pod. If another device still runs it, it stops when it next reaches your pod.",
-                                comment: "Use the pod on this iPhone confirmation message"
+                            Text(status.pumpKind.text(
+                                pod: String(
+                                    localized: "Only do this if no other device should control this pod. If another device still runs it, it stops when it next reaches your pod.",
+                                    comment: "Use the pod on this iPhone confirmation message"
+                                ),
+                                patch: String(
+                                    localized: "Only do this if no other device should control this patch. If another device still runs it, stop Trio there first: with a patch, that device may not notice right away.",
+                                    comment: "Use the patch on this iPhone confirmation message"
+                                ),
+                                pump: String(
+                                    localized: "Only do this if no other device should control this pump. If another device still runs it, stop Trio there first: that device may not notice right away.",
+                                    comment: "Use the pump on this iPhone confirmation message"
+                                )
                             ))
                         }
                     } footer: {
@@ -393,24 +401,30 @@ struct TrioOnWatchSheet: View {
                 if status.offersDiscard {
                     Section {
                         Button(
-                            status.pumpIsPatch ?
-                                String(localized: "Discard Patch", comment: "Trio on Watch sheet button") :
-                                String(localized: "Discard Pod", comment: "Trio on Watch sheet button"),
+                            status.pumpKind.text(
+                                pod: String(localized: "Discard Pod", comment: "Trio on Watch sheet button"),
+                                patch: String(localized: "Discard Patch", comment: "Trio on Watch sheet button"),
+                                pump: String(localized: "Discard Pump", comment: "Trio on Watch sheet button")
+                            ),
                             role: .destructive
                         ) {
                             showingDiscard = true
                         }
                         .confirmationDialog(
-                            status.pumpIsPatch ?
-                                String(localized: "Discard Patch?", comment: "Confirmation title") :
-                                String(localized: "Discard Pod?", comment: "Confirmation title"),
+                            status.pumpKind.text(
+                                pod: String(localized: "Discard Pod?", comment: "Confirmation title"),
+                                patch: String(localized: "Discard Patch?", comment: "Confirmation title"),
+                                pump: String(localized: "Discard Pump?", comment: "Confirmation title")
+                            ),
                             isPresented: $showingDiscard,
                             titleVisibility: .visible
                         ) {
                             Button(
-                                status.pumpIsPatch ?
-                                    String(localized: "Discard Patch", comment: "Confirmation button") :
-                                    String(localized: "Discard Pod", comment: "Confirmation button"),
+                                status.pumpKind.text(
+                                    pod: String(localized: "Discard Pod", comment: "Confirmation button"),
+                                    patch: String(localized: "Discard Patch", comment: "Confirmation button"),
+                                    pump: String(localized: "Discard Pump", comment: "Confirmation button")
+                                ),
                                 role: .destructive
                             ) {
                                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -418,21 +432,35 @@ struct TrioOnWatchSheet: View {
                             }
                             Button(String(localized: "Cancel"), role: .cancel) {}
                         } message: {
-                            Text(status.pumpIsPatch ? String(
-                                localized: "Only do this if your patch has stopped working or is already off your body. This iPhone stops using it without reaching it, so you can start a new patch.",
-                                comment: "Discard patch confirmation message"
-                            ) : String(
-                                localized: "Only do this if your pod has stopped working or is already off your body. This iPhone stops using it without reaching it, so you can start a new pod.",
-                                comment: "Discard pod confirmation message"
+                            Text(status.pumpKind.text(
+                                pod: String(
+                                    localized: "Only do this if your pod has stopped working or is already off your body. This iPhone stops using it without reaching it, so you can start a new pod.",
+                                    comment: "Discard pod confirmation message"
+                                ),
+                                patch: String(
+                                    localized: "Only do this if your patch has stopped working or is already off your body. This iPhone stops using it without reaching it, so you can start a new patch.",
+                                    comment: "Discard patch confirmation message"
+                                ),
+                                pump: String(
+                                    localized: "Only do this if your pump has stopped working. This iPhone stops using it without reaching it, so you can set up your pump again.",
+                                    comment: "Discard pump confirmation message"
+                                )
                             ))
                         }
                     } footer: {
-                        Text(status.pumpIsPatch ? String(
-                            localized: "If your patch has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
-                            comment: "Trio on Watch sheet footer under Discard Patch"
-                        ) : String(
-                            localized: "If your pod has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
-                            comment: "Trio on Watch sheet footer under Discard Pod"
+                        Text(status.pumpKind.text(
+                            pod: String(
+                                localized: "If your pod has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
+                                comment: "Trio on Watch sheet footer under Discard Pod"
+                            ),
+                            patch: String(
+                                localized: "If your patch has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
+                                comment: "Trio on Watch sheet footer under Discard Patch"
+                            ),
+                            pump: String(
+                                localized: "If your pump has stopped working, your iPhone cannot take it back. Discard it to set it up again.",
+                                comment: "Trio on Watch sheet footer under Discard Pump"
+                            )
                         ))
                     }
                 }
@@ -589,14 +617,21 @@ enum TrioOnWatchPhoneFixtureDialog {
     }
 
     /// What the watch's own Start screen discloses; this Start doesn't show it.
-    static func confirmationText(patch: Bool) -> String {
+    static func confirmationText(kind: WatchLoanPumpKind) -> String {
         [
-            patch ? String(
-                localized: "Check that your patch and sensor don't end soon.",
-                comment: "Drag-to-watch Start confirmation"
-            ) : String(
-                localized: "Check that your pod and sensor don't end soon.",
-                comment: "Drag-to-watch Start confirmation"
+            kind.text(
+                pod: String(
+                    localized: "Check that your pod and sensor don't end soon.",
+                    comment: "Drag-to-watch Start confirmation"
+                ),
+                patch: String(
+                    localized: "Check that your patch and sensor don't end soon.",
+                    comment: "Drag-to-watch Start confirmation"
+                ),
+                pump: String(
+                    localized: "Check that your pump has enough insulin and battery, and that your sensor doesn't end soon.",
+                    comment: "Drag-to-watch Start confirmation"
+                )
             ),
             String(
                 localized: "On your watch, Trio's alarms may only tap your wrist when Silent Mode or a Focus is on. Keep your watch on and notifications allowed.",
@@ -621,7 +656,7 @@ enum TrioOnWatchPhoneFixtureDialog {
                 answer: answer,
                 phase: model.status.phase,
                 elapsed: Date().timeIntervalSince(droppedAt),
-                patch: model.status.pumpIsPatch
+                kind: model.status.pumpKind
             )
             if step != .handOff(stage) {
                 withAnimation(.spring(duration: 0.45)) { step = .handOff(stage) }
@@ -800,7 +835,7 @@ struct TrioOnWatchStartOverlay<Ring: View>: View {
     }
 
     private func detail(_ stage: TrioOnWatchPhoneStart.Stage) -> String {
-        let patch = model.status.pumpIsPatch
+        let kind = model.status.pumpKind
         switch stage {
         case .handingOver:
             return String(localized: "Keep your iPhone and watch close.", comment: "Drag-to-watch Start: in progress")
@@ -810,12 +845,19 @@ struct TrioOnWatchStartOverlay<Ring: View>: View {
                 comment: "Drag-to-watch Start: no confirmation yet"
             )
         case .done:
-            return patch ? String(
-                localized: "It has your patch now and loops with its own sensor readings, the first within 5 minutes.",
-                comment: "Drag-to-watch Start: done"
-            ) : String(
-                localized: "It has your pod now and loops with its own sensor readings, the first within 5 minutes.",
-                comment: "Drag-to-watch Start: done"
+            return kind.text(
+                pod: String(
+                    localized: "It has your pod now and loops with its own sensor readings, the first within 5 minutes.",
+                    comment: "Drag-to-watch Start: done"
+                ),
+                patch: String(
+                    localized: "It has your patch now and loops with its own sensor readings, the first within 5 minutes.",
+                    comment: "Drag-to-watch Start: done"
+                ),
+                pump: String(
+                    localized: "It has your pump now and loops with its own sensor readings, the first within 5 minutes.",
+                    comment: "Drag-to-watch Start: done"
+                )
             )
         case let .failed(text):
             return text
@@ -902,27 +944,35 @@ struct TrioOnWatchFaceCard: View {
 extension TrioOnWatchPhoneStatus {
     /// Why this iPhone sends the pump nothing while it is home.
     var refusedFooter: String {
-        switch (podReleasedAtHome, pumpIsPatch) {
-        case (true, true):
-            return String(
-                localized: "Your patch was handed off and not taken back, so this iPhone isn't sending it commands.",
-                comment: "Trio on Watch sheet footer for a patch released at home"
-            )
-        case (true, false):
-            return String(
-                localized: "Your pod was handed off and not taken back, so this iPhone isn't sending it commands.",
-                comment: "Trio on Watch sheet footer for a pod released at home"
-            )
-        case (false, true):
-            return String(
-                localized: "Another device used your patch, so this iPhone stopped sending it commands.",
-                comment: "Trio on Watch sheet footer for a refused patch"
-            )
-        case (false, false):
-            return String(
-                localized: "Another device used your pod, so this iPhone stopped sending it commands.",
-                comment: "Trio on Watch sheet footer for a refused pod"
+        if podReleasedAtHome {
+            return pumpKind.text(
+                pod: String(
+                    localized: "Your pod was handed off and not taken back, so this iPhone isn't sending it commands.",
+                    comment: "Trio on Watch sheet footer for a pod released at home"
+                ),
+                patch: String(
+                    localized: "Your patch was handed off and not taken back, so this iPhone isn't sending it commands.",
+                    comment: "Trio on Watch sheet footer for a patch released at home"
+                ),
+                pump: String(
+                    localized: "Your pump was handed off and not taken back, so this iPhone isn't sending it commands.",
+                    comment: "Trio on Watch sheet footer for a pump released at home"
+                )
             )
         }
+        return pumpKind.text(
+            pod: String(
+                localized: "Another device used your pod, so this iPhone stopped sending it commands.",
+                comment: "Trio on Watch sheet footer for a refused pod"
+            ),
+            patch: String(
+                localized: "Another device used your patch, so this iPhone stopped sending it commands.",
+                comment: "Trio on Watch sheet footer for a refused patch"
+            ),
+            pump: String(
+                localized: "Another device used your pump, so this iPhone stopped sending it commands.",
+                comment: "Trio on Watch sheet footer for a refused pump"
+            )
+        )
     }
 }
