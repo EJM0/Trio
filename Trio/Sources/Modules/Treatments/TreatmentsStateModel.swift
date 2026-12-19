@@ -121,6 +121,8 @@ extension Treatments {
         var summary: String = ""
 
         var externalInsulin: Bool = false
+        /// Trio on Watch runs: the watch holds the pump, so a bolus or carbs go to it.
+        var watchHasPump = false
         var showInfo: Bool = false
         var glucoseFromPersistence: [GlucoseStored] = []
         /// Most recent reading. This model fetches glucose sorted `ascending: false`, so the
@@ -517,6 +519,10 @@ extension Treatments {
 
                 let leadTime = TimeInterval(Double(mealTimeReminderMinutes) * 60)
 
+                if watchHasPump {
+                    return await sendToWatch(reminderArmed: reminderArmed, leadTime: leadTime)
+                }
+
                 if isCarbsPresent || isFatPresent || isProteinPresent {
                     await saveMeal(reminderArmed: reminderArmed)
                 }
@@ -562,6 +568,45 @@ extension Treatments {
                     return hideModal()
                 }
             }
+        }
+
+        // MARK: - Trio on Watch
+
+        /// The watch checks the bolus again and gives it with the carbs in one step, so no SMB runs in between.
+        private func sendToWatch(reminderArmed: Bool, leadTime: TimeInterval) async {
+            let units = min(amount, maxBolus)
+            let grams = min(carbs, maxCarbs)
+            let treatment: WatchLoanTreatment
+            if units > 0 {
+                do {
+                    guard try await unlockmanager.unlock() else { return hideModal() }
+                } catch {
+                    warning(.bolus, "Authentication for bolus failed", error: error)
+                    return await MainActor.run {
+                        self.showDeterminationFailureAlert = true
+                        self.determinationFailureMessage = parseAuthenticationError(from: error)
+                    }
+                }
+                treatment = .bolus(units: units, carbs: grams)
+            } else if grams > 0 {
+                treatment = .carbs(grams: grams, at: date)
+            } else {
+                return hideModal()
+            }
+            await MainActor.run { self.isAwaitingDeterminationResult = true }
+            let result = await resolver?.resolve(WatchLoanCoordinator.self)?.relay(treatment) ?? .notSent
+            guard result == .answered(.done) else {
+                return await MainActor.run {
+                    self.isAwaitingDeterminationResult = false
+                    self.showDeterminationFailureAlert = true
+                    self.determinationFailureMessage = result.text(for: treatment)
+                }
+            }
+            if reminderArmed {
+                await mealTimeReminderService.scheduleEatReminder(after: leadTime, carbs: grams, bolusAmount: units)
+            }
+            await MainActor.run { self.isAwaitingDeterminationResult = false }
+            hideModal()
         }
 
         // MARK: - Insulin

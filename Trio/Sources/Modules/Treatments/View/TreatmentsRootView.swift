@@ -20,7 +20,6 @@ extension Treatments {
         @State var state = StateModel()
 
         @State private var showPresetSheet = false
-        @State private var watchHasPump = false
         @State private var autofocus: Bool = true
         @State private var calculatorDetent = PresentationDetent.large
         @State private var pushed: Bool = false
@@ -413,10 +412,12 @@ extension Treatments {
                 mealTimeReminderRow()
             }
 
-            HStack {
-                Text("External Insulin")
-                Spacer()
-                Toggle("", isOn: $state.externalInsulin).toggleStyle(CheckboxToggleStyle())
+            if !state.watchHasPump {
+                HStack {
+                    Text("External Insulin")
+                    Spacer()
+                    Toggle("", isOn: $state.externalInsulin).toggleStyle(CheckboxToggleStyle())
+                }
             }
         }
 
@@ -425,106 +426,100 @@ extension Treatments {
                 VStack {
                     ScrollViewReader { proxy in
                         List {
-                            // the phone's forecast and recommendation are stale while the watch doses (G-M9)
-                            if !watchHasPump {
+                            // the phone's forecast is stale while the watch doses (G-M9)
+                            if state.watchHasPump {
+                                TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.treatments)
+                            } else {
                                 Section {
                                     ForecastChart(state: state)
                                         .padding(.vertical)
                                 }.listRowBackground(Color.chart)
-
-                                Section {
-                                    carbsTextField()
-                                        .id(FocusedField.carbs)
-
-                                    if state.useFPUconversion {
-                                        proteinAndFat()
-                                            .id(FocusedField.fat)
-
-                                        if showFatProteinOrderBanner {
-                                            HStack {
-                                                Image(systemName: "arrow.left.arrow.right")
-                                                Text("The order of Fat and Protein inputs has changed.").font(.callout)
-                                                Spacer()
-                                                Button {
-                                                    PropertyPersistentFlags.shared.hasSeenFatProteinOrderChange = true
-                                                    withAnimation { showFatProteinOrderBanner = false }
-                                                } label: {
-                                                    Image(systemName: "xmark.circle.fill")
-                                                }
-                                                .buttonStyle(.plain)
-                                                .accessibilityLabel(Text("Dismiss"))
-                                            }
-                                            .listRowBackground(Color.orange.opacity(0.75))
-                                            .transition(.opacity)
-                                        }
-                                    }
-
-                                    // Time
-                                    HStack {
-                                        // Semi-hacky workaround to make sure the List renders the horizontal divider properly between the `Time` and `Note` rows within the Section
-                                        HStack {
-                                            Text("")
-                                            Image(systemName: "clock").padding(.leading, -7)
-                                        }
-
-                                        Spacer()
-                                        if !pushed {
-                                            Button {
-                                                pushed = true
-                                            } label: { Text("Now") }.buttonStyle(.borderless).foregroundColor(.secondary)
-                                                .padding(.trailing, 5)
-                                        } else {
-                                            Button { state.date = state.date.addingTimeInterval(-15.minutes.timeInterval) }
-                                            label: { Image(systemName: "minus.circle") }.tint(.blue).buttonStyle(.borderless)
-                                                .accessibilityLabel(Text("15 minutes earlier"))
-
-                                            DatePicker(
-                                                "Time",
-                                                selection: $state.date,
-                                                displayedComponents: [.hourAndMinute]
-                                            ).controlSize(.mini)
-                                                .labelsHidden()
-                                                .onChange(of: state.date) { _, _ in
-                                                    // Trigger simulation when date changes to update forecasts for backdated carbs
-                                                    Task {
-                                                        // `updateForecasts()` does update the `simulatedDetermination` of type `Determination?` var on the main thread, so I can use this to pass its cob value into the bolus calc manager
-                                                        await state.updateForecasts()
-                                                        state.insulinCalculated = await state.calculateInsulin()
-                                                    }
-                                                }
-                                            Button {
-                                                state.date = state.date.addingTimeInterval(15.minutes.timeInterval)
-                                            }
-                                            label: { Image(systemName: "plus.circle") }.tint(.blue).buttonStyle(.borderless)
-                                                .accessibilityLabel(Text("15 minutes later"))
-                                        }
-                                    }
-
-                                    // Notes
-                                    HStack {
-                                        Image(systemName: "square.and.pencil")
-                                        TextFieldWithToolBarString(
-                                            text: $state.note,
-                                            placeholder: String(localized: "Note..."),
-                                            maxLength: 25
-                                        )
-                                    }
-                                }.listRowBackground(Color.chart)
-
-                                Section {
-                                    bolusSection
-                                }.listRowBackground(Color.chart)
-
-                                treatmentButton
-                            } else {
-                                TrioOnWatchTreatmentSection(
-                                    maxBolus: state.maxBolus,
-                                    maxCarbs: state.maxCarbs,
-                                    roundBolus: { state.apsManager.roundBolus(amount: $0) },
-                                    unlock: { try await state.unlockmanager.unlock() },
-                                    relay: { await resolver.resolve(WatchLoanCoordinator.self)!.relay($0) }
-                                )
                             }
+
+                            Section {
+                                carbsTextField()
+                                    .id(FocusedField.carbs)
+
+                                if state.useFPUconversion, !state.watchHasPump {
+                                    proteinAndFat()
+                                        .id(FocusedField.fat)
+
+                                    if showFatProteinOrderBanner {
+                                        HStack {
+                                            Image(systemName: "arrow.left.arrow.right")
+                                            Text("The order of Fat and Protein inputs has changed.").font(.callout)
+                                            Spacer()
+                                            Button {
+                                                PropertyPersistentFlags.shared.hasSeenFatProteinOrderChange = true
+                                                withAnimation { showFatProteinOrderBanner = false }
+                                            } label: {
+                                                Image(systemName: "xmark.circle.fill")
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel(Text("Dismiss"))
+                                        }
+                                        .listRowBackground(Color.orange.opacity(0.75))
+                                        .transition(.opacity)
+                                    }
+                                }
+
+                                // Time
+                                HStack {
+                                    // Semi-hacky workaround to make sure the List renders the horizontal divider properly between the `Time` and `Note` rows within the Section
+                                    HStack {
+                                        Text("")
+                                        Image(systemName: "clock").padding(.leading, -7)
+                                    }
+
+                                    Spacer()
+                                    if !pushed {
+                                        Button {
+                                            pushed = true
+                                        } label: { Text("Now") }.buttonStyle(.borderless).foregroundColor(.secondary)
+                                            .padding(.trailing, 5)
+                                    } else {
+                                        Button { state.date = state.date.addingTimeInterval(-15.minutes.timeInterval) }
+                                        label: { Image(systemName: "minus.circle") }.tint(.blue).buttonStyle(.borderless)
+                                            .accessibilityLabel(Text("15 minutes earlier"))
+
+                                        DatePicker(
+                                            "Time",
+                                            selection: $state.date,
+                                            displayedComponents: [.hourAndMinute]
+                                        ).controlSize(.mini)
+                                            .labelsHidden()
+                                            .onChange(of: state.date) { _, _ in
+                                                // Trigger simulation when date changes to update forecasts for backdated carbs
+                                                Task {
+                                                    // `updateForecasts()` does update the `simulatedDetermination` of type `Determination?` var on the main thread, so I can use this to pass its cob value into the bolus calc manager
+                                                    await state.updateForecasts()
+                                                    state.insulinCalculated = await state.calculateInsulin()
+                                                }
+                                            }
+                                        Button {
+                                            state.date = state.date.addingTimeInterval(15.minutes.timeInterval)
+                                        }
+                                        label: { Image(systemName: "plus.circle") }.tint(.blue).buttonStyle(.borderless)
+                                            .accessibilityLabel(Text("15 minutes later"))
+                                    }
+                                }
+
+                                // Notes
+                                HStack {
+                                    Image(systemName: "square.and.pencil")
+                                    TextFieldWithToolBarString(
+                                        text: $state.note,
+                                        placeholder: String(localized: "Note..."),
+                                        maxLength: 25
+                                    )
+                                }
+                            }.listRowBackground(Color.chart)
+
+                            Section {
+                                bolusSection
+                            }.listRowBackground(Color.chart)
+
+                            treatmentButton
                         }
                         .listSectionSpacing(sectionSpacing)
                         // iOS's default on iPhone; iPhone Duo defaults to 0, which put the first row under the sheet's bar
@@ -583,9 +578,9 @@ extension Treatments {
                 }
             })
             .onAppear {
-                watchHasPump = resolver.resolve(WatchLoanGate.self)?.phoneMayCommandPump == false
+                state.watchHasPump = resolver.resolve(WatchLoanGate.self)?.phoneMayCommandPump == false
                 #if DEBUG
-                    if TrioOnWatchPhoneFixture.showsBlockedNotes { watchHasPump = true }
+                    if TrioOnWatchPhoneFixture.showsBlockedNotes { state.watchHasPump = true }
                 #endif
                 configureView {
                     state.isActive = true
@@ -870,7 +865,7 @@ extension Treatments {
         }
 
         private var disableTaskButton: Bool {
-            watchHasPump || bolusInProgressForEntry || state.addButtonPressed || limitExceeded
+            bolusInProgressForEntry || state.addButtonPressed || limitExceeded
         }
     }
 

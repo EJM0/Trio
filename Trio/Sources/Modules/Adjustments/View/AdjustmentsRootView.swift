@@ -7,7 +7,7 @@ extension Adjustments {
         let resolver: Resolver
         @State var state = StateModel()
         @State var isEditing = false
-        @State private var watchHasPump = false
+        @State var watchHasPump = false
         @State var showOverrideCreationSheet = false
         @State var showTempTargetCreationSheet = false
         @State var showingDetail = false
@@ -57,31 +57,12 @@ extension Adjustments {
                     List {
                         if watchHasPump {
                             TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.adjustments)
-                            switch state.selectedTab {
-                            case .overrides:
-                                TrioOnWatchPresetSection(
-                                    kind: .override,
-                                    presets: state.overridePresets.compactMap { preset in
-                                        preset.id.map { ($0, preset.name ?? "") }
-                                    },
-                                    relay: relayToWatch
-                                )
-                            case .tempTargets:
-                                TrioOnWatchPresetSection(
-                                    kind: .tempTarget,
-                                    presets: state.tempTargetPresets.compactMap { preset in
-                                        preset.id.map { ($0.uuidString, preset.name ?? "") }
-                                    },
-                                    relay: relayToWatch
-                                )
-                            }
                         }
                         Group {
                             switch state.selectedTab {
                             case .overrides: overrides()
                             case .tempTargets: tempTargets() }
                         }
-                        .disabled(watchHasPump)
                     }
                     .scrollContentBackground(.hidden)
                     .background(appState.trioBackgroundColor(for: colorScheme))
@@ -189,7 +170,7 @@ extension Adjustments {
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
                                 if watchHasPump {
-                                    watchResult = await relayToWatch(.cancelOverride).text(for: .cancelOverride)
+                                    watchResult = await relayToWatch(.cancelOverride).failureText(for: .cancelOverride)
                                     return
                                 }
                                 // Save cancelled Override in OverrideRunStored Entity
@@ -208,7 +189,7 @@ extension Adjustments {
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
                                 if watchHasPump {
-                                    watchResult = await relayToWatch(.cancelTempTarget).text(for: .cancelTempTarget)
+                                    watchResult = await relayToWatch(.cancelTempTarget).failureText(for: .cancelTempTarget)
                                     return
                                 }
                                 // Save cancelled Temp Targets in TempTargetRunStored Entity
@@ -417,10 +398,23 @@ extension Adjustments.RootView: View {
         await resolver.resolve(WatchLoanCoordinator.self)!.relay(treatment)
     }
 
+    private func startOnWatch(_ kind: WatchLoanAdjustmentChange.Kind, presetID: String?) async {
+        let treatment = WatchLoanTreatment.startAdjustment(kind, presetID: presetID ?? "")
+        let result = await relayToWatch(treatment)
+        await MainActor.run {
+            state.shouldDisplayPresetStartConfirmDialog = false
+            pendingPresetActivation = nil
+            watchResult = result.failureText(for: treatment)
+        }
+    }
+
     func activatePreset(_ activation: PendingPresetActivation) {
         Task {
             switch activation {
             case let .override(objectID, presetID, _):
+                if watchHasPump {
+                    return await startOnWatch(.override, presetID: presetID)
+                }
                 await state.enactOverridePreset(withID: objectID)
 
                 await MainActor.run {
@@ -436,6 +430,9 @@ extension Adjustments.RootView: View {
                 }
 
             case let .tempTarget(objectID, presetID, _):
+                if watchHasPump {
+                    return await startOnWatch(.tempTarget, presetID: presetID)
+                }
                 await state.enactTempTargetPreset(withID: objectID)
 
                 await MainActor.run {

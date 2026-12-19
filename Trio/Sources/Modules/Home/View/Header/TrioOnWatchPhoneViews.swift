@@ -49,6 +49,13 @@ struct TrioOnWatchBlockedNote: View {
         .listRowBackground(Color.chart)
     }
 
+    static var treatments: String {
+        String(
+            localized: "Your watch checks and gives the bolus, and saves the carbs. Fat, protein, and insulin from a pen or syringe have to wait until you end Trio on Watch.",
+            comment: "Note on Treatments during Trio on Watch"
+        )
+    }
+
     static var adjustments: String {
         String(
             localized: "Starting a preset or stopping sends it to your watch. New or changed overrides and temp targets have to wait until you end Trio on Watch.",
@@ -64,168 +71,17 @@ struct TrioOnWatchBlockedNote: View {
     }
 }
 
-/// Carbs and a bolus entered on this iPhone, sent to the watch that holds the pump. The watch runs its own checks.
-struct TrioOnWatchTreatmentSection: View {
-    let maxBolus: Decimal
-    let maxCarbs: Decimal
-    let roundBolus: (Decimal) -> Decimal
-    let unlock: () async throws -> Bool
-    let relay: (WatchLoanTreatment) async -> WatchLoanCoordinator.TreatmentRelayResult
-
-    @State private var carbs: Decimal = 0
-    @State private var insulin: Decimal = 0
-    @State private var isSending = false
-    @State private var result: String?
-
-    private static let carbsFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.maximumIntegerDigits = 3
-        formatter.maximumFractionDigits = 0
-        return formatter
-    }()
-
-    private static let insulinFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.maximumIntegerDigits = 2
-        formatter.maximumFractionDigits = 3
-        return formatter
-    }()
-
-    private var isOverLimit: Bool { insulin > maxBolus || carbs > maxCarbs }
-
-    var body: some View {
-        Section {
-            HStack {
-                Text("Carbs")
-                Spacer()
-                TextFieldWithToolBar(
-                    text: $carbs,
-                    placeholder: "0",
-                    keyboardType: .numberPad,
-                    numberFormatter: Self.carbsFormatter,
-                    unitsText: String(localized: "g", comment: "Units for carbs")
-                )
-            }
-            HStack {
-                Text("Bolus")
-                Spacer()
-                TextFieldWithToolBar(
-                    text: $insulin,
-                    placeholder: "0",
-                    maxLength: 5,
-                    numberFormatter: Self.insulinFormatter,
-                    unitsText: String(localized: "U", comment: "Units for bolus amount")
-                )
-            }
-        } header: {
-            Text(String(localized: "Send to Apple Watch", comment: "Treatments during Trio on Watch: section header"))
-        } footer: {
-            Text(isOverLimit ? String(
-                localized: "This is more than your max bolus or max carbs.",
-                comment: "Treatments during Trio on Watch: over a limit"
-            ) : String(
-                localized: "Your watch checks the bolus against your limits and its own insulin on board before giving it. Your iPhone cannot suggest a bolus while your watch is in control.",
-                comment: "Treatments during Trio on Watch: footer"
-            ))
-        }
-        .listRowBackground(Color.chart)
-
-        Section {
-            Button {
-                Task { await send() }
-            } label: {
-                Text(isSending ? String(
-                    localized: "Sending to Apple Watch…",
-                    comment: "Treatments during Trio on Watch: button while waiting"
-                ) : String(localized: "Send to Apple Watch", comment: "Treatments during Trio on Watch: button"))
-                    .frame(maxWidth: .infinity)
-            }
-            .disabled(isSending || isOverLimit || (carbs <= 0 && insulin <= 0))
-            if let result {
-                Text(result).accessibilityAddTraits(.updatesFrequently)
-            }
-        }
-        .listRowBackground(Color.chart)
-    }
-
-    private func send() async {
-        let units = insulin > 0 ? roundBolus(insulin) : 0
-        let grams = carbs
-        let treatment: WatchLoanTreatment = units > 0 ? .bolus(units: units, carbs: grams) : .carbs(grams: grams, at: Date())
-        if units > 0 {
-            do {
-                guard try await unlock() else { return }
-            } catch {
-                warning(.bolus, "Authentication for a bolus sent to Apple Watch failed", error: error)
-                return
-            }
-        }
-        isSending = true
-        result = nil
-        let outcome = await relay(treatment)
-        isSending = false
-        result = outcome.text(for: treatment)
-        switch outcome {
-        case .notSent: break
-        case .answered(.refused):
-            // the watch may have saved the carbs of a refused meal bolus; its answer says so
-            carbs = 0
-        case .answered,
-             .noAnswer:
-            // never sent twice: the watch's records tell what happened
-            carbs = 0
-            insulin = 0
-        }
-    }
-}
-
-/// Presets started on the watch from this iPhone. The watch knows only the presets that existed when Trio on Watch started.
-struct TrioOnWatchPresetSection: View {
-    let kind: WatchLoanAdjustmentChange.Kind
-    let presets: [(id: String, name: String)]
-    let relay: (WatchLoanTreatment) async -> WatchLoanCoordinator.TreatmentRelayResult
-
-    @State private var sendingID: String?
-    @State private var result: String?
-
-    var body: some View {
-        Section {
-            ForEach(presets, id: \.id) { preset in
-                Button {
-                    Task {
-                        sendingID = preset.id
-                        result = nil
-                        let treatment = WatchLoanTreatment.startAdjustment(kind, presetID: preset.id)
-                        result = await relay(treatment).text(for: treatment)
-                        sendingID = nil
-                    }
-                } label: {
-                    HStack {
-                        Text(preset.name)
-                        Spacer()
-                        if sendingID == preset.id { ProgressView() }
-                    }
-                }
-                .disabled(sendingID != nil)
-            }
-            if let result {
-                Text(result).foregroundStyle(.secondary)
-            }
-        } header: {
-            Text(String(localized: "Start on Apple Watch", comment: "Adjustments during Trio on Watch: section header"))
-        }
-        .listRowBackground(Color.chart)
-    }
-}
-
 extension WatchLoanCoordinator.TreatmentRelayResult {
+    /// Nil once the watch did it, so success needs no alert.
+    func failureText(for treatment: WatchLoanTreatment) -> String? {
+        self == .answered(.done) ? nil : text(for: treatment)
+    }
+
     func text(for treatment: WatchLoanTreatment) -> String {
         switch self {
         case .notSent:
             return String(
-                localized: "Apple Watch cannot be reached or is not in control. Nothing was sent.",
+                localized: "Apple Watch is not in control. Nothing was sent.",
                 comment: "Trio on Watch: a request from iPhone was not sent"
             )
         case .answered(.done):
@@ -239,7 +95,7 @@ extension WatchLoanCoordinator.TreatmentRelayResult {
             )
         case .noAnswer where treatment.isLiveOnly:
             return String(
-                localized: "Not confirmed. Check your watch before trying again.",
+                localized: "Not confirmed yet. Check your watch before trying again.",
                 comment: "Trio on Watch: no answer to a bolus, suspend or resume from iPhone"
             )
         case .noAnswer:

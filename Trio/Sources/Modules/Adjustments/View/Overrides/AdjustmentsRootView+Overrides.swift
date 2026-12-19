@@ -22,11 +22,12 @@ extension Adjustments.RootView {
                     requestOverridePresetActivation(preset)
                 }
                 .contextMenu {
-                    actionButtonsForOverrides(for: preset)
+                    if !watchHasPump { actionButtonsForOverrides(for: preset) }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    actionButtonsForOverrides(for: preset, deleteRole: nil)
+                    if !watchHasPump { actionButtonsForOverrides(for: preset, deleteRole: nil) }
                 }
+                .moveDisabled(watchHasPump)
             }
             .onMove(perform: state.reorderOverride)
             .listRowBackground(Color.chart)
