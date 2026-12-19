@@ -141,7 +141,8 @@ import Testing
             .resume
         ]
         var kinds = treatments.map {
-            WatchLoanMessage.Kind.treatmentRequest(WatchLoanTreatmentRequest(requestID: F.requestA, issuedAt: F.now, treatment: $0))
+            WatchLoanMessage.Kind
+                .treatmentRequest(WatchLoanTreatmentRequest(requestID: F.requestA, issuedAt: F.now, treatment: $0))
         }
         kinds += [WatchLoanTreatmentOutcome.done, .refused(reason: "A bolus was given in the last few minutes."), .unconfirmed]
             .map { .treatmentResult(requestID: F.requestA, outcome: $0) }
@@ -156,7 +157,9 @@ import Testing
         }
     }
 
-    @Test("Bolus, suspend and resume are live-only and valid 30 s either way; adjustments 5 min; carbs always") func treatmentLifetime() {
+    @Test(
+        "Bolus, suspend and resume are live-only and valid 30 s either way; adjustments 5 min; carbs always"
+    ) func treatmentLifetime() {
         func request(_ treatment: WatchLoanTreatment) -> WatchLoanTreatmentRequest {
             WatchLoanTreatmentRequest(requestID: F.requestA, issuedAt: F.now, treatment: treatment)
         }
