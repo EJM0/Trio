@@ -91,6 +91,8 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     private(set) var logShipments = 0
     var tempTargetPresets: [WatchLoanSnapshot.TempTargetPreset] = []
     var overridePresets: [WatchLoanSnapshot.OverridePreset] = []
+    /// The grant's glucose smoothing, with the phone's raw window and the UKF's learned state.
+    var smootherState: UnscentedKalmanFilter.PersistedState?
     private(set) var adopted = 0
     private(set) var restored = 0
     private(set) var doubles: [LoanPumpDouble] = []
@@ -266,6 +268,13 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         )
         snapshot.tempTargetPresets = tempTargetPresets
         snapshot.overridePresets = overridePresets
+        if let smootherState {
+            snapshot.smoothGlucose = true
+            snapshot.smoothingWindow = oref.glucose.compactMap { reading in
+                UUID(uuidString: reading.id).map { .init(id: $0, date: reading.dateString, glucose: Int16(reading.sgv ?? 0)) }
+            }
+            snapshot.smootherState = smootherState
+        }
         return snapshot
     }
 
@@ -1264,6 +1273,22 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             return
         }
         #expect(world.violations.isEmpty)
+    }
+
+    @Test("The watch's UKF continues the phone's learning and sends what it learned back") func smootherLearning() async throws {
+        let world = LoanFixture()
+        let grant = UnscentedKalmanFilter.PersistedState(
+            learnedR: UnscentedKalmanFilter().persistedState.learnedR,
+            lastProcessedTimestamp: Int64(world.clock.addingTimeInterval(-120).timeIntervalSince1970 * 1000),
+            sensorSessionId: 7
+        )
+        world.smootherState = grant
+        try await world.startLoan(glucose: 120)
+        await world.reading(124)
+        await world.reading(131)
+        let sent = try #require(world.transport.batches.last?.smootherState)
+        #expect(sent.sensorSessionId == 7, "no learning reset: one learner across both devices")
+        #expect(sent.lastProcessedTimestamp > grant.lastProcessedTimestamp)
     }
 
     @Test("A snooze from the iPhone lengthens the watch's own and never shortens it") func phoneSnooze() async throws {

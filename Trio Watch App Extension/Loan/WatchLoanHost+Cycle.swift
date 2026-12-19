@@ -643,6 +643,7 @@ extension WatchLoanHost {
             var batch = try await WatchLoanFiles.io { try records.nextBatch(epoch: epoch, now: now) }
             batch.lastLoopAt = cycleInfo.lastConfirmedCycleAt
             batch.loopStatus = loopStatusForPhone()
+            batch.smootherState = smootherState
             let data = try batch.encoded()
             env.transport.send([WatchLoanWireKey.records: data])
             batchesSent += 1

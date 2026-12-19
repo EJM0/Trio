@@ -144,6 +144,12 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
 
     @ObservationIgnored private var smoother: (requestID: UUID, filter: WatchGlucoseSmoother)?
 
+    /// What the UKF for this loan learned, for the phone to continue from.
+    var smootherState: UnscentedKalmanFilter.PersistedState? {
+        guard let smoother, smoother.requestID == snapshot?.requestID else { return nil }
+        return smoother.filter.state
+    }
+
     /// The UKF for `snapshot`'s loan. Its learned state is saved after each run, so a relaunch keeps it.
     func glucoseSmoother(for snapshot: WatchLoanSnapshot) -> WatchGlucoseSmoother {
         if let smoother, smoother.requestID == snapshot.requestID { return smoother.filter }

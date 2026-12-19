@@ -363,6 +363,8 @@ final class WatchGlucoseSmoother {
         self.learned = learned
     }
 
+    var state: UnscentedKalmanFilter.PersistedState { filter.persistedState }
+
     /// Smoothed values by reading ID for `window`, oldest first.
     func values(_ window: [(id: String, date: Date, glucose: Int16)]) -> [String: Decimal] {
         guard let newestID = window.last?.id else { return [:] }

@@ -205,6 +205,27 @@ import Testing
         #expect(watch.glucose.first?.sgv != 190)
     }
 
+    @Test("After a loan the phone continues from the watch's learning, unless it saw a newer reading itself") func smootherHandBack() {
+        BaseFetchGlucoseManager.resetSharedSmoother()
+        let grant = BaseFetchGlucoseManager.smootherState()
+        let watch = UnscentedKalmanFilter.PersistedState(
+            learnedR: grant.learnedR * 2,
+            lastProcessedTimestamp: 1_800_000_000_000,
+            sensorSessionId: grant.sensorSessionId + 1
+        )
+        BaseFetchGlucoseManager.adoptSmootherState(watch)
+        #expect(BaseFetchGlucoseManager.smootherState() == watch)
+
+        let older = UnscentedKalmanFilter.PersistedState(
+            learnedR: grant.learnedR,
+            lastProcessedTimestamp: watch.lastProcessedTimestamp - 300_000,
+            sensorSessionId: grant.sensorSessionId
+        )
+        BaseFetchGlucoseManager.adoptSmootherState(older)
+        #expect(BaseFetchGlucoseManager.smootherState() == watch)
+        BaseFetchGlucoseManager.resetSharedSmoother()
+    }
+
     // MARK: - TDD sufficiency
 
     @Test(

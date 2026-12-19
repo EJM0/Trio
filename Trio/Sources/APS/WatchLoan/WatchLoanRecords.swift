@@ -72,6 +72,8 @@ struct WatchLoanRecordBatch: Codable {
     var tddRows: [OrefInputs.TDDRow]? = nil
     /// The watch's latest loop and pump readings, for the phone's Home. Nil from a watch build that doesn't send them.
     var loopStatus: WatchLoanLoopStatus? = nil
+    /// The watch's UKF learned state, so the phone continues from it after the loan. Nil when the watch didn't smooth.
+    var smootherState: UnscentedKalmanFilter.PersistedState? = nil
 
     /// Mutable doses would be purged by the phone driver's next pending report, and a dose without
     /// a sync identifier can't be merged twice safely.

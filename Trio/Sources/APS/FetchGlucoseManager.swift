@@ -621,6 +621,21 @@ extension BaseFetchGlucoseManager {
         didRestoreUkfState = true
     }
 
+    /// The watch's learned state from a loan, taken when it saw a newer reading than this phone did, so one learner
+    /// carries on across the devices.
+    static func adoptSmootherState(_ state: UnscentedKalmanFilter.PersistedState) {
+        smootherLock.lock()
+        defer { smootherLock.unlock() }
+        restoreUkfStateOnce()
+        guard state.lastProcessedTimestamp > sharedSmoother.persistedState.lastProcessedTimestamp else { return }
+        // a fresh instance, as after a restart: the innovation windows are from before the loan
+        sharedSmoother = makeSharedSmoother()
+        sharedSmoother.restore(state)
+        if let encoded = try? JSONEncoder().encode(state) {
+            UserDefaults.standard.set(encoded, forKey: ukfStateKey)
+        }
+    }
+
     /// The UKF's learned state, for a watch loan to start from.
     static func smootherState() -> UnscentedKalmanFilter.PersistedState {
         smootherLock.lock()

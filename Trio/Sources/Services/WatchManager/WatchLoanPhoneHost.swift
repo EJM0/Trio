@@ -313,6 +313,10 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
 
         try await storeTDDRows(batch.tddRows ?? [])
 
+        if let smootherState = batch.smootherState {
+            BaseFetchGlucoseManager.adoptSmootherState(smootherState)
+        }
+
         await applyAdjustmentChanges(batch.adjustmentChanges ?? [])
     }
 
