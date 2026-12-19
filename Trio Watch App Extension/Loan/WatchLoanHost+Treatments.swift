@@ -128,7 +128,8 @@ extension WatchLoanHost {
             now: now,
             currentTemp: currentTemp(pump.status.basalDeliveryState, now: now),
             autosens: cycleInfo.autosens,
-            microBolusAllowed: false
+            microBolusAllowed: false,
+            smoother: glucoseSmoother(for: snapshot)
         )
         inputs.autosens = inputs.autosens ?? lastOutputs?.autosens
         let currentIOB = try? await Self.runOref(inputs).iob.first?.iob

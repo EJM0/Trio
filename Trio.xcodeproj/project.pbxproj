@@ -10,6 +10,9 @@
 		AC0F1A2B3C4D5E6F70819201 /* InMemoryGlucoseValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819202 /* InMemoryGlucoseValue.swift */; };
 		AC0F1A2B3C4D5E6F70819203 /* UnscentedKalmanFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819204 /* UnscentedKalmanFilter.swift */; };
 		AC0F1A2B3C4D5E6F70819206 /* GlucoseBucketing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819205 /* GlucoseBucketing.swift */; };
+		AC0F1A2B3C4D5E6F70819209 /* InMemoryGlucoseValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819202 /* InMemoryGlucoseValue.swift */; };
+		AC0F1A2B3C4D5E6F7081920A /* UnscentedKalmanFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819204 /* UnscentedKalmanFilter.swift */; };
+		AC0F1A2B3C4D5E6F7081920B /* GlucoseBucketing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819205 /* GlucoseBucketing.swift */; };
 		AC0F1A2B3C4D5E6F70819208 /* ExponentialSmoother.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0F1A2B3C4D5E6F70819207 /* ExponentialSmoother.swift */; };
 		FD68FB4294135040E1542686 /* G6SensorKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; };
 		78F625B565146CAE75D4DE0E /* G6SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = F982169B11CCA602150B4E5D /* G6SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -410,6 +413,7 @@
 				Sources/APS/OpenAPSSwift/Profile/Targets.swift,
 				Sources/APS/OpenAPSSwift/Utils/JavascriptOptional.swift,
 				Sources/APS/Storage/ScheduledBasalInference.swift,
+				"Sources/APS/UnscentedKalmanFilter+Rows.swift",
 				Sources/APS/WatchLoan/LoopGlucoseGuard.swift,
 				Sources/APS/WatchLoan/WatchLoan.swift,
 				Sources/APS/WatchLoan/WatchLoanAudit.swift,
@@ -1186,6 +1190,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AC0F1A2B3C4D5E6F70819209 /* InMemoryGlucoseValue.swift in Sources */,
+				AC0F1A2B3C4D5E6F7081920A /* UnscentedKalmanFilter.swift in Sources */,
+				AC0F1A2B3C4D5E6F7081920B /* GlucoseBucketing.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

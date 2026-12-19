@@ -207,7 +207,8 @@ extension WatchLoanHost {
             now: now,
             currentTemp: currentTemp(pump.status.basalDeliveryState, now: now),
             autosens: cycleInfo.autosens,
-            microBolusAllowed: microBolusAllowed
+            microBolusAllowed: microBolusAllowed,
+            smoother: glucoseSmoother(for: snapshot)
         )
         // the phone books today's insulin before each determination
         let tdd = WatchLoopInputs.tddRow(inputs, roundToSupportedBasalRate: pump.roundToSupportedBasalRate)

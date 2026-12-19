@@ -142,6 +142,27 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         snapshot?.versions.pumpManager == "Medtrum"
     }
 
+    @ObservationIgnored private var smoother: (requestID: UUID, filter: WatchGlucoseSmoother)?
+
+    /// The UKF for `snapshot`'s loan. Its learned state is saved after each run, so a relaunch keeps it.
+    func glucoseSmoother(for snapshot: WatchLoanSnapshot) -> WatchGlucoseSmoother {
+        if let smoother, smoother.requestID == snapshot.requestID { return smoother.filter }
+        struct Saved: Codable {
+            var requestID: UUID
+            var state: UnscentedKalmanFilter.PersistedState
+        }
+        let key = "trio.loan.smoother"
+        let saved = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        let requestID = snapshot.requestID
+        let filter = WatchGlucoseSmoother(
+            state: saved?.requestID == requestID ? saved?.state : snapshot.smootherState
+        ) { state in
+            UserDefaults.standard.set(try? JSONEncoder().encode(Saved(requestID: requestID, state: state)), forKey: key)
+        }
+        smoother = (requestID, filter)
+        return filter
+    }
+
     /// Commands written down before they were sent, until each outcome is known. Never overwritten: each command adds one.
     @ObservationIgnored var intents: [WatchDoseIntent] = []
     @ObservationIgnored var cycleInfo = WatchLoanCycleInfo()

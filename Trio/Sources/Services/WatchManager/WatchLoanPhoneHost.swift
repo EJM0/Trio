@@ -189,6 +189,7 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             sensorEndsAt: Self.readingsEndAt(cgm),
             smoothGlucose: settings.smoothGlucose,
             smoothingWindow: settings.smoothGlucose ? try await fetchGlucoseManager.smoothingWindow() : [],
+            smootherState: settings.smoothGlucose ? BaseFetchGlucoseManager.smootherState() : nil,
             tempTargetPresets: try await tempTargetPresets(),
             overridePresets: try await overridePresets()
         )

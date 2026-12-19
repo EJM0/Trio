@@ -160,6 +160,9 @@ import Testing
             object.direction = "Flat"
             try context.save()
         }
+        // the grant carries the UKF's learned state from before the new reading
+        BaseFetchGlucoseManager.resetSharedSmoother()
+        let smootherState = BaseFetchGlucoseManager.smootherState()
         try await BaseFetchGlucoseManager.smoothStoredGlucose(context: context, now: later)
         let rounding = WatchLoopInputsParityTests.rounding
         let phone = try await context.perform {
@@ -174,18 +177,21 @@ import Testing
         var snapshot = WatchLoopInputsParityTests.snapshot(phoneInputs)
         snapshot.smoothGlucose = true
         snapshot.smoothingWindow = WatchLoopInputsParityTests.rawWindow(scenario)
+        snapshot.smootherState = smootherState
+        let received = try WatchLoopInputsParityTests.overTheWire(snapshot)
         var records = WatchLoopRecords()
         records.glucose = [OrefInputs.bloodGlucose(
             id: newID, date: newDate, glucose: 190, smoothedGlucose: nil, isManual: false, direction: "Flat",
             shouldSmoothGlucose: false, roundingBehavior: rounding
         )]
         let watch = WatchLoopInputs.orefInputs(
-            snapshot: try WatchLoopInputsParityTests.overTheWire(snapshot),
+            snapshot: received,
             records: records,
             now: later,
             currentTemp: scenario.currentTemp,
             autosens: nil,
-            microBolusAllowed: true
+            microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: received.smootherState)
         )
 
         let encoder = JSONEncoder()
