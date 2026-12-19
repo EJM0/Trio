@@ -59,6 +59,27 @@ extension BaseWatchManager: WatchLoanTransport {
         }
     }
 
+    func sendUrgent(_ payload: [String: Any]) {
+        guard let session, session.activationState == .activated else {
+            warning(.watch, "Watch loan message not sent: no active watch session")
+            return
+        }
+        // a complication transfer wakes the watch app; a plain one waits for its next wake
+        let queue = {
+            if session.isComplicationEnabled, session.remainingComplicationUserInfoTransfers > 0 {
+                _ = session.transferCurrentComplicationUserInfo(payload)
+            } else {
+                _ = session.transferUserInfo(payload)
+            }
+        }
+        guard session.isReachable else { return queue() }
+        // the receiver drops duplicates, so a retry after a failed live send is safe
+        session.sendMessage(payload, replyHandler: nil) { error in
+            warning(.watch, "Sending a watch loan message failed; queued instead", error: error)
+            queue()
+        }
+    }
+
     func cancelOutstandingLoanTransfers() {
         guard let session else { return }
         let loanTransfers = session.outstandingUserInfoTransfers.filter { transfer in

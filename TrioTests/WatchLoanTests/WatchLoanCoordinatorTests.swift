@@ -46,6 +46,10 @@ final class FakeLoanTransport: WatchLoanTransport {
         if isReachable { live.append(payload) } else { queued.append(payload) }
     }
 
+    func sendUrgent(_ payload: [String: Any]) {
+        if isReachable { live.append(payload) } else { queued.append(payload) }
+    }
+
     func cancelOutstandingLoanTransfers() {
         cancelled += 1
         queued.removeAll()
@@ -296,17 +300,16 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(rig.double.commands.isEmpty, "the phone never commands the pump itself")
     }
 
-    @Test("Bolus, suspend and resume need the watch in reach and are never queued; carbs queue") func relayReach(
+    @Test("A watch app out of reach still gets every treatment, queued; its lifetime bounds a late bolus") func relayReach(
     ) async throws {
         let rig = try Rig(state: .lent(epoch: 3), treatmentAnswerTimeout: 0.05)
         rig.transport.isReachable = false
-        for treatment: WatchLoanTreatment in [.bolus(units: 1, carbs: 0), .suspend, .resume] {
-            #expect(await rig.coordinator.relay(treatment) == .notSent)
+        let treatments: [WatchLoanTreatment] = [.bolus(units: 1, carbs: 0), .suspend, .carbs(grams: 15, at: rig.clock.now)]
+        for treatment in treatments {
+            #expect(await rig.coordinator.relay(treatment) == .noAnswer)
         }
-        #expect(rig.transport.messages.isEmpty)
-
-        #expect(await rig.coordinator.relay(.carbs(grams: 15, at: rig.clock.now)) == .noAnswer)
-        #expect(Self.requests(rig.transport).map(\.treatment) == [.carbs(grams: 15, at: rig.clock.now)])
+        #expect(rig.transport.live.isEmpty)
+        #expect(Self.requests(rig.transport).map(\.treatment) == treatments)
     }
 
     @Test("No answer in time is reported once and nothing is sent again") func relayNoAnswer() async throws {

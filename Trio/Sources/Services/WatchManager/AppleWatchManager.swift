@@ -847,7 +847,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             remainingTransfers: session.remainingComplicationUserInfoTransfers
         ) else { return }
         session.outstandingUserInfoTransfers
-            .filter { $0.isCurrentComplicationInfo }
+            .filter { $0.isCurrentComplicationInfo && !WatchLoanWireKey.isLoanPayload($0.userInfo) }
             .forEach { $0.cancel() }
         session.transferCurrentComplicationUserInfo([WatchMessageKeys.watchState: payload])
         lastComplicationTransferDate = now

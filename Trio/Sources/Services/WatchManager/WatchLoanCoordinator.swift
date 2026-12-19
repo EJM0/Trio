@@ -6,6 +6,8 @@ protocol WatchLoanTransport: AnyObject {
     func sendLive(_ payload: [String: Any], failed: ((Error) -> Void)?) -> Bool
     /// Live when reachable, otherwise queued for delivery.
     func send(_ payload: [String: Any])
+    /// Live when reachable, otherwise queued so the watch app wakes for it: a treatment the user waits on.
+    func sendUrgent(_ payload: [String: Any])
     func cancelOutstandingLoanTransfers()
 }
 
@@ -116,7 +118,8 @@ actor WatchLoanCoordinator {
     static let defaultPumpIdleTimeout: TimeInterval = 40
     static let statusQueryTimeout: TimeInterval = 5
     /// The watch refuses a bolus older than its lifetime, so an answer later than this won't come for one.
-    static let defaultTreatmentAnswerTimeout: TimeInterval = WatchLoanTreatmentRequest.liveLifetime + 15
+    static let defaultTreatmentAnswerTimeout: TimeInterval = WatchLoanTreatmentRequest.liveLifetime
+        + WatchLoanTreatmentRequest.bolusWaitLimit + 15
     /// Booked events this long before an audit window, to see a temp or suspend already running at its start.
     static let auditLookBehind: TimeInterval = 12 * 60 * 60
 
@@ -230,7 +233,7 @@ actor WatchLoanCoordinator {
     }
 
     enum TreatmentRelayResult: Equatable {
-        /// The watch doesn't hold the pump, or a bolus, suspend or resume found it out of reach.
+        /// The watch doesn't hold the pump.
         case notSent
         case answered(WatchLoanTreatmentOutcome)
         /// Sent, and no answer in time. Never sent again: the watch's records tell what happened.
@@ -238,7 +241,7 @@ actor WatchLoanCoordinator {
     }
 
     /// Sends a treatment entered on this phone to the watch that holds the pump, and waits for its answer.
-    /// Bolus, suspend and resume go only to a watch in reach and are never queued; the rest may queue.
+    /// The watch app is rarely in reach, so it may queue; the watch refuses a request past its lifetime.
     func relay(_ treatment: WatchLoanTreatment) async -> TreatmentRelayResult {
         guard case let .lent(epoch) = state else { return .notSent }
         let request = WatchLoanTreatmentRequest(requestID: UUID(), issuedAt: now(), treatment: treatment)
@@ -249,15 +252,9 @@ actor WatchLoanCoordinator {
             message: WatchLoanMessage(epoch: epoch, kind: .treatmentRequest(request))
         )
         guard let data = try? WatchLoanWire.encode(envelope) else { return .notSent }
-        if treatment.isLiveOnly {
-            guard host.transport?.sendLive([WatchLoanWireKey.message: data]) == true else {
-                info(.watch, "Treatment for Apple Watch not sent: the watch is out of reach")
-                return .notSent
-            }
-        } else {
-            host.transport?.send([WatchLoanWireKey.message: data])
-        }
-        info(.watch, "Treatment sent to Apple Watch, epoch \(epoch)")
+        let reachable = host.transport?.isReachable == true
+        host.transport?.sendUrgent([WatchLoanWireKey.message: data])
+        info(.watch, "Treatment sent to Apple Watch \(reachable ? "live" : "queued"), epoch \(epoch)")
         let timeout = treatmentAnswerTimeout
         let outcome: WatchLoanTreatmentOutcome? = await withCheckedContinuation { continuation in
             pendingTreatments[request.requestID] = continuation
