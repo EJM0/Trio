@@ -26,6 +26,7 @@ extension Adjustments {
         @State var showCancelOverrideConfirmDialog = false
         @State var showCancelTempTargetConfirmDialog = false
         @State var pendingPresetActivation: PendingPresetActivation?
+        @State private var watchResult: String?
 
         private var shouldDisplayStickyOverrideStopButton: Bool {
             state.isOverrideEnabled && state.activeOverrideName.isNotEmpty
@@ -56,6 +57,24 @@ extension Adjustments {
                     List {
                         if watchHasPump {
                             TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.adjustments)
+                            switch state.selectedTab {
+                            case .overrides:
+                                TrioOnWatchPresetSection(
+                                    kind: .override,
+                                    presets: state.overridePresets.compactMap { preset in
+                                        preset.id.map { ($0, preset.name ?? "") }
+                                    },
+                                    relay: relayToWatch
+                                )
+                            case .tempTargets:
+                                TrioOnWatchPresetSection(
+                                    kind: .tempTarget,
+                                    presets: state.tempTargetPresets.compactMap { preset in
+                                        preset.id.map { ($0.uuidString, preset.name ?? "") }
+                                    },
+                                    relay: relayToWatch
+                                )
+                            }
                         }
                         Group {
                             switch state.selectedTab {
@@ -90,6 +109,12 @@ extension Adjustments {
                     #endif
                 }
                 .navigationBarTitle("Adjustments")
+                .alert(
+                    String(localized: "Apple Watch", comment: "Adjustments during Trio on Watch: title of the watch's answer"),
+                    isPresented: Binding(get: { watchResult != nil }, set: { if !$0 { watchResult = nil } }),
+                    actions: { Button("OK") {} },
+                    message: { Text(watchResult ?? "") }
+                )
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -163,6 +188,10 @@ extension Adjustments {
                     actions: [
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
+                                if watchHasPump {
+                                    watchResult = await relayToWatch(.cancelOverride).text(for: .cancelOverride)
+                                    return
+                                }
                                 // Save cancelled Override in OverrideRunStored Entity
                                 // Cancel ALL active Override
                                 info(.treatments, "Override stopped")
@@ -178,6 +207,10 @@ extension Adjustments {
                     actions: [
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
+                                if watchHasPump {
+                                    watchResult = await relayToWatch(.cancelTempTarget).text(for: .cancelTempTarget)
+                                    return
+                                }
                                 // Save cancelled Temp Targets in TempTargetRunStored Entity
                                 // Cancel ALL active Temp Targets
                                 info(.treatments, "Temp target stopped")
@@ -378,6 +411,10 @@ extension Adjustments.RootView: View {
         } else {
             activatePreset(activation)
         }
+    }
+
+    func relayToWatch(_ treatment: WatchLoanTreatment) async -> WatchLoanCoordinator.TreatmentRelayResult {
+        await resolver.resolve(WatchLoanCoordinator.self)!.relay(treatment)
     }
 
     func activatePreset(_ activation: PendingPresetActivation) {

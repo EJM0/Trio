@@ -516,17 +516,13 @@ extension Treatments {
                                 }.listRowBackground(Color.chart)
 
                                 treatmentButton
-                            }
-                        }
-                        .overlay {
-                            if watchHasPump {
-                                ContentUnavailableView(
-                                    String(
-                                        localized: "Apple Watch Is in Control",
-                                        comment: "Treatments while Trio on Watch runs"
-                                    ),
-                                    systemImage: "applewatch",
-                                    description: Text(TrioOnWatchBlockedNote.treatments)
+                            } else {
+                                TrioOnWatchTreatmentSection(
+                                    maxBolus: state.maxBolus,
+                                    maxCarbs: state.maxCarbs,
+                                    roundBolus: { state.apsManager.roundBolus(amount: $0) },
+                                    unlock: { try await state.unlockmanager.unlock() },
+                                    relay: { await resolver.resolve(WatchLoanCoordinator.self)!.relay($0) }
                                 )
                             }
                         }

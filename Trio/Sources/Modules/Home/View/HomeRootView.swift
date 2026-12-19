@@ -531,13 +531,11 @@ extension Home {
         private var treatmentButton: some View {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 40))
-                // bolus and carbs are entered on the watch while it has the pump
-                .foregroundStyle(trioOnWatch.status.replacesLoopRing ? Color.secondary : Color.tabBar)
+                .foregroundStyle(Color.tabBar)
                 .padding(.vertical, 2)
                 .padding(.horizontal, 24)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    guard !trioOnWatch.status.replacesLoopRing else { return }
                     state.showModal(for: .treatmentView)
                 }
                 .onLongPressGesture(minimumDuration: 0.5) {
@@ -553,13 +551,10 @@ extension Home {
                         }
                     }
                 }
-                .disabled(trioOnWatch.status.replacesLoopRing)
                 .accessibilityLabel(Text("Add Treatment"))
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(Text(trioOnWatch.status.replacesLoopRing ? TrioOnWatchBlockedNote.treatments : ""))
                 // the tap/long-press gestures are invisible to VoiceOver; expose both
                 .accessibilityAction {
-                    guard !trioOnWatch.status.replacesLoopRing else { return }
                     state.showModal(for: .treatmentView)
                 }
                 .accessibilityAction(named: Text("Quick Pick Treatments")) {

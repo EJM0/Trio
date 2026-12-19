@@ -189,10 +189,18 @@ import Testing
     }
 
     @Test("Blocked notes and the sheet's list have plain text") func notes() {
-        for message in [TrioOnWatchBlockedNote.treatments, TrioOnWatchBlockedNote.adjustments, TrioOnWatchBlockedNote.settings] {
+        for message in [TrioOnWatchBlockedNote.adjustments, TrioOnWatchBlockedNote.settings] {
             #expect(!message.isEmpty)
         }
         #expect(TrioOnWatchSheet.blockedActions.count == 4)
+    }
+
+    @Test("A treatment from iPhone that got no answer: a bolus never says it was sent for later") func relayText() {
+        let bolus = WatchLoanTreatment.bolus(units: 1, carbs: 0)
+        let carbs = WatchLoanTreatment.carbs(grams: 10, at: Date())
+        #expect(WatchLoanCoordinator.TreatmentRelayResult.noAnswer.text(for: bolus).hasPrefix("Not confirmed"))
+        #expect(WatchLoanCoordinator.TreatmentRelayResult.noAnswer.text(for: carbs).hasPrefix("Sent."))
+        #expect(WatchLoanCoordinator.TreatmentRelayResult.answered(.refused(reason: "Why")).text(for: bolus) == "Why")
     }
 
     @Test("Low-glucose bolus warning: the Treatments rule, shared with the watch (DD-8)") func lowGlucoseWarning() {
