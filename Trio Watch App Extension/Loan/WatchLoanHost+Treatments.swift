@@ -104,6 +104,19 @@ extension WatchLoanHost {
             ))
             return nil
         }
+        if pump.status.bolusState != .noBolus {
+            WatchLogger.shared.info(.bolus, "Watch bolus of \(units) U waits for the running bolus to finish")
+            for _ in 0 ..< Int(WatchLoanTreatmentRequest.bolusWaitLimit) where pump.status.bolusState != .noBolus {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            guard pump.status.bolusState == .noBolus else {
+                bolus = .failed(String(
+                    localized: "A bolus is still running. Nothing was given. Try again when it has finished.",
+                    comment: "Watch bolus failure"
+                ))
+                return nil
+            }
+        }
         let now = env.now()
         // the carbs stay saved if the bolus is refused or waits for confirmation, as on the phone
         if carbs > 0 {

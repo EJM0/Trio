@@ -1195,6 +1195,23 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A bolus asked for while an SMB runs waits for it to finish, then goes through once") func bolusWaitsForSMB(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let pump = try #require(world.pump)
+        pump.bolusState = .inProgress(DoseEntry(
+            type: .bolus, startDate: world.clock, endDate: world.clock, value: 0.3, unit: .units,
+            decisionId: nil, deliveredUnits: 0.3, automatic: true
+        ))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { pump.bolusState = .noBolus }
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 0)))
+        #expect(pump.commands.filter { $0 == "bolus 0.5 U" } == ["bolus 0.5 U"])
+        #expect(world.phoneResults == [.done])
+        #expect(world.violations.isEmpty)
+    }
+
     @Test("A request from iPhone that is too late or for another loan does nothing and says so") func phoneRequestRefused(
     ) async throws {
         let world = LoanFixture()

@@ -95,6 +95,8 @@ enum WatchLoanTreatment: Codable, Equatable, Hashable {
 struct WatchLoanTreatmentRequest: Codable, Equatable, Hashable {
     /// A live request older than this was decided on a state that has moved on.
     static let liveLifetime: TimeInterval = 30
+    /// How long the watch waits for a running bolus, such as an SMB, before a manual one; the pump refuses one meanwhile.
+    static let bolusWaitLimit: TimeInterval = 120
     /// An override or temp target that arrives this late is no longer what the user asked for.
     static let queuedLifetime: TimeInterval = 5 * 60
 
