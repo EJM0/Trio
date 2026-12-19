@@ -1174,10 +1174,10 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         let world = LoanFixture()
         try await world.startLoan(glucose: 120)
         await world.reading(120)
-        let payload = try world.phoneRequest(.bolus(units: 0.5, carbs: 10))
+        let payload = try world.phoneRequest(.bolus(units: Decimal(string: "0.52")!, carbs: 10))
         await world.host.receive(payload)
         await world.host.receive(payload)
-        #expect(world.pump?.commands.filter { $0 == "bolus 0.5 U" }.count == 1, "a copy never runs twice")
+        #expect(world.pump?.commands.filter { $0 == "bolus 0.5 U" }.count == 1, "rounded to the pump's step, run once")
         #expect(world.host.records.snapshot.carbs.map(\.carbs) == [10])
         #expect(world.phoneResults == [.done])
         #expect(world.violations.isEmpty)
@@ -1219,6 +1219,22 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(maxIOB.contains("carbs were saved"), "the user learns the carbs stay")
         #expect(world.host.records.snapshot.carbs.map(\.carbs) == [20])
         #expect(world.violations.isEmpty)
+    }
+
+    @Test("A bolus from iPhone at very low glucose is refused where the watch would ask; nothing saved") func phoneBolusLow(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 50)
+        await world.reading(50)
+        #expect(world.host.lowGlucoseBolusWarning()?.shouldConfirm == true)
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 10)))
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") } == false)
+        #expect(world.host.records.snapshot.carbs.isEmpty)
+        guard case let .refused(reason) = world.phoneResults.first else {
+            Issue.record("not refused: \(world.phoneResults)")
+            return
+        }
+        #expect(reason.hasPrefix("Glucose is very low."))
     }
 
     @Test("Carbs, presets, cancels, suspend and resume from iPhone run on the watch and answer done") func phoneControls(

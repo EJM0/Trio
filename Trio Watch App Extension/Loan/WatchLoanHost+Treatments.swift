@@ -340,7 +340,15 @@ extension WatchLoanHost {
         )
         switch request.treatment {
         case let .bolus(units, carbs):
-            await requestBolus(units: units, carbs: carbs) { answer(self.bolusOutcomeForPhone(carbsSaved: $0)) }
+            if let low = lowGlucoseBolusWarning(), low.shouldConfirm {
+                return answer(.refused(reason: String(
+                    localized: "\(low.message) Nothing was saved or given. To go ahead anyway, use your watch.",
+                    comment: "Refusal of a bolus from iPhone; the value is the low-glucose warning"
+                )))
+            }
+            // typed on the phone, not dialed in the pump's steps
+            let rounded = pump.map { Decimal($0.roundToSupportedBolusVolume(units: units.nearestDouble)) } ?? units
+            await requestBolus(units: rounded, carbs: carbs) { answer(self.bolusOutcomeForPhone(carbsSaved: $0)) }
         case let .carbs(grams, at):
             answer(await addCarbs(grams, at: at) ? .done : .refused(reason: notSaved))
         case let .startAdjustment(kind, presetID):
@@ -359,7 +367,8 @@ extension WatchLoanHost {
         }
     }
 
-    /// Once the watch decided. A bolus the watch would ask to confirm is refused: the user confirmed on the phone only
+    /// Once the watch decided. A bolus the watch would ask to confirm is refused, as is one under the low-glucose
+    /// warning when the watch would ask there: the user confirmed on the phone only
     /// what the phone knew, so no prompt is left waiting on the watch.
     private func bolusOutcomeForPhone(carbsSaved: Bool) -> WatchLoanTreatmentOutcome {
         let reason: String
