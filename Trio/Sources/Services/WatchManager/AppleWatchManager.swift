@@ -844,7 +844,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         guard session.isComplicationEnabled, ComplicationTransferBudget.isTransferDue(
             at: now,
             lastTransfer: lastComplicationTransferDate,
-            remainingTransfers: session.remainingComplicationUserInfoTransfers
+            remainingTransfers: session.remainingComplicationUserInfoTransfers,
+            reserved: isTrioOnWatchActive ? ComplicationTransferBudget.treatmentReserve : 0
         ) else { return }
         session.outstandingUserInfoTransfers
             .filter { $0.isCurrentComplicationInfo && !WatchLoanWireKey.isLoanPayload($0.userInfo) }
@@ -1564,15 +1565,19 @@ extension BaseWatchManager {
 
 enum ComplicationTransferBudget {
     private static let minimumInterval: TimeInterval = 10 * 60
+    /// Kept during Trio on Watch for treatments sent from iPhone: only a complication transfer wakes the watch app.
+    static let treatmentReserve = 10
 
     static func isTransferDue(
         at date: Date,
         lastTransfer: Date,
         remainingTransfers: Int,
+        reserved: Int = 0,
         calendar: Calendar = .current
     ) -> Bool {
-        guard remainingTransfers > 0, let endOfDay = calendar.dateInterval(of: .day, for: date)?.end else { return false }
-        let spreadInterval = endOfDay.timeIntervalSince(date) / Double(remainingTransfers)
+        let usable = remainingTransfers - reserved
+        guard usable > 0, let endOfDay = calendar.dateInterval(of: .day, for: date)?.end else { return false }
+        let spreadInterval = endOfDay.timeIntervalSince(date) / Double(usable)
         return date.timeIntervalSince(lastTransfer) >= max(spreadInterval, minimumInterval)
     }
 }

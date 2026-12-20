@@ -443,6 +443,24 @@ import WatchConnectivity
         #expect(isDue(after: 10 * 60))
     }
 
+    @Test("During Trio on Watch the reserve for treatments is never spent on glucose") func transferBudgetReserve() {
+        let noon = londonDate(2026, 6, 1, 12)
+        func isDue(remaining: Int, after elapsed: TimeInterval) -> Bool {
+            ComplicationTransferBudget.isTransferDue(
+                at: noon,
+                lastTransfer: noon.addingTimeInterval(-elapsed),
+                remainingTransfers: remaining,
+                reserved: ComplicationTransferBudget.treatmentReserve,
+                calendar: londonCalendar()
+            )
+        }
+        let reserve = ComplicationTransferBudget.treatmentReserve
+        #expect(!isDue(remaining: reserve, after: 24 * 60 * 60), "only the reserve is left")
+        let spread: TimeInterval = 12 * 60 * 60 / 6
+        #expect(!isDue(remaining: reserve + 6, after: spread - 1), "spread over what is above the reserve")
+        #expect(isDue(remaining: reserve + 6, after: spread))
+    }
+
     @Test("An empty budget never transfers") func transferBudgetExhausted() {
         #expect(!ComplicationTransferBudget.isTransferDue(at: now, lastTransfer: .distantPast, remainingTransfers: 0))
     }
