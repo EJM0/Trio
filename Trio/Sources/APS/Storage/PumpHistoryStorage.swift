@@ -15,7 +15,12 @@ protocol PumpHistoryStorage {
     func getPumpHistory(since date: Date) async throws -> [PumpHistoryEvent]
     /// Returns the ids of purged events that were already uploaded to NS,
     /// so the caller can delete the now-withdrawn treatments remotely.
-    @discardableResult func storePumpEvents(_ events: [NewPumpEvent], replacePendingEvents: Bool) async throws -> [String]
+    /// `coveredSince` limits the purge to pending events inside the history window the pump manager requested.
+    @discardableResult func storePumpEvents(
+        _ events: [NewPumpEvent],
+        replacePendingEvents: Bool,
+        coveredSince: Date?
+    ) async throws -> [String]
     func storeExternalInsulinEvent(amount: Decimal, timestamp: Date) async
     /// Replaces the tagged bolus with `id` by `amount` at `timestamp`; 0 removes it. Returns the old row's id
     /// when it was already uploaded to Nightscout.
@@ -25,6 +30,12 @@ protocol PumpHistoryStorage {
     func getPumpHistoryNotYetUploadedToNightscout() async throws -> [NightscoutTreatment]
     func getPumpHistoryNotYetUploadedToHealth() async throws -> [PumpHistoryEvent]
     func getPumpHistoryNotYetUploadedToTidepool() async throws -> [PumpHistoryEvent]
+}
+
+extension PumpHistoryStorage {
+    @discardableResult func storePumpEvents(_ events: [NewPumpEvent], replacePendingEvents: Bool) async throws -> [String] {
+        try await storePumpEvents(events, replacePendingEvents: replacePendingEvents, coveredSince: nil)
+    }
 }
 
 final class BasePumpHistoryStorage: PumpHistoryStorage, Injectable {
@@ -66,7 +77,11 @@ final class BasePumpHistoryStorage: PumpHistoryStorage, Injectable {
         ).map { Decimal($0) as NSDecimalNumber }
     }
 
-    @discardableResult func storePumpEvents(_ events: [NewPumpEvent], replacePendingEvents: Bool) async throws -> [String] {
+    @discardableResult func storePumpEvents(
+        _ events: [NewPumpEvent],
+        replacePendingEvents: Bool,
+        coveredSince: Date?
+    ) async throws -> [String] {
         let context = makeContext()
         context.name = "storePumpEvents"
         // on constraint conflicts the persisted row wins: finalized rows never change
@@ -201,7 +216,9 @@ final class BasePumpHistoryStorage: PumpHistoryStorage, Injectable {
             var purgedUploadedIds: [String] = []
             if replacePendingEvents {
                 let request = PumpEventStored.fetchRequest() as NSFetchRequest<PumpEventStored>
-                request.predicate = NSPredicate(format: "isMutable == YES")
+                request.predicate = coveredSince.map {
+                    NSPredicate(format: "isMutable == YES AND timestamp >= %@", $0 as NSDate)
+                } ?? NSPredicate(format: "isMutable == YES")
                 for orphan in try context.fetch(request) where !assertedRows.contains(orphan.objectID) {
                     debug(
                         .storage,
