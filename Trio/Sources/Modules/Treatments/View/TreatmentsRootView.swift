@@ -426,14 +426,13 @@ extension Treatments {
                 VStack {
                     ScrollViewReader { proxy in
                         List {
-                            // the phone's forecast is stale while the watch doses (G-M9)
+                            Section {
+                                ForecastChart(state: state)
+                                    .padding(.vertical)
+                            }.listRowBackground(Color.chart)
+
                             if state.watchHasPump {
                                 TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.treatments)
-                            } else {
-                                Section {
-                                    ForecastChart(state: state)
-                                        .padding(.vertical)
-                                }.listRowBackground(Color.chart)
                             }
 
                             Section {

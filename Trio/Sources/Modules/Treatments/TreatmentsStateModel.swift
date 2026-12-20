@@ -978,7 +978,8 @@ extension Treatments.StateModel {
             let insulinCalculated = await self.calculateInsulin()
             guard !Task.isCancelled else { return }
             self.insulinCalculated = insulinCalculated
-            let forecastData = self.mapForecastsFromController()
+            // the stored forecast is from before Trio on Watch began: simulate on the watch's records instead
+            let forecastData = self.watchHasPump ? nil : self.mapForecastsFromController()
             await self.updateForecasts(with: forecastData)
         }
     }

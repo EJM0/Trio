@@ -34,38 +34,35 @@ struct TrioOnWatchBlockedNote: View {
     let message: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "applewatch")
-                .accessibilityHidden(true)
-            Text(String(
-                localized: "Apple Watch is in control. \(message)",
-                comment: "Note on a phone screen whose actions are off during Trio on Watch; the value says which"
-            ))
+        Section {
+            Label {
+                Text(message).fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "applewatch").foregroundStyle(Color.tabBar)
+            }
+            .font(.subheadline)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowBackground(Color.tabBar.opacity(0.15))
         }
-        .font(.footnote)
-        .foregroundColor(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .listRowBackground(Color.chart)
     }
 
     static var treatments: String {
         String(
-            localized: "Your watch checks and gives the bolus, and saves the carbs. Fat, protein, and insulin from a pen or syringe have to wait until you end Trio on Watch.",
+            localized: "Your watch is in control. It gives the insulin and saves the carbs.",
             comment: "Note on Treatments during Trio on Watch"
         )
     }
 
     static var adjustments: String {
         String(
-            localized: "Starting a preset or stopping sends it to your watch. New or changed overrides and temp targets have to wait until you end Trio on Watch.",
+            localized: "Your watch is in control. You can start or stop presets, but not edit them.",
             comment: "Note on Adjustments during Trio on Watch"
         )
     }
 
     static var settings: String {
         String(
-            localized: "Pump settings can't be changed until you end Trio on Watch, and other changes reach your watch only after you end it.",
+            localized: "Your watch is in control. Changes here reach it after you end Trio on Watch.",
             comment: "Blocked note on the Settings root"
         )
     }
