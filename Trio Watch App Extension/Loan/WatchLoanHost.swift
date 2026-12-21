@@ -1068,7 +1068,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
             let own = WatchState.shared.ownReadings(after: newestKnown ?? copy.phoneTime)
             do {
                 let records = self.records
-                try await WatchLoanFiles.io { try records.storeGlucose(own, newestKnown: newestKnown) }
+                try await WatchLoanFiles.io { try records.storeGlucose(own, known: copy.oref.glucose.map(\.dateString)) }
             } catch {
                 WatchLogger.shared.warning(.loop, "Storing the watch's readings since the copy failed", error: error)
             }

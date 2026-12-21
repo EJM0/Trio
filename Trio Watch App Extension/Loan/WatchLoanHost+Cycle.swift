@@ -28,9 +28,11 @@ extension WatchLoanHost {
             return
         }
         let now = env.now()
-        let newest = (snapshot.oref.glucose + records.snapshot.glucose).map(\.dateString).max() ?? .distantPast
-        // the watch's own reading, or a newer one, already covers these
-        pendingPhoneReadings.removeAll { $0.dateString.addingTimeInterval(-WatchLoopPolicy.glucoseFilterTime) <= newest }
+        let known = (snapshot.oref.glucose + records.snapshot.glucose).map(\.dateString)
+        // the watch's own reading already covers these
+        pendingPhoneReadings.removeAll { reading in
+            known.contains { abs($0.timeIntervalSince(reading.dateString)) < WatchLoopPolicy.glucoseFilterTime }
+        }
         let due = pendingPhoneReadings.filter { now.timeIntervalSince($0.dateString) >= Self.phoneReadingWait }
         pendingPhoneReadings.removeAll { reading in due.contains { $0.dateString == reading.dateString } }
 
@@ -38,7 +40,7 @@ extension WatchLoanHost {
             let kept: [BloodGlucose]
             do {
                 let records = records
-                kept = try await WatchLoanFiles.io { try records.storeGlucose(due, newestKnown: newest) }
+                kept = try await WatchLoanFiles.io { try records.storeGlucose(due, known: known) }
             } catch {
                 WatchLogger.shared.error(.loop, "Storing the phone's glucose failed", error: error)
                 return
@@ -51,7 +53,8 @@ extension WatchLoanHost {
                     .loop,
                     "The watch's sensor missed the reading at \(times): used the phone's (\(cycleInfo.phoneReadings ?? 0) in this loan)"
                 )
-                evaluateGlucoseAlarms(latest: latest, now: now)
+                // one behind the newest only fills a gap: no alarm on it
+                if latest.dateString > known.max() ?? .distantPast { evaluateGlucoseAlarms(latest: latest, now: now) }
                 // an old one only fills the gap: the glucose check would stop a cycle on it
                 if now.timeIntervalSince(latest.dateString) < 6 * 60 {
                     await runCycle(trigger: .phoneReading)
@@ -74,17 +77,25 @@ extension WatchLoanHost {
         // the lent sensor's readings: a loan the Fallback Loop started goes back once the phone is back
         ownReadingsArrived(readings, sensorProblem: false)
         guard let snapshot, readsGlucose else { return }
-        let previous = (snapshot.oref.glucose + records.snapshot.glucose).map(\.dateString).max()
+        let known = snapshot.oref.glucose.map(\.dateString)
+        let previous = (known + records.snapshot.glucose.map(\.dateString)).max()
         let kept: [BloodGlucose]
         do {
             let records = records
-            kept = try await WatchLoanFiles.io { try records.storeGlucose(readings, newestKnown: previous) }
+            kept = try await WatchLoanFiles.io { try records.storeGlucose(readings, known: known) }
         } catch {
             WatchLogger.shared.error(.loop, "Storing glucose failed", error: error)
             alerts.postNotSaved()
             return
         }
-        guard let latest = kept.max(by: { $0.dateString < $1.dateString }) else { return }
+        let backfilled = kept.filter { $0.dateString < previous ?? .distantPast }
+        if !backfilled.isEmpty {
+            let times = backfilled.map { $0.dateString.formatted(date: .omitted, time: .shortened) }.joined(separator: ", ")
+            WatchLogger.shared.info(.loop, "Backfill: \(backfilled.count) reading(s) for the gap at \(times)")
+        }
+        // only a new newest reading is live: alarms and the loop don't run on a gap filled behind it
+        guard let latest = kept.max(by: { $0.dateString < $1.dateString }),
+              latest.dateString > previous ?? .distantPast else { return }
         let now = env.now()
         noteSummary { summary in
             summary.readings += kept.count

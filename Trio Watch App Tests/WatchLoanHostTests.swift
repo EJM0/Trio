@@ -1645,6 +1645,25 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
     }
 
+    @Test("A backfilled reading fills its gap, without a loop on it") func backfill() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        await world.reading(160)
+        await world.reading(150, after: 10)
+        let cycles = world.host.cycleInfo.summary.cycles
+
+        // the sensor's backfill: the missed reading 5 min before the newest, and the newest again
+        let missed = LoanFixture.readings(now: world.clock, count: 1, value: 155, newestAgo: 5 * 60 + 10)
+        let again = LoanFixture.readings(now: world.clock, count: 1, value: 150, newestAgo: 10)
+        await world.host.receiveReadings(missed + again)
+
+        let stored = world.host.records.snapshot.glucose.map(\.dateString)
+        #expect(stored.contains(missed[0].dateString))
+        #expect(stored.count == Set(stored).count)
+        #expect(stored == stored.sorted(by: >))
+        #expect(world.host.cycleInfo.summary.cycles == cycles)
+    }
+
     @Test("End keeps asking the phone: it waits for reach and retries a silent one, within the window") func endAsksPhone(
     ) async throws {
         let world = LoanFixture()

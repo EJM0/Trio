@@ -152,17 +152,20 @@ final class WatchLoanRecordStore {
     // MARK: - Glucose, carbs, TDD, adjustments
 
     /// Keeps readings at least the phone's filter time after the newest one known. Returns the ones kept.
-    @discardableResult func storeGlucose(_ readings: [BloodGlucose], newestKnown: Date?) throws -> [BloodGlucose] {
+    /// Keeps each reading no known or stored one covers (`glucoseFilterTime`), older ones too: a backfill fills a gap.
+    @discardableResult func storeGlucose(_ readings: [BloodGlucose], known: [Date]) throws -> [BloodGlucose] {
         try mutate { contents in
-            var last = max(newestKnown ?? .distantPast, contents.glucose.map(\.dateString).max() ?? .distantPast)
+            var taken = known + contents.glucose.map(\.dateString)
             var kept: [BloodGlucose] = []
             for reading in readings.sorted(by: { $0.dateString < $1.dateString })
-                where reading.dateString.addingTimeInterval(-WatchLoopPolicy.glucoseFilterTime) > last
+                where !taken
+                .contains(where: { abs($0.timeIntervalSince(reading.dateString)) < WatchLoopPolicy.glucoseFilterTime })
             {
                 kept.append(reading)
-                last = reading.dateString
+                taken.append(reading.dateString)
             }
-            contents.glucose.insert(contentsOf: kept.reversed(), at: 0)
+            guard !kept.isEmpty else { return [] }
+            contents.glucose = (contents.glucose + kept).sorted { $0.dateString > $1.dateString }
             return kept
         }
     }
