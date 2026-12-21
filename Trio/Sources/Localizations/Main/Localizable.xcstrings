@@ -262115,9 +262115,6 @@
         }
       }
     },
-    "Nightscout updates and remote commands pause until you end Trio on Watch." : {
-      "comment" : "Watch Start disclosure for caregivers (G-8, V2-26)"
-    },
     "Nightscout use is entirely optional. You can also setup Nightscout at a later time." : {
       "localizations" : {
         "bg" : {
@@ -313545,6 +313542,9 @@
           }
         }
       }
+    },
+    "Remote commands pause until you end Trio on Watch. Your loops reach Nightscout only with Upload Watch Readings to Nightscout on." : {
+      "comment" : "Watch Start disclosure for caregivers (G-8, V2-26)"
     },
     "Remote Control" : {
       "comment" : "Allow remote control from NS",
@@ -436797,6 +436797,7 @@
       }
     },
     "When your iPhone stops getting readings, your watch sends its own readings to Nightscout, so your followers still see them.\n\nYour watch needs internet for this, through your iPhone, Wi-Fi or cellular. Without it, the watch sends the readings later, up to one day after they were taken." : {
+      "extractionState" : "stale",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -436925,6 +436926,9 @@
           }
         }
       }
+    },
+    "When your iPhone stops getting readings, your watch sends its own readings to Nightscout, so your followers still see them.\n\nYour watch needs internet for this, through your iPhone, Wi-Fi or cellular. Without it, the watch sends the readings later, up to one day after they were taken.\n\nWhile Trio on Watch runs, the watch also sends each loop's status to Nightscout. When it has no internet, your iPhone sends it." : {
+
     },
     "Where you want to be when the workout starts. Default: 140 mg/dL (7.8 mmol/L)." : {
       "localizations" : {
