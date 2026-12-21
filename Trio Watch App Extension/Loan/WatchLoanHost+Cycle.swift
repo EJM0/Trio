@@ -844,7 +844,7 @@ extension WatchLoanHost {
         guard let snapshot else { return nil }
         let loop = loopStatusForPhone()
         do {
-            return try WatchDeviceStatus.encoded(
+            return try WatchNightscoutStatus.encoded(
                 determination,
                 enacted: enacted,
                 iob: outputs.iob.first,

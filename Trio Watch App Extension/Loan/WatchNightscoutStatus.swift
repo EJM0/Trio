@@ -1,7 +1,7 @@
 import Foundation
 
 /// A Trio on Watch loop as a Nightscout devicestatus, shaped like the phone's (`NightscoutStatus`).
-struct WatchDeviceStatus: Encodable {
+struct WatchNightscoutStatus: Encodable {
     struct OpenAPS: Encodable {
         let iob: IobResult?
         let suggested: Determination
@@ -73,7 +73,7 @@ struct WatchDeviceStatus: Encodable {
         // the phone may be the one that sends it; either way it goes out once
         BoostRecord.settingsSent([suggested.boost, enactedCopy?.boost], now: now)
 
-        let status = WatchDeviceStatus(
+        let status = WatchNightscoutStatus(
             created_at: now,
             openaps: OpenAPS(
                 iob: iob,
