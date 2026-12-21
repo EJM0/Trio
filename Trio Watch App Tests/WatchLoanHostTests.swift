@@ -20,6 +20,11 @@ final class FakeTransport: WatchLoanTransport {
         return true
     }
 
+    var onAwaitQueuedTransfers: (() -> Void)?
+    func awaitQueuedTransfers(upTo _: TimeInterval) async {
+        onAwaitQueuedTransfers?()
+    }
+
     var messages: [WatchLoanMessage] {
         sent.compactMap { $0[WatchLoanWireKey.message] as? Data }.compactMap {
             if case let .message(envelope) = WatchLoanWire.decode($0) { return envelope.message }
@@ -830,6 +835,17 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.notifier.posted.contains("trio.loan.bookedIntent"))
         #expect(world.transport.batches.last?.pumpEvents.contains { $0.raw == booked.first?.record.raw } == true)
         #expect(world.violations.isEmpty)
+    }
+
+    @Test("A cycle keeps its background time until queued transfers have left") func cycleHoldsForQueuedTransfers() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        world.activity = FakeActivity()
+        var endedAtWait: Bool?
+        world.transport.onAwaitQueuedTransfers = { endedAtWait = world.activity.ended }
+        await world.reading(160)
+        #expect(endedAtWait == false)
+        #expect(world.activity.ended)
     }
 
     @Test("Each command adds its own intent: a pending bolus survives a reduction, a suspend and a relaunch") func intentList(

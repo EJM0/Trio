@@ -171,6 +171,22 @@ final class WCSessionLoanTransport: WatchLoanTransport {
         }
         return true
     }
+
+    func awaitQueuedTransfers(upTo limit: TimeInterval) async {
+        let start = Date()
+        guard !WCSession.default.outstandingUserInfoTransfers.isEmpty else { return }
+        while !WCSession.default.outstandingUserInfoTransfers.isEmpty {
+            guard Date().timeIntervalSince(start) < limit else {
+                WatchLogger.shared.warning(.connectivity, "Queued transfers to the phone still pending after \(Int(limit)) s")
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        WatchLogger.shared.info(
+            .connectivity,
+            "Queued transfers to the phone delivered after \(String(format: "%.1f", Date().timeIntervalSince(start))) s"
+        )
+    }
 }
 
 final class UserNotificationLoanNotifier: WatchLoanNotifier {

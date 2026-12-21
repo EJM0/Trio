@@ -13,6 +13,8 @@ protocol WatchLoanTransport: AnyObject {
     func send(_ payload: [String: Any])
     /// Live only; false when the phone isn't reachable.
     @discardableResult func sendLive(_ payload: [String: Any], reply: (([String: Any]) -> Void)?) -> Bool
+    /// Returns once nothing queued is left to deliver, or after the limit.
+    func awaitQueuedTransfers(upTo limit: TimeInterval) async
 }
 
 protocol WatchLoanNotifier: AnyObject {

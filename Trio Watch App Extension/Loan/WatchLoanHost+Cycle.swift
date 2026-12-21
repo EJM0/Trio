@@ -131,6 +131,8 @@ extension WatchLoanHost {
             if self.batchesSent == sent { await self.sendRecordsIfReachable() }
             self.activity = nil
         }
+        // a suspended watch app leaves a queued batch until its next wake, and the phone's loop status goes stale
+        await env.transport.awaitQueuedTransfers(upTo: 10)
         held.end()
         onCycleFinished?()
     }
