@@ -405,8 +405,9 @@ extension TrioOnWatchStatus {
         let isStale = latest.map { now.timeIntervalSince($0.date) > TrioOnWatchRules.readingMaxAge } ?? true
         // as the phone-controlled main screen: at most two decimals, no unit
         let iobText = iob.flatMap { Formatter.decimalFormatterWithTwoFractionDigits.string(from: $0 as NSNumber) } ?? "--"
+        // through Double: a full-precision Decimal's intValue can come out 0
         let cobText = cob
-            .map { String(localized: "\(Int(truncating: $0 as NSNumber)) g", comment: "Carbs on board in grams") } ?? "--"
+            .map { String(localized: "\(Int($0.nearestDouble.rounded())) g", comment: "Carbs on board in grams") } ?? "--"
         guard let latest, !isStale else {
             return MainValues(
                 glucose: "--",

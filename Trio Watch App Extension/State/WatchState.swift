@@ -1445,7 +1445,7 @@ extension WatchState {
             delta: previous.map { Decimal(latest.mgdl - $0.mgdl).formattedDelta(for: units) } ?? ComplicationState.missingValue,
             iob: loan.iob.flatMap { Formatter.decimalFormatterWithTwoFractionDigits.string(from: $0 as NSNumber) } ??
                 ComplicationState.missingValue,
-            cob: loan.cob.map { "\(Int(truncating: $0 as NSNumber))" } ?? ComplicationState.missingValue,
+            cob: loan.cob.map { "\(Int($0.nearestDouble.rounded()))" } ?? ComplicationState.missingValue,
             lastLoopTime: loan.lastLoopAt.map { $0.formattedTimeAgo() } ?? ComplicationState.missingValue,
             cornerValue: complicationCornerValue,
             secondaryValue: complicationSecondaryValue,

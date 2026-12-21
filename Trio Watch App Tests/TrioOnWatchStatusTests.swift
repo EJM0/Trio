@@ -149,6 +149,11 @@ import Testing
                 .string(from: 7.995 as NSNumber)
         )
 
+        // oref's COB has full Decimal precision, whose intValue can come out 0
+        var withCOB = status(.inControl)
+        withCOB.cob = Decimal(40) / Decimal(3)
+        #expect(withCOB.mainValues(now: now).cob == String(localized: "\(13) g", comment: "Carbs on board in grams"))
+
         var old = status(.inControl)
         old.readings = [.init(date: ago(13), mgdl: 112)]
         let stale = old.mainValues(now: now)
