@@ -404,7 +404,7 @@ struct WatchConfigAppleWatchView: BaseView {
 
                 Section(
                     footer: Text(
-                        "When your iPhone stops getting readings, your watch sends its own readings to Nightscout, so your followers still see them.\n\nYour watch needs internet for this, through your iPhone, Wi-Fi or cellular. Without it, the watch sends the readings later, up to one day after they were taken."
+                        "When your iPhone stops getting readings, your watch sends its own readings to Nightscout, so your followers still see them.\n\nYour watch needs internet for this, through your iPhone, Wi-Fi or cellular. Without it, the watch sends the readings later, up to one day after they were taken.\n\nWhile Trio on Watch runs, the watch also sends each loop's status to Nightscout. When it has no internet, your iPhone sends it."
                     ),
                     content: {
                         Toggle("Upload Watch Readings to Nightscout", isOn: $state.uploadWatchReadingsToNightscout)

@@ -80,6 +80,46 @@ actor WatchNightscoutUploader {
         }
     }
 
+    /// One Trio on Watch loop's devicestatus. Nil when it surely didn't arrive (no credentials, no internet, refused);
+    /// `.unclear` when the request may have reached Nightscout. The phone sends what isn't `.sent`.
+    func uploadDeviceStatus(_ json: Data) async -> WatchLoanRecordBatch.NightscoutUpload? {
+        readCredentialsIfNeeded()
+        guard let credentials,
+              let url = Self.components(credentials, path: "/api/v1/devicestatus.json").url else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue(credentials.secretHash, forHTTPHeaderField: "api-secret")
+        request.httpBody = json
+        // inside the loop's wake; the phone sends it otherwise
+        request.timeoutInterval = 4
+        do {
+            _ = try await send(request)
+            WatchLogger.shared.info(.data, "Nightscout: loop status uploaded by the watch")
+            return .sent
+        } catch {
+            let unclear = Self.mayHaveArrived(error)
+            WatchLogger.shared.info(
+                .data,
+                "Nightscout: loop status \(unclear ? "unclear" : "not sent"), left to the phone (\(Self.redacted(error).localizedDescription))"
+            )
+            return unclear ? .unclear : nil
+        }
+    }
+
+    /// False only for errors that come before the request leaves the watch, or that Nightscout answered with a refusal.
+    static func mayHaveArrived(_ error: Error) -> Bool {
+        if case let UploadError.status(code) = error { return code >= 500 }
+        guard let error = error as? URLError else { return true }
+        let neverSent: Set<URLError.Code> = [
+            .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+            .internationalRoamingOff, .dataNotAllowed, .callIsActive, .badURL, .unsupportedURL,
+            .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+            .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected
+        ]
+        return !neverSent.contains(error.code)
+    }
+
     private func fetchEntryDates(from: Date, to: Date, credentials: WatchNightscoutCredentials) async throws -> [Date] {
         var components = Self.components(credentials, path: "/api/v1/entries/sgv.json")
         components.queryItems = [

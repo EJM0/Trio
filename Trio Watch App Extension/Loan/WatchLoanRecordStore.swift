@@ -208,11 +208,32 @@ final class WatchLoanRecordStore {
         return snapshot
     }
 
-    func storeDetermination(_ determination: Determination, enacted: Bool, boostLog: BoostCycleLog.Entry? = nil) throws {
+    func storeDetermination(
+        _ determination: Determination,
+        enacted: Bool,
+        boostLog: BoostCycleLog.Entry? = nil,
+        deviceStatus: Data? = nil,
+        nightscout: WatchLoanRecordBatch.NightscoutUpload? = nil
+    ) throws {
         try mutate {
             $0
                 .determinations = ($0.determinations ?? []) +
-                [.init(determination: determination, enacted: enacted, boostLog: boostLog)]
+                [.init(
+                    determination: determination,
+                    enacted: enacted,
+                    boostLog: boostLog,
+                    deviceStatus: deviceStatus,
+                    nightscout: nightscout
+                )]
+        }
+    }
+
+    /// Sent: the phone doesn't send it, and the batch no longer carries it.
+    func markDeviceStatus(_ id: UUID, _ upload: WatchLoanRecordBatch.NightscoutUpload?) throws {
+        try mutate {
+            guard let index = $0.determinations?.firstIndex(where: { $0.determination.id == id }) else { return }
+            $0.determinations?[index].nightscout = upload
+            if upload == .sent { $0.determinations?[index].deviceStatus = nil }
         }
     }
 

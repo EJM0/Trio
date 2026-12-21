@@ -316,10 +316,24 @@ extension WatchLoanHost {
             bolusConfirmed: bolusOutcome.map { $0 == .confirmed }
         ))
         checkBattery()
+        let deviceStatus = self.deviceStatus(determination, enacted: confirmed, inputs: inputs, outputs: outputs, pump: pump)
         do {
             let records = records
             let boostLog = outputs.boostLog
-            try await WatchLoanFiles.io { try records.storeDetermination(determination, enacted: confirmed, boostLog: boostLog) }
+            // stored as unclear first: a wake or a restart that ends the upload leaves the phone to look, then send
+            try await WatchLoanFiles.io {
+                try records.storeDetermination(
+                    determination,
+                    enacted: confirmed,
+                    boostLog: boostLog,
+                    deviceStatus: deviceStatus,
+                    nightscout: deviceStatus == nil ? nil : .unclear
+                )
+            }
+            if let deviceStatus, let id = determination.id {
+                let upload = await WatchNightscoutUploader.shared.uploadDeviceStatus(deviceStatus)
+                if upload != .unclear { try await WatchLoanFiles.io { try records.markDeviceStatus(id, upload) } }
+            }
         } catch {
             WatchLogger.shared.warning(.loop, "Storing the determination failed", error: error)
         }
@@ -818,6 +832,35 @@ extension WatchLoanHost {
         cycleInfo.firingGlucoseAlarms = firing
         alerts.apply(actions, units: snapshot.bolusCalculator.units)
         saveCycleInfo()
+    }
+
+    private func deviceStatus(
+        _ determination: Determination,
+        enacted: Bool,
+        inputs: OrefInputs,
+        outputs: OrefRun.Outputs,
+        pump: LoanPump
+    ) -> Data? {
+        guard let snapshot else { return nil }
+        let loop = loopStatusForPhone()
+        do {
+            return try WatchDeviceStatus.encoded(
+                determination,
+                enacted: enacted,
+                iob: outputs.iob.first,
+                dosingMode: inputs.dosingMode,
+                units: snapshot.bolusCalculator.units,
+                preferences: inputs.preferences ?? Preferences(),
+                reservoir: loop.flatMap { $0.reservoirAboveReadingLimit ? nil : $0.reservoir.map { Decimal($0) } },
+                suspended: loop?.insulinSuspended ?? false,
+                bolusing: pump.status.bolusState != .noBolus,
+                battery: env.batteryLevel(),
+                now: env.now()
+            )
+        } catch {
+            WatchLogger.shared.warning(.data, "Building the Nightscout loop status failed", error: error)
+            return nil
+        }
     }
 
     private func evaluateDeterminationAlarms(_ determination: Determination, now: Date) {

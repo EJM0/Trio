@@ -380,12 +380,23 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
             try await openAPS.processDetermination(record.determination, on: context)
             if let log = record.boostLog { BoostCycleLog.append(log, device: "watch") }
         }
+        // ponytail: one try per batch, stopping at the first failure so a backlog never holds up the records;
+        // a status neither the watch nor the phone could send stays missing in Nightscout
+        var inNightscout = Set(new.filter { $0.nightscout == .sent }.compactMap(\.determination.id))
+        if let nightscout = resolver.resolve(NightscoutManager.self) {
+            for record in new where record.nightscout != .sent {
+                guard let json = record.deviceStatus, let id = record.determination.id else { continue }
+                guard await nightscout.uploadWatchDeviceStatus(json, lookFirst: record.nightscout == .unclear) else { break }
+                inNightscout.insert(id)
+            }
+        }
         let byID = Dictionary(new.map { ($0.determination.id!, $0) }, uniquingKeysWith: { first, _ in first })
         try await context.perform {
             for row in try rows() {
                 guard let id = row.id, let record = byID[id] else { continue }
                 row.enacted = record.enacted
                 row.timestamp = record.determination.timestamp ?? record.determination.deliverAt
+                if inNightscout.contains(id) { row.isUploadedToNS = true }
             }
             if context.hasChanges { try context.save() }
         }

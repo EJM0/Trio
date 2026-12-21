@@ -403,6 +403,11 @@ extension NightscoutAPI {
     }
 
     func uploadDeviceStatus(_ status: NightscoutStatus) async throws {
+        try await uploadDeviceStatus(json: JSONCoding.encoder.encode(status))
+    }
+
+    /// A devicestatus the watch built during Trio on Watch, sent as is.
+    func uploadDeviceStatus(json: Data) async throws {
         var components = URLComponents()
         components.scheme = url.scheme
         components.host = url.host
@@ -417,20 +422,57 @@ extension NightscoutAPI {
             request.addValue(secret.sha1(), forHTTPHeaderField: "api-secret")
         }
 
-        do {
-            let encodedBody = try JSONCoding.encoder.encode(status)
-            request.httpBody = encodedBody
-//            debugPrint("Payload status size: \(encodedBody.count) bytes")
-//            debugPrint(String(data: encodedBody, encoding: .utf8) ?? "Invalid payload")
-        } catch {
-            debug(.nightscout, "Encoding device status for upload failed")
-            throw error
-        }
-
+        request.httpBody = json
         request.httpMethod = "POST"
 
         let (_, response) = try await URLSession.shared.data(for: request)
 
+        guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+    }
+
+    /// Devicestatus documents with `created_at` within a second of `date`, as Nightscout returns them.
+    func fetchDeviceStatus(around date: Date) async throws -> [[String: Any]] {
+        var components = URLComponents()
+        components.scheme = url.scheme
+        components.host = url.host
+        components.port = url.port
+        components.path = Config.statusPath
+        components.queryItems = [
+            URLQueryItem(name: "count", value: "10"),
+            URLQueryItem(
+                name: "find[created_at][$gte]",
+                value: Formatter.iso8601withFractionalSeconds.string(from: date.addingTimeInterval(-1))
+            ),
+            URLQueryItem(
+                name: "find[created_at][$lte]",
+                value: Formatter.iso8601withFractionalSeconds.string(from: date.addingTimeInterval(1))
+            )
+        ]
+        guard let url = components.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = Config.timeout
+        if let secret { request.addValue(secret.sha1(), forHTTPHeaderField: "api-secret") }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+    }
+
+    func deleteDeviceStatus(id: String) async throws {
+        var components = URLComponents()
+        components.scheme = url.scheme
+        components.host = url.host
+        components.port = url.port
+        components.path = "/api/v1/devicestatus/\(id)"
+        guard let url = components.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = Config.timeout
+        request.httpMethod = "DELETE"
+        if let secret { request.addValue(secret.sha1(), forHTTPHeaderField: "api-secret") }
+        let (_, response) = try await URLSession.shared.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else {
             throw URLError(.badServerResponse)
         }

@@ -66,6 +66,16 @@ struct WatchLoanRecordBatch: Codable {
         var enacted: Bool
         /// Boost's cycle log line, for the phone's Boost log.
         var boostLog: BoostCycleLog.Entry? = nil
+        /// The Nightscout devicestatus of this loop, built on the watch; the phone sends it when the watch couldn't.
+        var deviceStatus: Data? = nil
+        /// Nil: the watch didn't send it.
+        var nightscout: NightscoutUpload? = nil
+    }
+
+    enum NightscoutUpload: String, Codable {
+        case sent
+        /// The watch's request may have reached Nightscout: the phone looks before it sends.
+        case unclear
     }
 
     var version: Int

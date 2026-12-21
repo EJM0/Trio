@@ -84,6 +84,7 @@ final class ProfileTestNightscoutManager: NightscoutManager {
 
     func uploadTherapyProfiles() async {}
     func importSettings() async -> FetchedNightscoutProfileStore? { nil }
+    func uploadWatchDeviceStatus(_: Data, lookFirst _: Bool) async -> Bool { false }
 }
 
 private final class ProfileTestAssembly: Assembly {

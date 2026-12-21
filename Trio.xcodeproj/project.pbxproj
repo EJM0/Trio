@@ -514,6 +514,7 @@
 				Sources/Helpers/DynamicGlucoseColor.swift,
 				Sources/Helpers/Formatters.swift,
 				Sources/Helpers/JSON.swift,
+				Sources/Helpers/NightscoutReason.swift,
 				Sources/Helpers/Rounding.swift,
 				"Sources/Helpers/String+Extensions.swift",
 				Sources/Helpers/TempTargetCalculations.swift,

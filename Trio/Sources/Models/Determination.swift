@@ -31,7 +31,7 @@ struct Determination: JSON, Equatable {
     var minPredBG: Decimal?
     var threshold: Decimal?
     let carbRatio: Decimal?
-    let received: Bool?
+    var received: Bool?
 
     /// Remaining COB per 5 min forecast step; display-only,
     /// not part of CodingKeys so the serialized JSON is unchanged.

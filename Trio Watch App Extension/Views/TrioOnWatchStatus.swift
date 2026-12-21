@@ -916,7 +916,7 @@ extension TrioOnWatchStatus {
         result.append(Fact(
             id: "nightscout",
             text: String(
-                localized: "Nightscout updates and remote commands pause until you end Trio on Watch.",
+                localized: "Remote commands pause until you end Trio on Watch. Your loops reach Nightscout only with Upload Watch Readings to Nightscout on.",
                 comment: "Watch Start disclosure for caregivers (G-8, V2-26)"
             ),
             isWarning: false
