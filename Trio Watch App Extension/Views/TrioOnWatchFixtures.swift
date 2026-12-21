@@ -200,7 +200,8 @@
                 return .init(screen: .bolus(1, carbsSaved: false), status: holding)
             case "bolus-delivering":
                 holding.bolus = .delivering
-                return .init(screen: .bolus(1, carbsSaved: false), status: holding)
+                holding.bolusDelivery = WatchLoanBolusProgress(units: 2.5, delivered: 1.15, startedAt: ago(1))
+                return .init(screen: .bolus(2.5, carbsSaved: false), status: holding)
             case "bolus-done":
                 holding.bolus = .done
                 return .init(screen: .bolus(1, carbsSaved: true), status: holding)

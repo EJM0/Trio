@@ -64,11 +64,14 @@ enum WatchLoanTreatment: Codable, Equatable, Hashable {
     case cancelTempTarget
     case suspend
     case resume
+    /// Stops the watch's running bolus only if it is the one that started at `startedAt`.
+    case cancelBolus(startedAt: Date)
 
     /// Sent only while the watch is reachable, and never queued: insulin or its absence must not arrive late.
     var isLiveOnly: Bool {
         switch self {
         case .bolus,
+             .cancelBolus,
              .resume,
              .suspend: return true
         case .cancelOverride,
@@ -81,7 +84,9 @@ enum WatchLoanTreatment: Codable, Equatable, Hashable {
     /// How long a request stays valid after the phone issued it; carbs keep their entry time and never expire.
     var lifetime: TimeInterval? {
         switch self {
-        case .carbs: return nil
+        // a late cancel still names its bolus, so it can't stop a newer one
+        case .cancelBolus,
+             .carbs: return nil
         case .cancelOverride,
              .cancelTempTarget,
              .startAdjustment: return WatchLoanTreatmentRequest.queuedLifetime

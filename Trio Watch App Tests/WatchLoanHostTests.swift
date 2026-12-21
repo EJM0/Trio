@@ -765,7 +765,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         count = world.transport.batches.count
         await world.host.requestBolus(units: 0.5, carbs: 10)
         #expect(world.host.bolus == .done)
-        #expect(world.transport.batches.count == count + 1)
+        #expect(world.transport.batches.count == count + 2, "at the bolus's start and end")
         #expect(world.transport.batches.last?.carbs.contains { $0.carbs == 10 } == true)
 
         count = world.transport.batches.count
@@ -1195,6 +1195,37 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.bolus == .done)
         #expect(world.host.cycleInfo.summary.cycles == cycles + 1, "looped after the bolus")
         #expect(world.host.cycleInfo.lastResult != TrioOnWatchStatus.CycleResult.bolusRunning)
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A bolus reports its progress to the phone; the phone's cancel stops only that bolus") func phoneCancelsBolus(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 160)
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        pump.bolusDuration = 30
+        let bolus = Task { await world.host.requestBolus(units: 1) }
+        while world.host.bolusDelivery == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let running = try #require(world.host.bolusDelivery)
+        #expect(running.units == 1)
+        #expect(world.transport.batches.last?.bolus == running, "the phone hears of it at the start")
+
+        await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt.addingTimeInterval(-60))))
+        #expect(pump.bolusState != .noBolus, "a cancel for another bolus stops nothing")
+        await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt)))
+        await bolus.value
+        #expect(world.host.bolus == .cancelled)
+        #expect(world.host.bolusDelivery == nil)
+        #expect(world.transport.batches.last?.bolus == nil, "the phone hears it ended")
+        #expect(world.phoneResults.count == 2)
+        guard case .refused = world.phoneResults.first else {
+            Issue.record("a cancel for another bolus was not refused: \(world.phoneResults)")
+            return
+        }
+        #expect(world.phoneResults.last == .done)
         #expect(world.violations.isEmpty)
     }
 

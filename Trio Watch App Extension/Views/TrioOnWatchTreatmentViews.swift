@@ -58,11 +58,15 @@ struct LoanBolusProgressView: View {
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden)
         } else {
-            progress(view, doses: status.recentDoses)
+            progress(view, delivery: status.bolus == .delivering ? status.bolusDelivery : nil, doses: status.recentDoses)
         }
     }
 
-    private func progress(_ view: TrioOnWatchStatus.BolusView, doses: [TrioOnWatchStatus.Dose]) -> some View {
+    private func progress(
+        _ view: TrioOnWatchStatus.BolusView,
+        delivery: WatchLoanBolusProgress?,
+        doses: [TrioOnWatchStatus.Dose]
+    ) -> some View {
         ScrollView {
             VStack(spacing: 8) {
                 if let symbol = view.symbol {
@@ -73,6 +77,14 @@ struct LoanBolusProgressView: View {
                 }
                 Text(view.title).font(.headline)
                 Text(view.detail).font(.footnote).multilineTextAlignment(.center)
+                if let delivery {
+                    ProgressView(value: NSDecimalNumber(decimal: delivery.fraction).doubleValue).tint(.insulin)
+                    Text(String(
+                        localized: "\(TrioOnWatchRules.insulin(delivery.delivered)) of \(TrioOnWatchRules.insulin(delivery.units))",
+                        comment: "Watch bolus progress: delivered of total, each with its unit"
+                    ))
+                    .font(.footnote.monospacedDigit())
+                }
 
                 if view.showsCancel {
                     Button {

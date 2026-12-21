@@ -114,6 +114,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     private(set) var state: WatchLoanState
     var loop = LoopStatus()
     var bolus: BolusProgress = .idle
+    /// The manual bolus the pump is giving, for the phone and the progress screen.
+    var bolusDelivery: WatchLoanBolusProgress?
     /// The bolus waiting for `confirmBolus()` while `bolus` is `.needsConfirmation`.
     @ObservationIgnored var pendingBolus: (units: Decimal, checks: Set<BolusSafetyCheck>, issuedAt: Date)?
     var isCycleRunning = false

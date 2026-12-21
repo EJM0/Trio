@@ -53,6 +53,7 @@ extension WatchLoanHost {
         status.watchModeSince = cycleInfo.holdingSince
         status.insulinSuspended = loop.pumpSuspended
         status.bolus = bolus
+        status.bolusDelivery = bolusDelivery
         status.lastAlert = lastAlert
         status.battery = env.batteryLevel()
         status.podUnreachable = cycleInfo.podLinkNoticeShown

@@ -422,6 +422,11 @@ struct TrioMainWatchView: View {
             .navigationDestination(for: TrioOnWatchHistoryView.Filter.self) { filter in
                 TrioOnWatchHistoryView(status: TrioOnWatchSource.status ?? TrioOnWatchStatus(), now: Date(), filter: filter)
             }
+            .onChange(of: loanStatus?.bolusDelivery?.startedAt, initial: true) { _, startedAt in
+                // a bolus from iPhone gets the same screen as one from here
+                guard startedAt != nil, navigationPath.isEmpty, let delivery = loanStatus?.bolusDelivery else { return }
+                navigationPath.append(LoanBolusRequest(units: delivery.units, withCarbs: false, requestedAt: delivery.startedAt))
+            }
             .onChange(of: navigationPath) { _, newPath in
                 if newPath.isEmpty {
                     // Reset conditional view navigation when returning to root view

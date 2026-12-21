@@ -92,6 +92,7 @@ struct TrioOnWatchStatus: Equatable {
     var treatmentMarkers: [WatchTreatmentMarker] = []
     var iobCobHistory: [WatchIobCobPoint] = []
     var bolus: WatchLoanHost.BolusProgress = .idle
+    var bolusDelivery: WatchLoanBolusProgress?
     var lastAlert: LoanAlert?
 
     /// The trend of the watch's latest reading while it is fresh; nil hides the arrow.

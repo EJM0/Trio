@@ -176,6 +176,8 @@ import Testing
         }
         #expect(!WatchLoanTreatment.carbs(grams: 20, at: F.now).isLiveOnly)
         #expect(!request(.carbs(grams: 20, at: F.now)).isExpired(at: F.now.addingTimeInterval(24 * 3600)))
+        #expect(WatchLoanTreatment.cancelBolus(startedAt: F.now).isLiveOnly)
+        #expect(!request(.cancelBolus(startedAt: F.now)).isExpired(at: F.now.addingTimeInterval(3600)), "names its bolus")
     }
 
     @Test("Below the phone's epoch a treatment result still gets through; a request never reaches the phone") func treatmentInbox() {
