@@ -366,7 +366,8 @@ import Testing
                 now: now,
                 currentTemp: TempBasal(duration: 0, rate: 0, temp: .absolute, timestamp: now),
                 autosens: nil,
-                microBolusAllowed: true
+                microBolusAllowed: true,
+                smoother: WatchGlucoseSmoother(state: nil)
             )
         }
 

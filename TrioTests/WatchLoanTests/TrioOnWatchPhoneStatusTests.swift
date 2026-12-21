@@ -196,7 +196,7 @@ import Testing
         for message in [TrioOnWatchBlockedNote.treatments, TrioOnWatchBlockedNote.adjustments, TrioOnWatchBlockedNote.settings] {
             #expect(!message.isEmpty)
         }
-        #expect(TrioOnWatchSheet.blockedActions.count == 3)
+        #expect(TrioOnWatchSheet.blockedActions.count == 4)
     }
 
     @Test("A treatment from iPhone that got no answer: a bolus never says it was sent for later") func relayText() {

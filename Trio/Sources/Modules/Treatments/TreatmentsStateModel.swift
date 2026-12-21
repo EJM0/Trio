@@ -654,7 +654,7 @@ extension Treatments {
         /// The watch checks the bolus again and gives it with the carbs in one step, so no SMB runs in between.
         private func sendToWatch(reminderArmed: Bool, leadTime: TimeInterval) async {
             let units = min(amount, maxBolus)
-            let grams = min(carbs, maxCarbs)
+            let grams = min(carbs + scannedCarbs, maxCarbs)
             let treatment: WatchLoanTreatment
             if units > 0 {
                 do {
