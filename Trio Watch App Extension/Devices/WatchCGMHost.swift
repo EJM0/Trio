@@ -71,6 +71,8 @@ import WatchKit
         if let cgmManager, let builtFrom, cgmManager.pluginIdentifier == configuration.managerIdentifier,
            type(of: cgmManager).sameSensor(builtFrom, configuration.state)
         {
+            cgmManager.applySharedSettings(configuration.state)
+            self.builtFrom = configuration.state
             recheckAcquisition()
             return
         }

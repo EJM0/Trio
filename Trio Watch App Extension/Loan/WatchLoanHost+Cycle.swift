@@ -133,6 +133,8 @@ extension WatchLoanHost {
             if self.batchesSent == sent { await self.sendRecordsIfReachable() }
             self.activity = nil
         }
+        // a suspended watch app leaves a queued batch until its next wake, and the phone's loop status goes stale
+        await env.transport.awaitQueuedTransfers(upTo: 10)
         held.end()
         onCycleFinished?()
     }
@@ -172,7 +174,7 @@ extension WatchLoanHost {
             finish(
                 start: start,
                 confirmed: false,
-                result: TrioOnWatchStatus.CycleResult.noPumpStatus(patch: Self.isPatch(snapshot))
+                result: TrioOnWatchStatus.CycleResult.noPumpStatus(kind: Self.pumpKind(snapshot))
             )
             return
         }
@@ -222,7 +224,8 @@ extension WatchLoanHost {
             now: now,
             currentTemp: currentTemp(pump.status.basalDeliveryState, now: now),
             autosens: cycleInfo.autosens,
-            microBolusAllowed: microBolusAllowed
+            microBolusAllowed: microBolusAllowed,
+            smoother: glucoseSmoother(for: snapshot)
         )
         // the phone books today's insulin before each determination
         let tdd = WatchLoopInputs.tddRow(inputs, roundToSupportedBasalRate: pump.roundToSupportedBasalRate)
@@ -859,6 +862,7 @@ extension WatchLoanHost {
             batch.podDeactivatedAt = cycleInfo.podDeactivatedAt
             batch.boostState = BoostLoanState.export()
             batch.loopStatus = loopStatusForPhone()
+            batch.smootherState = smootherState
             let data = try batch.encoded()
             env.transport.send([WatchLoanWireKey.records: data])
             batchesSent += 1

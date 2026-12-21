@@ -467,7 +467,7 @@ extension BaseFetchGlucoseManager {
     static func fetchSmoothingWindow(context: NSManagedObjectContext, now: Date) async throws -> [NSManagedObjectID] {
         // 34 h (24 h + 10 h maximum DIA), the history AndroidAPS feeds its smoother.
         let compoundPredicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            NSPredicate(format: "date >= %@", now.addingTimeInterval(-AdaptiveGlucoseSmoothing.windowHours * 3600) as NSDate),
+            NSPredicate(format: "date >= %@", now.addingTimeInterval(-34 * 3600) as NSDate),
             NSPredicate.cgmGlucose,
             NSPredicate(format: "date != nil")
         ])
@@ -480,7 +480,7 @@ extension BaseFetchGlucoseManager {
             predicate: compoundPredicate,
             key: "date",
             ascending: false,
-            fetchLimit: AdaptiveGlucoseSmoothing.windowLimit
+            fetchLimit: WatchLoopInputs.smoothingWindowLimit
         )
 
         guard let glucoseArray = results as? [GlucoseStored] else {
@@ -512,13 +512,6 @@ extension BaseFetchGlucoseManager {
                 return WatchLoanSnapshot.RawReading(id: id, date: date, glucose: reading.glucose)
             }
         }
-    }
-
-    /// The smoother's learned state, for the watch to start a loan's smoothing from.
-    static var smootherState: Data? {
-        smootherLock.lock()
-        defer { smootherLock.unlock() }
-        return UserDefaults.standard.data(forKey: ukfStateKey)
     }
 
     /// Writes the UKF's values to `smoothedGlucose` and logs them beside the exponential smoother's for
@@ -606,55 +599,52 @@ extension BaseFetchGlucoseManager {
         )
     }
 
-    /// UKF values aligned with `data` (oldest-first): nil for rows before the newest gap of 12 min or
-    /// more or the newest 38, floored raw while fewer than 4 readings follow it (as the exponential
-    /// smoother does).
+    /// The UKF's values for `data` (oldest-first), with the shared instance's learned state saved after a run.
     private static func ukfSmoothed(_ data: [GlucoseStored])
         -> (values: [Decimal?], windowCount: Int, learnedR: Double, didReset: Bool)
     {
-        let minimumSmoothedGlucose: Decimal = 39
-        let timestamps = data.map { $0.date.map { Int64($0.timeIntervalSince1970 * 1000) } }
-        let newestFirst = zip(data, timestamps).reversed().compactMap { stored, ts in
-            ts.map { InMemoryGlucoseValue(timestamp: $0, value: Double(stored.glucose)) }
-        }
-        let window = GlucoseBucketing.recentWindow(newestFirst)
-        var values = [Decimal?](repeating: nil, count: data.count)
-
         smootherLock.lock()
         defer { smootherLock.unlock() }
-        if !didRestoreUkfState {
-            if let saved = UserDefaults.standard.data(forKey: ukfStateKey),
-               let state = try? JSONDecoder().decode(UnscentedKalmanFilter.PersistedState.self, from: saved)
-            {
-                sharedSmoother.restore(state)
-            }
-            didRestoreUkfState = true
-        }
-
-        // A merge keeps the newest timestamp, so absorbed rows sit up to 2 min before the oldest point.
-        guard let oldest = window.last?.timestamp else {
-            return (values, 0, sharedSmoother.persistedState.learnedR, false)
-        }
-        let cutoff = oldest - 2 * 60000
-        let rows = data.indices.filter { (timestamps[$0] ?? .min) >= cutoff && data[$0].glucose > 38 }
-
-        // Count stored readings, as the exponential smoother does, not merged points.
-        guard rows.count >= 4 else {
-            for i in rows { values[i] = max(Decimal(Int(data[i].glucose)), minimumSmoothedGlucose) }
-            return (values, window.count, sharedSmoother.persistedState.learnedR, false)
-        }
-
-        let sessionBefore = sharedSmoother.persistedState.sensorSessionId
-        let grid = sharedSmoother.smooth(window)
+        restoreUkfStateOnce()
+        let result = sharedSmoother.smoothedRows(data.map { (date: $0.date, glucose: $0.glucose) })
         let state = sharedSmoother.persistedState
+        if result.didSmooth, let encoded = try? JSONEncoder().encode(state) {
+            UserDefaults.standard.set(encoded, forKey: ukfStateKey)
+        }
+        return (result.values, result.windowCount, state.learnedR, result.didReset)
+    }
+
+    /// Under `smootherLock`.
+    private static func restoreUkfStateOnce() {
+        guard !didRestoreUkfState else { return }
+        if let saved = UserDefaults.standard.data(forKey: ukfStateKey),
+           let state = try? JSONDecoder().decode(UnscentedKalmanFilter.PersistedState.self, from: saved)
+        {
+            sharedSmoother.restore(state)
+        }
+        didRestoreUkfState = true
+    }
+
+    /// The watch's learned state from a loan, taken when it saw a newer reading than this phone did, so one learner
+    /// carries on across the devices.
+    static func adoptSmootherState(_ state: UnscentedKalmanFilter.PersistedState) {
+        smootherLock.lock()
+        defer { smootherLock.unlock() }
+        restoreUkfStateOnce()
+        guard state.lastProcessedTimestamp > sharedSmoother.persistedState.lastProcessedTimestamp else { return }
+        // a fresh instance, as after a restart: the innovation windows are from before the loan
+        sharedSmoother = makeSharedSmoother()
+        sharedSmoother.restore(state)
         if let encoded = try? JSONEncoder().encode(state) {
             UserDefaults.standard.set(encoded, forKey: ukfStateKey)
         }
+    }
 
-        for i in rows {
-            guard let ts = timestamps[i], let s = GlucoseBucketing.interpolatedSmoothed(at: ts, grid: grid) else { continue }
-            values[i] = max(Decimal(s).rounded(toPlaces: 0), minimumSmoothedGlucose)
-        }
-        return (values, window.count, state.learnedR, state.sensorSessionId != sessionBefore)
+    /// The UKF's learned state, for a watch loan to start from.
+    static func smootherState() -> UnscentedKalmanFilter.PersistedState {
+        smootherLock.lock()
+        defer { smootherLock.unlock() }
+        restoreUkfStateOnce()
+        return sharedSmoother.persistedState
     }
 }

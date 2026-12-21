@@ -496,7 +496,7 @@
 				Sources/APS/OpenAPSSwift/Profile/Targets.swift,
 				Sources/APS/OpenAPSSwift/Utils/JavascriptOptional.swift,
 				Sources/APS/Storage/ScheduledBasalInference.swift,
-				Sources/APS/WatchLoan/AdaptiveGlucoseSmoothing.swift,
+				"Sources/APS/UnscentedKalmanFilter+Rows.swift",
 				Sources/APS/WatchLoan/LoopGlucoseGuard.swift,
 				Sources/APS/WatchLoan/WatchLoan.swift,
 				Sources/APS/WatchLoan/WatchLoanAudit.swift,

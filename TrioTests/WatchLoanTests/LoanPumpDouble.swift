@@ -121,6 +121,10 @@ final class LoanPumpDouble: PumpManagerUI, SupersedingDeviceControl, PumpDeliver
         record("stopSuperseding", isPumpCommand: false)
     }
 
+    func forgetUnreachableDevice() async {
+        record("forgetUnreachable", isPumpCommand: false)
+    }
+
     func exportConfiguration() -> SharedDeviceConfiguration {
         record("export", isPumpCommand: false)
         return SharedDeviceConfiguration(managerIdentifier: pluginIdentifier, asOf: clock(), deliveredUnits: odometer, state: [

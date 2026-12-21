@@ -233,6 +233,8 @@ final class LoanPumpDouble: LoanPump {
             if makesDeliveryUncertainOnError { deliveryIsUncertain = true }
             return completion(error)
         }
+        // as real pumps: no second bolus while one runs
+        guard bolusState == .noBolus else { return completion(.deviceState(nil)) }
         pod.delivered += units
         let now = now()
         let dose = DoseEntry(

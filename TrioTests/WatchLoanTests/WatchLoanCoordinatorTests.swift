@@ -46,6 +46,10 @@ final class FakeLoanTransport: WatchLoanTransport {
         if isReachable { live.append(payload) } else { queued.append(payload) }
     }
 
+    func sendUrgent(_ payload: [String: Any]) {
+        if isReachable { live.append(payload) } else { queued.append(payload) }
+    }
+
     func cancelOutstandingLoanTransfers() {
         cancelled += 1
         queued.removeAll()
@@ -200,6 +204,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
             state: PhoneLoanState? = nil,
             ledger: WatchLoanLedger? = nil,
             pumpIdleTimeout: TimeInterval = WatchLoanCoordinator.defaultPumpIdleTimeout,
+            treatmentAnswerTimeout: TimeInterval = WatchLoanCoordinator.defaultTreatmentAnswerTimeout,
             store: WatchLoanStore<PhoneLoanState>? = nil
         ) throws {
             host = FakeLoanHost(clock: clock)
@@ -213,7 +218,8 @@ final class FakeLoanHost: WatchLoanPhoneHost {
                 store: self.store,
                 ledgerStore: ledgerStore,
                 now: { clock.now },
-                pumpIdleTimeout: pumpIdleTimeout
+                pumpIdleTimeout: pumpIdleTimeout,
+                treatmentAnswerTimeout: treatmentAnswerTimeout
             )
         }
 
@@ -282,6 +288,60 @@ final class FakeLoanHost: WatchLoanPhoneHost {
             )
             return [WatchLoanWireKey.records: try batch.encoded()]
         }
+    }
+
+    // MARK: Treatments entered on this phone
+
+    /// The treatment requests sent so far, live and queued.
+    private static func requests(_ transport: FakeLoanTransport) -> [WatchLoanTreatmentRequest] {
+        transport.messages.compactMap {
+            if case let .treatmentRequest(request) = $0.kind { return request }
+            return nil
+        }
+    }
+
+    @Test("A bolus goes live to the watch that holds the pump and returns the watch's answer") func relayBolus() async throws {
+        let rig = try Rig(state: .lent(epoch: 3))
+        let relay = Task { await rig.coordinator.relay(.bolus(units: 1, carbs: 20)) }
+        while Self.requests(rig.transport).isEmpty {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let request = try #require(Self.requests(rig.transport).first)
+        #expect(request.treatment == .bolus(units: 1, carbs: 20))
+        #expect(rig.transport.messages.first?.epoch == 3)
+        try await rig.receive(F.message(3, .treatmentResult(requestID: request.requestID, outcome: .done)))
+        #expect(await relay.value == .answered(.done))
+        #expect(rig.double.commands.isEmpty, "the phone never commands the pump itself")
+    }
+
+    @Test("A watch app out of reach still gets every treatment, queued; its lifetime bounds a late bolus") func relayReach(
+    ) async throws {
+        let rig = try Rig(state: .lent(epoch: 3), treatmentAnswerTimeout: 0.05)
+        rig.transport.isReachable = false
+        let treatments: [WatchLoanTreatment] = [.bolus(units: 1, carbs: 0), .suspend, .carbs(grams: 15, at: rig.clock.now)]
+        for treatment in treatments {
+            #expect(await rig.coordinator.relay(treatment) == .noAnswer)
+        }
+        #expect(rig.transport.live.isEmpty)
+        #expect(Self.requests(rig.transport).map(\.treatment) == treatments)
+    }
+
+    @Test("No answer in time is reported once and nothing is sent again") func relayNoAnswer() async throws {
+        let rig = try Rig(state: .lent(epoch: 3), treatmentAnswerTimeout: 0.05)
+        #expect(await rig.coordinator.relay(.bolus(units: 1, carbs: 0)) == .noAnswer)
+        let request = try #require(Self.requests(rig.transport).first)
+        try await rig.receive(F.message(3, .treatmentResult(requestID: request.requestID, outcome: .done)))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(Self.requests(rig.transport).count == 1)
+    }
+
+    @Test("Nothing goes to the watch unless it holds the pump", arguments: [
+        PhoneLoanState.home(epoch: 2, lastLoan: nil),
+        .lending(epoch: 3, requestID: LoanFixture.requestA)
+    ]) func relayNotLent(state: PhoneLoanState) async throws {
+        let rig = try Rig(state: state)
+        #expect(await rig.coordinator.relay(.cancelOverride) == .notSent)
+        #expect(rig.transport.messages.isEmpty)
     }
 
     // MARK: Start

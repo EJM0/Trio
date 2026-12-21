@@ -75,11 +75,11 @@ struct WatchLoanSnapshot: Codable {
     var releaseReading: OdometerReading
     var podEndsAt: Date?
     var sensorEndsAt: Date?
-    /// The phone's glucose smoothing setting, and its smoothing window (34 h of CGM readings, raw) when it is on.
+    /// The phone's glucose smoothing setting, and its smoothing window (34 h of CGM readings, raw) and the UKF's
+    /// learned state when it is on.
     var smoothGlucose = false
     var smoothingWindow: [RawReading] = []
-    /// The phone's Adaptive Smoothing state (the UKF's learned noise), for the watch to smooth as the phone does.
-    var smootherState: Data? = nil
+    var smootherState: UnscentedKalmanFilter.PersistedState?
     /// The phone's temp target presets, for the watch to start one.
     var tempTargetPresets: [TempTargetPreset] = []
     /// The phone's override presets, for the watch to start one.

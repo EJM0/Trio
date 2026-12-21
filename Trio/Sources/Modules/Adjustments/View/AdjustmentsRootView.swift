@@ -7,7 +7,7 @@ extension Adjustments {
         let resolver: Resolver
         @State var state = StateModel()
         @State var isEditing = false
-        @State private var watchHasPump = false
+        @State var watchHasPump = false
         @State var showOverrideCreationSheet = false
         @State var showTempTargetCreationSheet = false
         @State var showingDetail = false
@@ -26,6 +26,7 @@ extension Adjustments {
         @State var showCancelOverrideConfirmDialog = false
         @State var showCancelTempTargetConfirmDialog = false
         @State var pendingPresetActivation: PendingPresetActivation?
+        @State private var watchResult: String?
 
         private var shouldDisplayStickyOverrideStopButton: Bool {
             // while Apple Watch loops, only the watch stops an adjustment
@@ -63,7 +64,6 @@ extension Adjustments {
                             case .overrides: overrides()
                             case .tempTargets: tempTargets() }
                         }
-                        .disabled(watchHasPump)
                     }
                     .scrollContentBackground(.hidden)
                     .safeAreaInset(edge: .bottom) {
@@ -85,6 +85,12 @@ extension Adjustments {
                     #endif
                 }
                 .navigationBarTitle("Adjustments")
+                .alert(
+                    String(localized: "Apple Watch", comment: "Adjustments during Trio on Watch: title of the watch's answer"),
+                    isPresented: Binding(get: { watchResult != nil }, set: { if !$0 { watchResult = nil } }),
+                    actions: { Button("OK") {} },
+                    message: { Text(watchResult ?? "") }
+                )
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -158,6 +164,10 @@ extension Adjustments {
                     actions: [
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
+                                if watchHasPump {
+                                    watchResult = await relayToWatch(.cancelOverride).failureText(for: .cancelOverride)
+                                    return
+                                }
                                 // Save cancelled Override in OverrideRunStored Entity
                                 // Cancel ALL active Override
                                 info(.treatments, "Override stopped")
@@ -173,6 +183,10 @@ extension Adjustments {
                     actions: [
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
+                                if watchHasPump {
+                                    watchResult = await relayToWatch(.cancelTempTarget).failureText(for: .cancelTempTarget)
+                                    return
+                                }
                                 // Save cancelled Temp Targets in TempTargetRunStored Entity
                                 // Cancel ALL active Temp Targets
                                 info(.treatments, "Temp target stopped")
@@ -410,10 +424,27 @@ extension Adjustments.RootView: View {
         }
     }
 
+    func relayToWatch(_ treatment: WatchLoanTreatment) async -> WatchLoanCoordinator.TreatmentRelayResult {
+        await resolver.resolve(WatchLoanCoordinator.self)!.relay(treatment)
+    }
+
+    private func startOnWatch(_ kind: WatchLoanAdjustmentChange.Kind, presetID: String?) async {
+        let treatment = WatchLoanTreatment.startAdjustment(kind, presetID: presetID ?? "")
+        let result = await relayToWatch(treatment)
+        await MainActor.run {
+            state.shouldDisplayPresetStartConfirmDialog = false
+            pendingPresetActivation = nil
+            watchResult = result.failureText(for: treatment)
+        }
+    }
+
     func activatePreset(_ activation: PendingPresetActivation) {
         Task {
             switch activation {
             case let .override(objectID, presetID, _):
+                if watchHasPump {
+                    return await startOnWatch(.override, presetID: presetID)
+                }
                 await state.enactOverridePreset(withID: objectID)
 
                 await MainActor.run {
@@ -429,6 +460,9 @@ extension Adjustments.RootView: View {
                 }
 
             case let .tempTarget(objectID, presetID, _):
+                if watchHasPump {
+                    return await startOnWatch(.tempTarget, presetID: presetID)
+                }
                 await state.enactTempTargetPreset(withID: objectID)
 
                 await MainActor.run {

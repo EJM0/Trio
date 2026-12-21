@@ -16,6 +16,8 @@ protocol SupersedingDeviceControl: ExclusiveDeviceControl {
     var deliveryEndsAt: Date? { get }
     /// A faulted pump delivers nothing more; its delivered total is its last.
     var deliveredUnitsAreFinal: Bool { get }
+    /// Forgets a pump a take-back can't reach (dead or removed), with its hand-off, so a new one can start.
+    func forgetUnreachableDevice() async
 }
 
 typealias LoanablePump = PumpDeliveryOdometer & PumpManagerUI & SupersedingDeviceControl
@@ -23,9 +25,13 @@ typealias LoanablePump = PumpDeliveryOdometer & PumpManagerUI & SupersedingDevic
 extension OmniPumpManager: SupersedingDeviceControl {
     var deliveryStartedAt: Date? { state.podState?.activatedAt }
     var deliveryEndsAt: Date? { state.podState?.expiresAt }
+
+    func forgetUnreachableDevice() async { await forgetDeviceUnreachable() }
 }
 
-extension MedtrumPumpManager: SupersedingDeviceControl {}
+extension MedtrumPumpManager: SupersedingDeviceControl {
+    func forgetUnreachableDevice() async { await MainActor.run { forceDeactivatePatch() } }
+}
 
 /// Every kit call of a hand-off goes through here, so a kit API change touches this file only.
 /// Calls that wait out a pod session run off the main thread.
@@ -105,6 +111,10 @@ final class WatchLoanPumpAdapter {
     /// The watch deactivated the faulted pod and booked its end: forgotten here without booking a discard.
     func forgetDeactivatedElsewhere() async {
         await (manager as? OmniPumpManager)?.forgetDeviceDeactivatedElsewhere()
+    }
+
+    func forgetUnreachable() async {
+        await manager.forgetUnreachableDevice()
     }
 
     /// The superseded watch confirmed its release, or the window ended: a further foreign session stops this phone.

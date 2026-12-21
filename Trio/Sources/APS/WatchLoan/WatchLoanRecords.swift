@@ -97,6 +97,8 @@ struct WatchLoanRecordBatch: Codable {
     var boostState: Data? = nil
     /// The watch's latest loop and pump readings, for the phone's Home. Nil from a watch build that doesn't send them.
     var loopStatus: WatchLoanLoopStatus? = nil
+    /// The watch's UKF learned state, so the phone continues from it after the loan. Nil when the watch didn't smooth.
+    var smootherState: UnscentedKalmanFilter.PersistedState? = nil
 
     /// Mutable doses would be purged by the phone driver's next pending report, and a dose without
     /// a sync identifier can't be merged twice safely.
@@ -164,44 +166,6 @@ struct WatchLoanPhoneReadings: Codable, Equatable {
     }
 }
 
-/// A bolus entered on the phone while the watch holds the pump. Sent live only: a queued one could be given minutes later.
-struct WatchLoanBolusAsk: Codable, Equatable {
-    /// The watch gives no bolus asked for longer ago than this, for example behind a running loop.
-    static let lifetime: TimeInterval = 30
-
-    /// New for every send: the watch acts on each id once.
-    var id = UUID()
-    var epoch: Int64
-    var sentAt: Date
-    var units: Decimal
-    /// The meal entered with it and its carb equivalents, already in the phone's history.
-    var meal: [CarbsEntry] = []
-    /// The IOB the phone showed and recommended from.
-    var phoneIOB: Decimal
-    /// `BolusSafetyCheck` raw values the user confirmed, and the watch's time when it asked.
-    var confirmedChecks: [String] = []
-    var confirmationAskedAt: Date?
-
-    func encoded() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .customISO8601
-        return try encoder.encode(self)
-    }
-
-    static func decode(_ data: Data) throws -> WatchLoanBolusAsk {
-        try JSONCoding.decoder.decode(WatchLoanBolusAsk.self, from: data)
-    }
-}
-
-/// The watch's answer, once its pump took the bolus or not. The texts are for the user.
-enum WatchLoanBolusAnswer: Codable, Equatable {
-    case accepted
-    case refused(String)
-    case needsConfirmation(String, checks: [String], askedAt: Date)
-    /// The pump didn't confirm, or the phone got no answer: it may have been given.
-    case uncertain
-}
-
 /// The phone's answer once a batch is persisted.
 struct WatchLoanRecordAck: Codable, Equatable {
     var epoch: Int64
@@ -245,11 +209,6 @@ enum WatchLoanWireKey {
     static let startAnswer = "watchLoanStartAnswer"
     static let startRequested = "requested"
 
-    /// `WatchLoanBolusAsk` data, phone to watch. Live only, with a `WatchLoanBolusAnswer` in the reply; not in `all`,
-    /// so a queued or reply-less copy is never acted on.
-    static let bolusAsk = "watchLoanBolusAsk"
-    static let bolusAnswer = "watchLoanBolusAnswer"
-
     static func isStatusQuery(_ payload: [String: Any]) -> Bool {
         guard let data = payload[message] as? Data, case let .message(envelope) = WatchLoanWire.decode(data) else { return false }
         return envelope.message.kind == .statusQuery
@@ -277,7 +236,8 @@ struct WatchLoanInbox: Codable, Equatable {
         switch message.kind {
         case .handBack,
              .records,
-             .request:
+             .request,
+             .treatmentResult:
             return true
         case .grantRejected:
             // a watch that never got the grant doesn't know its epoch; the phone acts only on its own request ID
@@ -287,7 +247,8 @@ struct WatchLoanInbox: Codable, Equatable {
              .holding,
              .refused,
              .status,
-             .statusQuery:
+             .statusQuery,
+             .treatmentRequest:
             return false
         }
     }

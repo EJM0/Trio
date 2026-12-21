@@ -20,6 +20,11 @@ final class FakeTransport: WatchLoanTransport {
         return true
     }
 
+    var onAwaitQueuedTransfers: (() -> Void)?
+    func awaitQueuedTransfers(upTo _: TimeInterval) async {
+        onAwaitQueuedTransfers?()
+    }
+
     var messages: [WatchLoanMessage] {
         sent.compactMap { $0[WatchLoanWireKey.message] as? Data }.compactMap {
             if case let .message(envelope) = WatchLoanWire.decode($0) { return envelope.message }
@@ -93,6 +98,8 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     private(set) var logShipments = 0
     var tempTargetPresets: [WatchLoanSnapshot.TempTargetPreset] = []
     var overridePresets: [WatchLoanSnapshot.OverridePreset] = []
+    /// The grant's glucose smoothing, with the phone's raw window and the UKF's learned state.
+    var smootherState: UnscentedKalmanFilter.PersistedState?
     private(set) var adopted = 0
     private(set) var restored = 0
     private(set) var doubles: [LoanPumpDouble] = []
@@ -269,6 +276,13 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         )
         snapshot.tempTargetPresets = tempTargetPresets
         snapshot.overridePresets = overridePresets
+        if let smootherState {
+            snapshot.smoothGlucose = true
+            snapshot.smoothingWindow = oref.glucose.compactMap { reading in
+                UUID(uuidString: reading.id).map { .init(id: $0, date: reading.dateString, glucose: Int16(reading.sgv ?? 0)) }
+            }
+            snapshot.smootherState = smootherState
+        }
         return snapshot
     }
 
@@ -322,6 +336,19 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
                 dosingMode: dosingMode
             )
         ))
+    }
+
+    /// A treatment the phone asks for in the loan of `epoch`, issued now unless `issuedAt` says otherwise.
+    func phoneRequest(_ treatment: WatchLoanTreatment, epoch: Int64 = 1, issuedAt: Date? = nil) throws -> [String: Any] {
+        let request = WatchLoanTreatmentRequest(requestID: UUID(), issuedAt: issuedAt ?? clock, treatment: treatment)
+        return try payload(WatchLoanMessage(epoch: epoch, kind: .treatmentRequest(request)))
+    }
+
+    var phoneResults: [WatchLoanTreatmentOutcome] {
+        transport.messages.compactMap {
+            if case let .treatmentResult(_, outcome) = $0.kind { return outcome }
+            return nil
+        }
     }
 
     /// Five minutes later, a reading 10 s old.
@@ -908,6 +935,17 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A cycle keeps its background time until queued transfers have left") func cycleHoldsForQueuedTransfers() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        world.activity = FakeActivity()
+        var endedAtWait: Bool?
+        world.transport.onAwaitQueuedTransfers = { endedAtWait = world.activity.ended }
+        await world.reading(160)
+        #expect(endedAtWait == false)
+        #expect(world.activity.ended)
+    }
+
     @Test("Each command adds its own intent: a pending bolus survives a reduction, a suspend and a relaunch") func intentList(
     ) async throws {
         let world = LoanFixture()
@@ -1046,7 +1084,10 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.notifier.bodies[failedID] == "Kit text.\n" + WatchLoanAlerts.sensorNeedsPhone)
         #expect(world.notifier.pending[expiringID]?.date == world.clock.addingTimeInterval(3600))
         #expect(world.notifier.pending[podID]?.date == world.clock.addingTimeInterval(600))
-        #expect(world.notifier.bodies[podID] == "Kit text.\n" + WatchLoanAlerts.podNeedsPhone(patch: false))
+        #expect(
+            world.notifier.bodies[podID] == "Kit text.\n" + WatchLoanAlerts.podNeedsPhone(kind: .pump),
+            "the double is neither a pod nor a patch"
+        )
 
         await cgm.retractAlert(identifier: failed.identifier)
         #expect(world.notifier.pending[failedID] == nil)
@@ -1197,45 +1238,6 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
-    @Test("A bolus from the iPhone is given once, with its meal; stale, foreign and over-max ones aren't") func phoneBolus(
-    ) async throws {
-        let world = LoanFixture()
-        try await world.startLoan(glucose: 120)
-        await world.reading(120)
-        func ask(_ units: Decimal, epoch: Int64 = 1, age: TimeInterval = 0, iob: Decimal = 10) -> WatchLoanBolusAsk {
-            WatchLoanBolusAsk(epoch: epoch, sentAt: world.clock.addingTimeInterval(-age), units: units, phoneIOB: iob)
-        }
-        func isRefused(_ answer: WatchLoanBolusAnswer) -> Bool { if case .refused = answer { true } else { false } }
-        var boluses: [String] { world.pump?.commands.filter { $0.hasPrefix("bolus") } ?? [] }
-
-        #expect(isRefused(await world.host.bolusAskedByPhone(ask(0.5, epoch: 2))))
-        #expect(isRefused(await world.host.bolusAskedByPhone(ask(0.5, age: WatchLoanBolusAsk.lifetime + 1))))
-        #expect(isRefused(await world.host.bolusAskedByPhone(ask(11))))
-        #expect(boluses.isEmpty)
-        #expect(world.host.bolus == .idle, "the iPhone shows the refusal, not the watch")
-
-        var meal = ask(0.5)
-        meal.meal = [WatchLoanHost.carbsEntry(20, at: world.clock)]
-        let sent = try WatchLoanBolusAsk.decode(meal.encoded())
-        #expect(sent.id == meal.id && sent.meal.first?.id == meal.meal.first?.id)
-        #expect(await world.host.bolusAskedByPhone(sent) == .accepted)
-        #expect(isRefused(await world.host.bolusAskedByPhone(sent)), "the same ask again")
-        #expect(boluses == ["bolus 0.5 U"])
-        #expect(world.host.records.snapshot.carbs.map(\.carbs) == [20])
-
-        // the watch counts the 0.5 U, an iPhone that hasn't heard of it doesn't: asks, then goes once confirmed
-        var behind = ask(0.5, iob: -5)
-        guard case let .needsConfirmation(_, checks, askedAt) = await world.host.bolusAskedByPhone(behind) else {
-            Issue.record("more insulin on board than the iPhone showed wasn't asked about")
-            return
-        }
-        #expect(boluses.count == 1)
-        (behind.id, behind.confirmedChecks, behind.confirmationAskedAt) = (UUID(), checks, askedAt)
-        #expect(await world.host.bolusAskedByPhone(behind) == .accepted)
-        #expect(boluses.count == 2)
-        #expect(world.violations.isEmpty)
-    }
-
     @Test("Over max IOB asks to confirm; a confirmation goes, an expired one asks again") func maxIOBConfirm() async throws {
         let world = LoanFixture()
         try await world.startLoan(glucose: 120)
@@ -1292,6 +1294,135 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.cycleInfo.summary.cycles == cycles + 1, "looped after the bolus")
         #expect(world.host.cycleInfo.lastResult != TrioOnWatchStatus.CycleResult.bolusRunning)
         #expect(world.violations.isEmpty)
+    }
+
+    @Test("A meal bolus from the iPhone runs once on the watch, carbs first, and answers done") func phoneBolus() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let payload = try world.phoneRequest(.bolus(units: Decimal(string: "0.52")!, carbs: 10))
+        await world.host.receive(payload)
+        await world.host.receive(payload)
+        #expect(world.pump?.commands.filter { $0 == "bolus 0.5 U" }.count == 1, "rounded to the pump's step, run once")
+        #expect(world.host.records.snapshot.carbs.map(\.carbs) == [10])
+        #expect(world.phoneResults == [.done])
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A bolus asked for while an SMB runs waits for it to finish, then goes through once") func bolusWaitsForSMB(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let pump = try #require(world.pump)
+        pump.bolusState = .inProgress(DoseEntry(
+            type: .bolus, startDate: world.clock, endDate: world.clock, value: 0.3, unit: .units,
+            decisionId: nil, deliveredUnits: 0.3, automatic: true
+        ))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { pump.bolusState = .noBolus }
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 0)))
+        #expect(pump.commands.filter { $0 == "bolus 0.5 U" } == ["bolus 0.5 U"])
+        #expect(world.phoneResults == [.done])
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A request from iPhone that is too late or for another loan does nothing and says so") func phoneRequestRefused(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let issuedAt = world.clock
+        world.clock = issuedAt.addingTimeInterval(WatchLoanTreatmentRequest.liveLifetime + 1)
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 10), issuedAt: issuedAt))
+        await world.host.receive(try world.phoneRequest(.suspend, epoch: 2))
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") || $0 == "suspend" } == false)
+        #expect(world.host.records.snapshot.carbs.isEmpty)
+        #expect(world.phoneResults.count == 2)
+        #expect(world.phoneResults.allSatisfy { if case .refused = $0 { true } else { false } })
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("The watch's bolus checks refuse a bolus from iPhone and never leave it waiting for the crown") func phoneBolusChecks(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        await world.host.receive(try world.phoneRequest(.bolus(units: 11, carbs: 0)))
+        await world.host.receive(try world.phoneRequest(.bolus(units: 7, carbs: 20)))
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") } == false)
+        #expect(world.host.pendingBolus == nil, "no confirmation left waiting on the watch")
+        guard world.phoneResults.count == 2,
+              case let .refused(maxBolus) = world.phoneResults[0],
+              case let .refused(maxIOB) = world.phoneResults[1]
+        else {
+            Issue.record("not refused: \(world.phoneResults)")
+            return
+        }
+        #expect(!maxBolus.contains("carbs"))
+        #expect(maxIOB.contains("carbs were saved"), "the user learns the carbs stay")
+        #expect(world.host.records.snapshot.carbs.map(\.carbs) == [20])
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A bolus from iPhone at very low glucose is refused where the watch would ask; nothing saved") func phoneBolusLow(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 50)
+        await world.reading(50)
+        #expect(world.host.lowGlucoseBolusWarning()?.shouldConfirm == true)
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 10)))
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") } == false)
+        #expect(world.host.records.snapshot.carbs.isEmpty)
+        guard case let .refused(reason) = world.phoneResults.first else {
+            Issue.record("not refused: \(world.phoneResults)")
+            return
+        }
+        #expect(reason.hasPrefix("Glucose is very low."))
+    }
+
+    @Test("Carbs, presets, cancels, suspend and resume from iPhone run on the watch and answer done") func phoneControls(
+    ) async throws {
+        let world = LoanFixture()
+        let preset = WatchLoanSnapshot.TempTargetPreset(id: "walk", name: "Walk", target: 140, duration: 30)
+        world.tempTargetPresets = [preset]
+        try await world.startLoan()
+        let entered = world.clock.addingTimeInterval(-600)
+        for treatment: WatchLoanTreatment in [
+            .carbs(grams: 15, at: entered),
+            .startAdjustment(.tempTarget, presetID: "walk"),
+            .cancelTempTarget,
+            .cancelOverride,
+            .suspend,
+            .resume
+        ] {
+            await world.host.receive(try world.phoneRequest(treatment))
+        }
+        #expect(world.phoneResults == Array(repeating: .done, count: 6))
+        #expect(world.host.records.snapshot.carbs.first?.createdAt == entered, "carbs keep the time entered on iPhone")
+        #expect(world.pump?.commands.contains("suspend") == true && world.pump?.commands.contains("resume") == true)
+
+        await world.host.receive(try world.phoneRequest(.startAdjustment(.override, presetID: "unknown")))
+        guard case .refused = world.phoneResults.last else {
+            Issue.record("unknown preset not refused")
+            return
+        }
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("The watch's UKF continues the phone's learning and sends what it learned back") func smootherLearning() async throws {
+        let world = LoanFixture()
+        let grant = UnscentedKalmanFilter.PersistedState(
+            learnedR: UnscentedKalmanFilter().persistedState.learnedR,
+            lastProcessedTimestamp: Int64(world.clock.addingTimeInterval(-120).timeIntervalSince1970 * 1000),
+            sensorSessionId: 7
+        )
+        world.smootherState = grant
+        try await world.startLoan(glucose: 120)
+        await world.reading(124)
+        await world.reading(131)
+        let sent = try #require(world.transport.batches.last?.smootherState)
+        #expect(sent.sensorSessionId == 7, "no learning reset: one learner across both devices")
+        #expect(sent.lastProcessedTimestamp > grant.lastProcessedTimestamp)
     }
 
     @Test("A snooze from the iPhone lengthens the watch's own and never shortens it") func phoneSnooze() async throws {

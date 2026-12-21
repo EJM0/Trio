@@ -21,7 +21,8 @@ enum WatchLoopInputs {
         now: Date,
         currentTemp: TempBasal,
         autosens: Autosens?,
-        microBolusAllowed: Bool
+        microBolusAllowed: Bool,
+        smoother: WatchGlucoseSmoother
     ) -> OrefInputs {
         let timeZone = snapshot.timeZone ?? snapshot.oref.timeZone
         var inputs = snapshot.oref
@@ -32,7 +33,13 @@ enum WatchLoopInputs {
         inputs.microBolusAllowed = microBolusAllowed
 
         inputs.glucose = OrefInputs.glucose(
-            smoothed(snapshot.oref.glucose + records.glucose, snapshot: snapshot, ownReadings: records.glucose, now: now),
+            smoothed(
+                snapshot.oref.glucose + records.glucose,
+                snapshot: snapshot,
+                ownReadings: records.glucose,
+                now: now,
+                smoother: smoother
+            ),
             since: OrefInputs.glucoseStart(hours: OrefInputs.autosensGlucoseHours, now: now)
         )
         // the snapshot's events come in the phone's order; the selection keeps it for equal timestamps
@@ -92,14 +99,15 @@ enum WatchLoopInputs {
         return inputs
     }
 
-    /// The phone smooths after storing each CGM reading (`FetchGlucoseManager`): Adaptive Smoothing over its last
-    /// 34 h of CGM readings, at most 500, raw, oldest first. The watch does the same, from the phone's smoother state at the
-    /// grant, once it has readings of its own; until then the snapshot's values are the phone's.
+    /// The phone smooths after storing each CGM reading (`FetchGlucoseManager`): its last 34 h of CGM readings, at
+    /// most 500, raw, oldest first. The watch does the same once it has readings of its own; until then the
+    /// snapshot's values are the phone's.
     static func smoothed(
         _ glucose: [BloodGlucose],
         snapshot: WatchLoanSnapshot,
         ownReadings: [BloodGlucose],
-        now: Date
+        now: Date,
+        smoother: WatchGlucoseSmoother
     ) -> [BloodGlucose] {
         guard snapshot.smoothGlucose, !ownReadings.isEmpty else { return glucose }
         var raw = Dictionary(
@@ -110,18 +118,11 @@ enum WatchLoopInputs {
             raw[reading.id] = Int16(reading.sgv ?? reading.glucose ?? 0)
         }
         let window = glucose
-            .filter { raw[$0.id] != nil && $0.dateString >= now.addingTimeInterval(-AdaptiveGlucoseSmoothing.windowHours * 3600) }
+            .filter { raw[$0.id] != nil && $0.dateString >= now.addingTimeInterval(-34 * 60 * 60) }
             .sorted { $0.dateString > $1.dateString }
-            .prefix(AdaptiveGlucoseSmoothing.windowLimit)
+            .prefix(smoothingWindowLimit)
             .reversed()
-        let values = AdaptiveGlucoseSmoothing.smoothed(
-            window.map { (date: $0.dateString, glucose: raw[$0.id]!) },
-            smoother: AdaptiveGlucoseSmoothing.smoother(state: snapshot.smootherState)
-        )
-        let smoothedByID = Dictionary(
-            zip(window, values).compactMap { reading, value in value.map { (reading.id, $0) } },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let smoothedByID = smoother.values(window.map { (id: $0.id, date: $0.dateString, glucose: raw[$0.id]!) })
         let rounding = NSDecimalNumberHandler(
             roundingMode: .plain,
             scale: 0,
@@ -144,6 +145,9 @@ enum WatchLoopInputs {
             )
         }
     }
+
+    /// The phone's smoothing fetch limit.
+    static let smoothingWindowLimit = 500
 
     /// The temp target a watch change started: a preset, or Boost's recovery target in a preset's form.
     static func startedTempTarget(snapshot: WatchLoanSnapshot, change: WatchLoanAdjustmentChange?) -> WatchLoanSnapshot
@@ -348,5 +352,37 @@ extension WatchDoseIntent {
         case .resume:
             return dose.type == .resume
         }
+    }
+}
+
+/// The phone's UKF on the watch. It starts from the phone's learned state and runs once per new reading, as the phone
+/// runs it once per stored reading, so building oref's inputs again for a bolus doesn't learn twice.
+final class WatchGlucoseSmoother {
+    private let filter = UnscentedKalmanFilter()
+    private let learned: (UnscentedKalmanFilter.PersistedState) -> Void
+    private var last: (newestID: String, values: [String: Decimal])?
+
+    init(
+        state: UnscentedKalmanFilter.PersistedState?,
+        learned: @escaping (UnscentedKalmanFilter.PersistedState) -> Void = { _ in }
+    ) {
+        if let state { filter.restore(state) }
+        self.learned = learned
+    }
+
+    var state: UnscentedKalmanFilter.PersistedState { filter.persistedState }
+
+    /// Smoothed values by reading ID for `window`, oldest first.
+    func values(_ window: [(id: String, date: Date, glucose: Int16)]) -> [String: Decimal] {
+        guard let newestID = window.last?.id else { return [:] }
+        if let last, last.newestID == newestID { return last.values }
+        let result = filter.smoothedRows(window.map { (date: Optional($0.date), glucose: $0.glucose) })
+        if result.didSmooth { learned(filter.persistedState) }
+        let values = Dictionary(
+            zip(window, result.values).compactMap { row, value in value.map { (row.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        last = (newestID, values)
+        return values
     }
 }

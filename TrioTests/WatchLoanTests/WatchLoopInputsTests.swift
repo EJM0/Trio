@@ -72,7 +72,8 @@ import Testing
             now: clock,
             currentTemp: scenario.currentTemp,
             autosens: nil,
-            microBolusAllowed: true
+            microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: nil)
         )
 
         try Self.checkGoldens(inputs, clock: clock, scenario: scenarioName)
@@ -112,21 +113,19 @@ import Testing
             now: later,
             currentTemp: scenario.currentTemp,
             autosens: nil,
-            microBolusAllowed: true
+            microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: nil)
         )
 
-        // the phone's steps: store the reading, smooth the last 34 h of CGM rows (newest 500, oldest first) with
-        // Adaptive Smoothing from the phone's smoother state (none here), keep each new non-nil smoothed value, then
-        // map the rows for oref
+        // the phone's steps: store the reading, run the UKF over the last 34 h of CGM rows (newest 500, oldest
+        // first), keep each new non-nil smoothed value, then map the rows for oref
         typealias Row = (id: UUID, date: Date, glucose: Int16, smoothed: Decimal?)
         var rows: [Row] = scenario.glucose.map { ($0.id, $0.date, $0.glucose, $0.smoothed) }
             + [(id, later.addingTimeInterval(-10), 190, nil)]
         let window = rows.enumerated().filter { $0.element.date >= later.addingTimeInterval(-34 * 3600) }
             .sorted { $0.element.date > $1.element.date }.prefix(500).reversed()
-        let values = AdaptiveGlucoseSmoothing.smoothed(
-            window.map { (date: $0.element.date, glucose: $0.element.glucose) },
-            smoother: AdaptiveGlucoseSmoothing.smoother(state: nil)
-        )
+        let values = UnscentedKalmanFilter()
+            .smoothedRows(window.map { (date: Optional($0.element.date), glucose: $0.element.glucose) }).values
         for (entry, value) in zip(window, values) where value != nil {
             rows[entry.offset].smoothed = value
         }
@@ -160,12 +159,14 @@ import Testing
         records.tddHistory = rows
         let inputs = WatchLoopInputs.orefInputs(
             snapshot: Self.snapshot(phone), records: records, now: clock,
-            currentTemp: phone.currentTemp, autosens: nil, microBolusAllowed: true
+            currentTemp: phone.currentTemp, autosens: nil, microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: nil)
         )
         #expect(inputs.hasSufficientTDD)
         let without = WatchLoopInputs.orefInputs(
             snapshot: Self.snapshot(phone), records: WatchLoopRecords(), now: clock,
-            currentTemp: phone.currentTemp, autosens: nil, microBolusAllowed: true
+            currentTemp: phone.currentTemp, autosens: nil, microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: nil)
         )
         #expect(without.hasSufficientTDD == OrefInputs.hasSufficientTDD(phone.tddHistory, now: clock))
     }
@@ -231,7 +232,8 @@ import Testing
             now: clock,
             currentTemp: scenario.currentTemp,
             autosens: nil,
-            microBolusAllowed: true
+            microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: nil)
         )
 
         try Self.checkGoldens(inputs, clock: clock, scenario: "closed-loop-baseline")
@@ -293,7 +295,8 @@ import Testing
                 now: now,
                 currentTemp: TempBasal(duration: 0, rate: 0, temp: .absolute, timestamp: now),
                 autosens: nil,
-                microBolusAllowed: false
+                microBolusAllowed: false,
+                smoother: WatchGlucoseSmoother(state: nil)
             )
         }
 
@@ -332,7 +335,8 @@ import Testing
                 now: now,
                 currentTemp: TempBasal(duration: 0, rate: 0, temp: .absolute, timestamp: now),
                 autosens: nil,
-                microBolusAllowed: true
+                microBolusAllowed: true,
+                smoother: WatchGlucoseSmoother(state: nil)
             )
         }
 
@@ -401,7 +405,8 @@ import Testing
                 now: now,
                 currentTemp: TempBasal(duration: 0, rate: 0, temp: .absolute, timestamp: now),
                 autosens: nil,
-                microBolusAllowed: true
+                microBolusAllowed: true,
+                smoother: WatchGlucoseSmoother(state: nil)
             )
         }
 
@@ -424,7 +429,8 @@ import Testing
             now: clock,
             currentTemp: phone.currentTemp,
             autosens: nil,
-            microBolusAllowed: true
+            microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: nil)
         )
         #expect(inputs.timeZone.identifier == "America/New_York")
     }

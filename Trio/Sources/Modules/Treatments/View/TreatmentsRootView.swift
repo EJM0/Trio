@@ -33,10 +33,6 @@ extension Treatments {
         @State var state = StateModel()
 
         @State private var showPresetSheet = false
-        /// The pump is on its way to or from the watch, or its holder is unknown: no treatments here.
-        @State private var treatmentsBlocked = false
-        /// Trio on Watch runs: the watch gives the bolus entered here.
-        @State private var watchGivesBolus = false
         @State private var autofocus: Bool = true
         @State private var calculatorDetent = PresentationDetent.large
         @State private var debounce: DispatchWorkItem?
@@ -192,7 +188,7 @@ extension Treatments {
             // subheadline in one row: at body size both labels need ~330 pt, a 6.1" iPhone row has ~321 pt
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
-                    if !watchGivesBolus {
+                    if !state.watchHasPump {
                         externalInsulinToggle
                         Spacer(minLength: 8)
                         Divider().frame(height: 22)
@@ -202,7 +198,7 @@ extension Treatments {
                 }
                 .font(.subheadline)
                 VStack(alignment: .leading, spacing: 12) {
-                    if !watchGivesBolus { externalInsulinToggle }
+                    if !state.watchHasPump { externalInsulinToggle }
                     remindToggle
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -292,7 +288,7 @@ extension Treatments {
         /// Determines the next field to focus on based on the current focused field.
         private func nextField(from current: FocusedField) -> FocusedField? {
             // If fat/protein fields are hidden, skip them in navigation
-            let showFPU = state.useFPUconversion
+            let showFPU = state.useFPUconversion && !state.watchHasPump
 
             switch current {
             case .fat:
@@ -310,7 +306,7 @@ extension Treatments {
 
         /// Determines the previous field to focus on based on the current focused field.
         private func previousField(from current: FocusedField) -> FocusedField? {
-            let showFPU = state.useFPUconversion
+            let showFPU = state.useFPUconversion && !state.watchHasPump
 
             switch current {
             case .fat:
@@ -653,7 +649,7 @@ extension Treatments {
 
             if state.mealTimeReminderEnabled {
                 mealTimeReminderRow()
-            } else if !watchGivesBolus {
+            } else if !state.watchHasPump {
                 externalInsulinToggle
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -759,98 +755,90 @@ extension Treatments {
         }
 
         @ViewBuilder func listView() -> some View {
-            if treatmentsBlocked {
-                // the screen's only content, so it sits in the middle like an empty state
-                ContentUnavailableView(
-                    String(
-                        localized: "Treatments Are Off",
-                        comment: "Treatments while Trio on Watch starts, ends or needs attention"
-                    ),
-                    systemImage: "applewatch",
-                    description: Text(TrioOnWatchBlockedNote.treatments)
-                )
-            } else {
-                ScrollViewReader { proxy in
-                    List {
-                        Section {
-                            ForecastChart(state: state)
-                                // fixed insets: iOS 26 grew the default row insets, which doubled the space around the chart
-                                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                        } header: {
-                            // No card of its own: the field is already a box. A header rather than a row of its
-                            // own, because rows are clipped to their section's rounded corners, which cut into
-                            // the search bar's and the scan button's ends.
-                            if showsFoodSearch {
-                                foodSearch
-                                    .textCase(nil)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
-                            }
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        ForecastChart(state: state)
+                            // fixed insets: iOS 26 grew the default row insets, which doubled the space around the chart
+                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    } header: {
+                        // No card of its own: the field is already a box. A header rather than a row of its
+                        // own, because rows are clipped to their section's rounded corners, which cut into
+                        // the search bar's and the scan button's ends.
+                        if showsFoodSearch {
+                            foodSearch
+                                .textCase(nil)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                         }
-                        .listRowBackground(Color.chart)
+                    }
+                    .listRowBackground(Color.chart)
 
-                        Section {
-                            carbsTextField()
-                                .id(FocusedField.carbs)
+                    if state.watchHasPump {
+                        TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.treatments)
+                    }
 
-                            if state.useFPUconversion {
-                                proteinAndFat()
-                                    .id(FocusedField.fat)
+                    Section {
+                        carbsTextField()
+                            .id(FocusedField.carbs)
 
-                                if showFatProteinOrderBanner {
-                                    HStack {
-                                        Image(systemName: "arrow.left.arrow.right")
-                                        Text("The order of Fat and Protein inputs has changed.").font(.callout)
-                                        Spacer()
-                                        Button {
-                                            PropertyPersistentFlags.shared.hasSeenFatProteinOrderChange = true
-                                            withAnimation { showFatProteinOrderBanner = false }
-                                        } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel(Text("Dismiss"))
+                        if state.useFPUconversion, !state.watchHasPump {
+                            proteinAndFat()
+                                .id(FocusedField.fat)
+
+                            if showFatProteinOrderBanner {
+                                HStack {
+                                    Image(systemName: "arrow.left.arrow.right")
+                                    Text("The order of Fat and Protein inputs has changed.").font(.callout)
+                                    Spacer()
+                                    Button {
+                                        PropertyPersistentFlags.shared.hasSeenFatProteinOrderChange = true
+                                        withAnimation { showFatProteinOrderBanner = false }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
                                     }
-                                    .listRowBackground(Color.orange.opacity(0.75))
-                                    .transition(.opacity)
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(Text("Dismiss"))
                                 }
+                                .listRowBackground(Color.orange.opacity(0.75))
+                                .transition(.opacity)
                             }
-
-                            timeAndNoteRow()
-                                .id(FocusedField.note)
-                        }.listRowBackground(Color.chart)
-
-                        Section {
-                            bolusSection
-                        }.listRowBackground(Color.chart)
-
-                        treatmentButton
-                    }
-                    .listSectionSpacing(sectionSpacing)
-                    // the List's default top margin left an empty band under the navigation bar
-                    .contentMargins(.top, 8, for: .scrollContent)
-                    .onChange(of: focusedField) { _, newValue in
-                        scrollFocusedFieldIntoView(newValue, proxy: proxy)
-                    }
-                    .onReceive(
-                        Foundation.NotificationCenter.default
-                            .publisher(for: UIResponder.keyboardWillShowNotification)
-                    ) { notification in
-                        handleKeyboardWillShow(notification, proxy: proxy)
-                    }
-                    .onReceive(
-                        Foundation.NotificationCenter.default
-                            .publisher(for: UIResponder.keyboardWillHideNotification)
-                    ) { _ in
-                        state.isKeyboardVisible = false
-                        if state.isBolusUpdatePending {
-                            debounce?.cancel()
-                            state.refreshInsulinRecommendation(updatingForecasts: true)
                         }
-                        // if the keyboard went away before a queued target was ever consumed, drop it.
-                        pendingScrollTarget = nil
+
+                        timeAndNoteRow()
+                            .id(FocusedField.note)
+                    }.listRowBackground(Color.chart)
+
+                    Section {
+                        bolusSection
+                    }.listRowBackground(Color.chart)
+
+                    treatmentButton
+                }
+                .listSectionSpacing(sectionSpacing)
+                // the List's default top margin left an empty band under the navigation bar
+                .contentMargins(.top, 8, for: .scrollContent)
+                .onChange(of: focusedField) { _, newValue in
+                    scrollFocusedFieldIntoView(newValue, proxy: proxy)
+                }
+                .onReceive(
+                    Foundation.NotificationCenter.default
+                        .publisher(for: UIResponder.keyboardWillShowNotification)
+                ) { notification in
+                    handleKeyboardWillShow(notification, proxy: proxy)
+                }
+                .onReceive(
+                    Foundation.NotificationCenter.default
+                        .publisher(for: UIResponder.keyboardWillHideNotification)
+                ) { _ in
+                    state.isKeyboardVisible = false
+                    if state.isBolusUpdatePending {
+                        debounce?.cancel()
+                        state.refreshInsulinRecommendation(updatingForecasts: true)
                     }
+                    // if the keyboard went away before a queued target was ever consumed, drop it.
+                    pendingScrollTarget = nil
                 }
             }
         }
@@ -862,7 +850,7 @@ extension Treatments {
 
                 if state.isAwaitingDeterminationResult {
                     CustomProgressView(
-                        text: state.isTreatingOnWatch
+                        text: state.watchHasPump
                             ? String(localized: "Waiting for Apple Watch…") : progressText.displayName
                     )
                 }
@@ -881,7 +869,7 @@ extension Treatments {
                     // the watch's answer must be seen: the bolus may need a confirmation or may not have gone
                     .disabled(waitsForWatch)
                 }
-                if showsFoodSearch, !treatmentsBlocked {
+                if showsFoodSearch {
                     ToolbarItem(placement: .topBarTrailing) { mealListButton }
                 }
             })
@@ -903,16 +891,9 @@ extension Treatments {
                     mealManager.isInitial = false
                 }
 
-                switch resolver.resolve(WatchLoanGate.self)?.phoneState {
-                case .home,
-                     nil: break
-                case .lent: watchGivesBolus = true
-                case .lending,
-                     .takingBack,
-                     .unreadable: treatmentsBlocked = true
-                }
+                state.watchHasPump = resolver.resolve(WatchLoanGate.self)?.phoneMayCommandPump == false
                 #if DEBUG
-                    if TrioOnWatchPhoneFixture.showsBlockedNotes { watchGivesBolus = true }
+                    if TrioOnWatchPhoneFixture.showsBlockedNotes { state.watchHasPump = true }
                 #endif
                 configureView {
                     state.isActive = true
@@ -942,23 +923,6 @@ extension Treatments {
                 PopupView(state: state)
             }
             .interactiveDismissDisabled(waitsForWatch)
-            .alert(
-                Text(state.watchBolusNotice?.title ?? ""),
-                isPresented: Binding(
-                    get: { state.watchBolusNotice != nil },
-                    set: { if !$0 { state.watchBolusNotice = nil } }
-                ),
-                presenting: state.watchBolusNotice
-            ) { notice in
-                if let ask = notice.confirm {
-                    Button("Bolus Anyway", role: .destructive) { state.confirmWatchBolus(ask) }
-                    Button("Cancel", role: .cancel) { state.closeWatchNotice(notice) }
-                } else {
-                    Button("OK", role: .cancel) { state.closeWatchNotice(notice) }
-                }
-            } message: { notice in
-                Text(notice.message)
-            }
             .alert("Error while processing Treatment", isPresented: $state.showDeterminationFailureAlert)
             {
                 Button("OK", role: .cancel) {
@@ -1038,7 +1002,7 @@ extension Treatments {
             }
         }
 
-        private var waitsForWatch: Bool { state.isTreatingOnWatch && state.isAwaitingDeterminationResult }
+        private var waitsForWatch: Bool { state.watchHasPump && state.isAwaitingDeterminationResult }
 
         var progressText: ProgressText {
             switch (state.amount > 0, (state.carbs + state.scannedCarbs) > 0) {
@@ -1277,7 +1241,7 @@ extension Treatments {
         }
 
         private var disableTaskButton: Bool {
-            treatmentsBlocked || bolusInProgressForEntry || state.addButtonPressed || limitExceeded
+            bolusInProgressForEntry || state.addButtonPressed || limitExceeded
                 || state.isBolusUpdatePending
         }
     }

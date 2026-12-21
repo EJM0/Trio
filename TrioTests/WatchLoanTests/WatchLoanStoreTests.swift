@@ -128,6 +128,67 @@ import Testing
         #expect(WatchLoanWire.decode(try WatchLoanWire.encode(revoke)) == .stop(revoke))
     }
 
+    @Test("Treatment requests and results round-trip, insulin amounts exact") func treatments() throws {
+        let treatments: [WatchLoanTreatment] = [
+            .bolus(units: Decimal(string: "1.15")!, carbs: 0),
+            .bolus(units: Decimal(string: "0.05")!, carbs: Decimal(string: "42.5")!),
+            .carbs(grams: 30, at: F.now),
+            .startAdjustment(.override, presetID: "preset"),
+            .startAdjustment(.tempTarget, presetID: "preset"),
+            .cancelOverride,
+            .cancelTempTarget,
+            .suspend,
+            .resume
+        ]
+        var kinds = treatments.map {
+            WatchLoanMessage.Kind
+                .treatmentRequest(WatchLoanTreatmentRequest(requestID: F.requestA, issuedAt: F.now, treatment: $0))
+        }
+        kinds += [WatchLoanTreatmentOutcome.done, .refused(reason: "A bolus was given in the last few minutes."), .unconfirmed]
+            .map { .treatmentResult(requestID: F.requestA, outcome: $0) }
+        for kind in kinds {
+            let envelope = WatchLoanEnvelope(
+                protocolVersion: WatchLoanEnvelope.currentProtocolVersion,
+                messageID: F.requestB,
+                sentAt: F.now,
+                message: F.message(4, kind)
+            )
+            #expect(WatchLoanWire.decode(try WatchLoanWire.encode(envelope)) == .message(envelope))
+        }
+    }
+
+    @Test(
+        "Bolus, suspend and resume are live-only and valid 30 s either way; adjustments 5 min; carbs always"
+    ) func treatmentLifetime() {
+        func request(_ treatment: WatchLoanTreatment) -> WatchLoanTreatmentRequest {
+            WatchLoanTreatmentRequest(requestID: F.requestA, issuedAt: F.now, treatment: treatment)
+        }
+        for live in [WatchLoanTreatment.bolus(units: 1, carbs: 0), .suspend, .resume] {
+            #expect(live.isLiveOnly)
+            #expect(!request(live).isExpired(at: F.now.addingTimeInterval(30)))
+            #expect(request(live).isExpired(at: F.now.addingTimeInterval(31)))
+            #expect(request(live).isExpired(at: F.now.addingTimeInterval(-31)))
+        }
+        for queued in [WatchLoanTreatment.startAdjustment(.override, presetID: "p"), .cancelOverride, .cancelTempTarget] {
+            #expect(!queued.isLiveOnly)
+            #expect(!request(queued).isExpired(at: F.now.addingTimeInterval(300)))
+            #expect(request(queued).isExpired(at: F.now.addingTimeInterval(301)))
+        }
+        #expect(!WatchLoanTreatment.carbs(grams: 20, at: F.now).isLiveOnly)
+        #expect(!request(.carbs(grams: 20, at: F.now)).isExpired(at: F.now.addingTimeInterval(24 * 3600)))
+    }
+
+    @Test("Below the phone's epoch a treatment result still gets through; a request never reaches the phone") func treatmentInbox() {
+        let result = F.message(3, .treatmentResult(requestID: F.requestA, outcome: .done))
+        #expect(WatchLoanInbox.passes(result, phoneEpoch: 5))
+        let request = F.message(3, .treatmentRequest(WatchLoanTreatmentRequest(
+            requestID: F.requestA,
+            issuedAt: F.now,
+            treatment: .cancelOverride
+        )))
+        #expect(!WatchLoanInbox.passes(request, phoneEpoch: 5))
+    }
+
     @Test("Garbage is malformed") func malformed() {
         #expect(WatchLoanWire.decode(Data("nope".utf8)) == .malformed)
         #expect(WatchLoanWire.decode(Data(#"{"protocolVersion":1}"#.utf8)) == .malformed)

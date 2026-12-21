@@ -551,13 +551,11 @@ extension Home {
         private var treatmentButton: some View {
             Image(systemName: "plus.circle.fill")
                 .font(.system(size: 40))
-                // while Trio on Watch runs, Treatments sends the bolus to the watch; quick picks stay off
-                .foregroundStyle(trioOnWatch.status.blocksTreatments ? Color.secondary : Color.tabBar)
+                .foregroundStyle(Color.tabBar)
                 .padding(.vertical, 2)
                 .padding(.horizontal, 24)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    guard !trioOnWatch.status.blocksTreatments else { return }
                     state.showModal(for: .treatmentView)
                 }
                 .onLongPressGesture(minimumDuration: 0.5) {
@@ -573,13 +571,10 @@ extension Home {
                         }
                     }
                 }
-                .disabled(trioOnWatch.status.blocksTreatments)
                 .accessibilityLabel(Text("Add Treatment"))
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(Text(trioOnWatch.status.blocksTreatments ? TrioOnWatchBlockedNote.treatments : ""))
                 // the tap/long-press gestures are invisible to VoiceOver; expose both
                 .accessibilityAction {
-                    guard !trioOnWatch.status.blocksTreatments else { return }
                     state.showModal(for: .treatmentView)
                 }
                 .accessibilityAction(named: Text("Quick Pick Treatments")) {
@@ -706,7 +701,7 @@ extension Home {
                     withAnimation(.spring(duration: 0.3)) { watchStartDrag.reset() }
                 }
             } message: {
-                Text(TrioOnWatchStartDrag.confirmationText(patch: trioOnWatch.status.pumpIsPatch))
+                Text(TrioOnWatchStartDrag.confirmationText(kind: trioOnWatch.status.pumpKind))
             }
             .alert(
                 String(

@@ -13,6 +13,8 @@ protocol WatchLoanTransport: AnyObject {
     func send(_ payload: [String: Any])
     /// Live only; false when the phone isn't reachable.
     @discardableResult func sendLive(_ payload: [String: Any], reply: (([String: Any]) -> Void)?) -> Bool
+    /// Returns once nothing queued is left to deliver, or after the limit.
+    func awaitQueuedTransfers(upTo limit: TimeInterval) async
 }
 
 protocol WatchLoanNotifier: AnyObject {
@@ -141,12 +143,39 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     @ObservationIgnored private(set) var pump: LoanPump?
     @ObservationIgnored private var pumpDelegate: WatchLoanPumpDelegate
     @ObservationIgnored private(set) var snapshot: WatchLoanSnapshot? {
-        didSet { alerts.pumpIsPatch = Self.isPatch(snapshot) }
+        didSet { alerts.pumpKind = Self.pumpKind(snapshot) }
     }
 
-    /// A Medtrum patch, as the grant names the pump.
-    static func isPatch(_ snapshot: WatchLoanSnapshot?) -> Bool {
-        snapshot?.versions.pumpManager == "Medtrum"
+    /// As the grant names the pump.
+    static func pumpKind(_ snapshot: WatchLoanSnapshot?) -> WatchLoanPumpKind {
+        WatchLoanPumpKind(pluginIdentifier: snapshot?.versions.pumpManager)
+    }
+
+    @ObservationIgnored private var smoother: (requestID: UUID, filter: WatchGlucoseSmoother)?
+
+    /// What the UKF for this loan learned, for the phone to continue from.
+    var smootherState: UnscentedKalmanFilter.PersistedState? {
+        guard let smoother, smoother.requestID == snapshot?.requestID else { return nil }
+        return smoother.filter.state
+    }
+
+    /// The UKF for `snapshot`'s loan. Its learned state is saved after each run, so a relaunch keeps it.
+    func glucoseSmoother(for snapshot: WatchLoanSnapshot) -> WatchGlucoseSmoother {
+        if let smoother, smoother.requestID == snapshot.requestID { return smoother.filter }
+        struct Saved: Codable {
+            var requestID: UUID
+            var state: UnscentedKalmanFilter.PersistedState
+        }
+        let key = "trio.loan.smoother"
+        let saved = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        let requestID = snapshot.requestID
+        let filter = WatchGlucoseSmoother(
+            state: saved?.requestID == requestID ? saved?.state : snapshot.smootherState
+        ) { state in
+            UserDefaults.standard.set(try? JSONEncoder().encode(Saved(requestID: requestID, state: state)), forKey: key)
+        }
+        smoother = (requestID, filter)
+        return filter
     }
 
     /// The phone's newest copy for a start without it (Allow Without iPhone).
@@ -253,7 +282,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         inbox = saved.inbox ?? WatchLoanInbox()
         snapshot = saved.snapshot.map(records.pruned)
         standingCopy = saved.standingCopy
-        alerts.pumpIsPatch = Self.isPatch(saved.snapshot)
+        alerts.pumpKind = Self.pumpKind(saved.snapshot)
         loop.lastCycleAt = cycleInfo.lastCycleAt
         loop.lastConfirmedCycleAt = cycleInfo.lastConfirmedCycleAt
     }
@@ -446,6 +475,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         case .audit,
              .awaitPumpIdle,
              .cancelOutstandingTransfers,
+             .forgetPump,
              .podSession,
              .takeControl:
             WatchLogger.shared.error(.loop, "Phone effect reached the watch; ignored")
@@ -775,7 +805,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         let isFault = alert.identifier.managerIdentifier.hasSuffix(LoopNotificationCategory.pumpFault.rawValue)
         alerts.postKitAlert(
             alert,
-            line: WatchLoanAlerts.podNeedsPhone(patch: alerts.pumpIsPatch),
+            line: WatchLoanAlerts.podNeedsPhone(kind: alerts.pumpKind),
             now: now,
             acknowledgeable: !isFault
         )
@@ -902,6 +932,10 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
                 .connectivity,
                 "Received loan message \(Self.kindName(envelope.message.kind)), epoch \(envelope.message.epoch)"
             )
+            if case let .treatmentRequest(request) = envelope.message.kind {
+                await handleTreatmentRequest(request, epoch: envelope.message.epoch)
+                return true
+            }
             await handle(.received(envelope.message))
         case let .unsupportedVersion(version):
             WatchLogger.shared.warning(.connectivity, "Loan message from protocol version \(version) dropped")
@@ -1201,6 +1235,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         case .refused: return "refused"
         case .handBackAck: return "handBackAck"
         case .statusQuery: return "statusQuery"
+        case .treatmentRequest: return "treatmentRequest"
+        case .treatmentResult: return "treatmentResult"
         }
     }
 }

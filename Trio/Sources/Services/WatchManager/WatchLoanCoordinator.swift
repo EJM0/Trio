@@ -8,6 +8,9 @@ protocol WatchLoanTransport: AnyObject {
     func send(_ payload: [String: Any])
     /// Queued, replacing any queued payloads under the same key. Each must fit one message.
     func sendNewest(_ payloads: [[String: Any]], key: String)
+
+    /// Live when reachable, otherwise queued so the watch app wakes for it: a treatment the user waits on.
+    func sendUrgent(_ payload: [String: Any])
     func cancelOutstandingLoanTransfers()
 }
 
@@ -135,6 +138,9 @@ actor WatchLoanCoordinator {
     /// Leaves room within `WatchLoan.phoneWorstCaseLend` for the temp cancel, the read and the release.
     static let defaultPumpIdleTimeout: TimeInterval = 40
     static let statusQueryTimeout: TimeInterval = 5
+    /// The watch refuses a bolus older than its lifetime, so an answer later than this won't come for one.
+    static let defaultTreatmentAnswerTimeout: TimeInterval = WatchLoanTreatmentRequest.liveLifetime
+        + WatchLoanTreatmentRequest.bolusWaitLimit + 15
     /// Booked events this long before an audit window, to see a temp or suspend already running at its start.
     static let auditLookBehind: TimeInterval = 12 * 60 * 60
 
@@ -143,6 +149,7 @@ actor WatchLoanCoordinator {
     private let ledgerStore: WatchLoanStore<WatchLoanLedger>
     private let now: () -> Date
     private let pumpIdleTimeout: TimeInterval
+    private let treatmentAnswerTimeout: TimeInterval
 
     private(set) var state: PhoneLoanState
     private(set) var ledger: WatchLoanLedger
@@ -152,6 +159,7 @@ actor WatchLoanCoordinator {
     private var pendingStatus: CheckedContinuation<WatchLoanState?, Never>?
     /// The loan whose pod the watch deactivated. Noted before the batch's merge, during which the hand-back can run.
     private var podDeactivatedInLoan: Int64?
+    private var pendingTreatments: [UUID: CheckedContinuation<WatchLoanTreatmentOutcome?, Never>] = [:]
     private var grantTimer: Task<Void, Never>?
     /// A grant part that didn't reach the watch: the grant goes again while it is valid, then the pump comes back.
     private var grantResend: Task<Void, Never>?
@@ -171,13 +179,15 @@ actor WatchLoanCoordinator {
         store: WatchLoanStore<PhoneLoanState> = .phone,
         ledgerStore: WatchLoanStore<WatchLoanLedger> = .ledger,
         now: @escaping () -> Date = Date.init,
-        pumpIdleTimeout: TimeInterval = defaultPumpIdleTimeout
+        pumpIdleTimeout: TimeInterval = defaultPumpIdleTimeout,
+        treatmentAnswerTimeout: TimeInterval = defaultTreatmentAnswerTimeout
     ) {
         self.host = host
         self.store = store
         self.ledgerStore = ledgerStore
         self.now = now
         self.pumpIdleTimeout = pumpIdleTimeout
+        self.treatmentAnswerTimeout = treatmentAnswerTimeout
         switch store.load() {
         case let .success(state): self.state = state ?? .initial
         case .failure: state = .unreadable
@@ -239,6 +249,52 @@ actor WatchLoanCoordinator {
         await handle(.usePodOnThisPhoneConfirmed)
     }
 
+    func forgetPumpOnThisPhone() async {
+        await handle(.forgetPumpConfirmed)
+    }
+
+    enum TreatmentRelayResult: Equatable {
+        /// The watch doesn't hold the pump.
+        case notSent
+        case answered(WatchLoanTreatmentOutcome)
+        /// Sent, and no answer in time. Never sent again: the watch's records tell what happened.
+        case noAnswer
+    }
+
+    /// Sends a treatment entered on this phone to the watch that holds the pump, and waits for its answer.
+    /// The watch app is rarely in reach, so it may queue; the watch refuses a request past its lifetime.
+    func relay(_ treatment: WatchLoanTreatment) async -> TreatmentRelayResult {
+        guard case let .lent(epoch) = state else { return .notSent }
+        let request = WatchLoanTreatmentRequest(requestID: UUID(), issuedAt: now(), treatment: treatment)
+        let envelope = WatchLoanEnvelope(
+            protocolVersion: WatchLoanEnvelope.currentProtocolVersion,
+            messageID: UUID(),
+            sentAt: now(),
+            message: WatchLoanMessage(epoch: epoch, kind: .treatmentRequest(request))
+        )
+        guard let data = try? WatchLoanWire.encode(envelope) else { return .notSent }
+        let reachable = host.transport?.isReachable == true
+        host.transport?.sendUrgent([WatchLoanWireKey.message: data])
+        info(.watch, "Treatment sent to Apple Watch \(reachable ? "live" : "queued"), epoch \(epoch)")
+        let timeout = treatmentAnswerTimeout
+        let outcome: WatchLoanTreatmentOutcome? = await withCheckedContinuation { continuation in
+            pendingTreatments[request.requestID] = continuation
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                await self?.answerTreatment(request.requestID, with: nil)
+            }
+        }
+        guard let outcome else {
+            warning(.watch, "No answer from Apple Watch to a treatment sent from this iPhone")
+            return .noAnswer
+        }
+        return .answered(outcome)
+    }
+
+    private func answerTreatment(_ requestID: UUID, with outcome: WatchLoanTreatmentOutcome?) {
+        pendingTreatments.removeValue(forKey: requestID)?.resume(returning: outcome)
+    }
+
     /// The reply to the watch's status query: this phone's epoch, nothing while its state can't be read.
     func statusAnswer() -> [String: Any] {
         state.epoch.map { [WatchLoanWireKey.phoneEpoch: NSNumber(value: $0)] } ?? [:]
@@ -267,6 +323,8 @@ actor WatchLoanCoordinator {
             if case let .status(watchState) = envelope.message.kind, let pendingStatus {
                 self.pendingStatus = nil
                 pendingStatus.resume(returning: watchState)
+            } else if case let .treatmentResult(requestID, outcome) = envelope.message.kind {
+                answerTreatment(requestID, with: outcome)
             } else if WatchLoanInbox.passes(envelope.message, phoneEpoch: state.epoch) {
                 // a batch that came in before this message is merged first, so a hand-back finds the watch's doses
                 await recordsChain?.value
@@ -549,6 +607,11 @@ actor WatchLoanCoordinator {
 
         case .adoptControl:
             break
+
+        case .forgetPump:
+            guard let pump = host.pump else { break }
+            await pump.forgetUnreachable()
+            info(.pump, "Pump discarded on this iPhone: the take-back could not reach it")
 
         case let .audit(scope):
             if case .foreignPodSession = event, let pump = host.pump, pump.holdsPod {

@@ -22,7 +22,7 @@ extension Adjustments.RootView {
             ForEach(state.scheduledTempTargets) { tempTarget in
                 tempTargetView(for: tempTarget)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        actionButtonsForTempTargets(for: tempTarget, deleteRole: nil)
+                        if !watchHasPump { actionButtonsForTempTargets(for: tempTarget, deleteRole: nil) }
                     }
             }
             .listRowBackground(Color.chart)
@@ -38,11 +38,12 @@ extension Adjustments.RootView {
                     requestTempTargetPresetActivation(preset)
                 }
                 .contextMenu {
-                    actionButtonsForTempTargets(for: preset)
+                    if !watchHasPump { actionButtonsForTempTargets(for: preset) }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    actionButtonsForTempTargets(for: preset, deleteRole: nil)
+                    if !watchHasPump { actionButtonsForTempTargets(for: preset, deleteRole: nil) }
                 }
+                .moveDisabled(watchHasPump)
             }
             .onMove(perform: state.reorderTempTargets)
             .listRowBackground(Color.chart)

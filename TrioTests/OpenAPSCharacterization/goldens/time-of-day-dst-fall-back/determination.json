@@ -195,8 +195,8 @@
       112
     ]
   },
-  "rate" : 0.37,
-  "reason" : "Autosens ratio: 1, ISF: 45→45, COB: 19, Dev: 55, BGI: -3, CR: 8, Target: 100, minPredBG 164, minGuardBG 160, IOBpredBG 107, COBpredBG 159, UAMpredBG 174; Eventual BG 174 >= 100,  insulinReq 1.42; maxBolus 0.7; setting 30m low temp of 0.37U/h. Microbolusing 0.7U. ",
+  "rate" : 0.35,
+  "reason" : "Autosens ratio: 1, ISF: 45→45, COB: 19, Dev: 55, BGI: -3, CR: 8, Target: 100, minPredBG 164, minGuardBG 160, IOBpredBG 107, COBpredBG 159, UAMpredBG 174; Eventual BG 174 >= 100,  insulinReq 1.42; maxBolus 0.7; setting 30m low temp of 0.35U/h. Microbolusing 0.7U. ",
   "received" : false,
   "sensitivityRatio" : 1,
   "threshold" : 70,

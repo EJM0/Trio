@@ -8,9 +8,9 @@ smoother only runs to be logged beside it. The Smoother picker and the `glucoseS
 them back, and take upstream's side for smoothing code.
 
 `GlucoseSmoothing/` is upstream's, file for file. `FetchGlucoseManager.swift` is upstream's plus what the watch loan
-needs (`smoothingWindow`, `fetchSmoothingWindow`, `smoothStoredGlucose`, `smootherState`). The watch smooths its loan
-readings in `AdaptiveGlucoseSmoothing.swift`, which repeats `ukfSmoothed`: change the two together
-(`WatchLoopPhoneEquivalenceTests.smoothing` compares them).
+needs (`smoothingWindow`, `fetchSmoothingWindow`, `smoothStoredGlucose`, `smootherState()`, `adoptSmootherState`).
+Since 21 December 2026 the watch smooths with dnzxy's `WatchGlucoseSmoother` (one UKF per loan, saved, handed back to
+the phone); phone and watch share `UnscentedKalmanFilter.smoothedRows` (`UnscentedKalmanFilter+Rows.swift`).
 
 The UKF is fed only the readings after the newest gap of 12 min or more and after the newest 38 (xDrip's error value),
 with readings 2 min or less apart averaged (`GlucoseBucketing.recentWindow`). Gaps are never filled, and with fewer

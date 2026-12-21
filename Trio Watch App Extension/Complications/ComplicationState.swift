@@ -210,7 +210,7 @@ struct ComplicationState: Codable, Equatable {
 
     /// As the loop status on the phone and in the watch app: green up to 5 minutes, yellow up to 10, red after.
     func loopFreshness(at reference: Date) -> LoopFreshness {
-        guard let loopDate = loopDate else { return .unknown }
+        guard let loopDate = loopDateForFreshness else { return .unknown }
         let age = reference.timeIntervalSince(loopDate) - Self.loopLag
         if age <= Self.loopLateAfter { return .fresh }
         if age <= Self.loopOverdueAfter { return .late }
@@ -218,11 +218,19 @@ struct ComplicationState: Codable, Equatable {
     }
 
     func loopFreshnessTransitionDates(after now: Date, within span: TimeInterval) -> [Date] {
-        guard let loopDate = loopDate else { return [] }
+        guard let loopDate = loopDateForFreshness else { return [] }
         let end = now.addingTimeInterval(span)
         return [Self.loopLateAfter, Self.loopOverdueAfter]
             .map { loopDate.addingTimeInterval(Self.loopLag + $0 + 1) }
             .filter { $0 > now && $0 < end }
+    }
+
+    /// A reading newer than an on-time loop has its own loop still pending: the watch often has the reading before the
+    /// phone has looped on it.
+    private var loopDateForFreshness: Date? {
+        guard let loopDate = loopDate else { return nil }
+        let readingAfterLoop = date.timeIntervalSince(loopDate)
+        return readingAfterLoop > 0 && readingAfterLoop <= Self.loopLag + Self.loopLateAfter ? date : loopDate
     }
 
     /// The last loop's time; none once it is older than a day, where a time of day alone misleads.

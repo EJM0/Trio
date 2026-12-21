@@ -160,8 +160,9 @@ import Testing
             object.direction = "Flat"
             try context.save()
         }
-        // a fresh smoother on both devices: the watch starts from the grant's state, none here
+        // the grant carries the UKF's learned state from before the new reading
         BaseFetchGlucoseManager.resetSharedSmoother()
+        let smootherState = BaseFetchGlucoseManager.smootherState()
         try await BaseFetchGlucoseManager.smoothStoredGlucose(context: context, now: later)
         let rounding = WatchLoopInputsParityTests.rounding
         let phone = try await context.perform {
@@ -176,18 +177,21 @@ import Testing
         var snapshot = WatchLoopInputsParityTests.snapshot(phoneInputs)
         snapshot.smoothGlucose = true
         snapshot.smoothingWindow = WatchLoopInputsParityTests.rawWindow(scenario)
+        snapshot.smootherState = smootherState
+        let received = try WatchLoopInputsParityTests.overTheWire(snapshot)
         var records = WatchLoopRecords()
         records.glucose = [OrefInputs.bloodGlucose(
             id: newID, date: newDate, glucose: 190, smoothedGlucose: nil, isManual: false, direction: "Flat",
             shouldSmoothGlucose: false, roundingBehavior: rounding
         )]
         let watch = WatchLoopInputs.orefInputs(
-            snapshot: try WatchLoopInputsParityTests.overTheWire(snapshot),
+            snapshot: received,
             records: records,
             now: later,
             currentTemp: scenario.currentTemp,
             autosens: nil,
-            microBolusAllowed: true
+            microBolusAllowed: true,
+            smoother: WatchGlucoseSmoother(state: received.smootherState)
         )
 
         let encoder = JSONEncoder()
@@ -199,6 +203,29 @@ import Testing
         #expect(watch.glucose.count == expected.count)
         #expect(try encoder.encode(watch.glucose) == encoder.encode(expected))
         #expect(watch.glucose.first?.sgv != 190)
+    }
+
+    @Test(
+        "After a loan the phone continues from the watch's learning, unless it saw a newer reading itself"
+    ) func smootherHandBack() {
+        BaseFetchGlucoseManager.resetSharedSmoother()
+        let grant = BaseFetchGlucoseManager.smootherState()
+        let watch = UnscentedKalmanFilter.PersistedState(
+            learnedR: grant.learnedR * 2,
+            lastProcessedTimestamp: 1_800_000_000_000,
+            sensorSessionId: grant.sensorSessionId + 1
+        )
+        BaseFetchGlucoseManager.adoptSmootherState(watch)
+        #expect(BaseFetchGlucoseManager.smootherState() == watch)
+
+        let older = UnscentedKalmanFilter.PersistedState(
+            learnedR: grant.learnedR,
+            lastProcessedTimestamp: watch.lastProcessedTimestamp - 300_000,
+            sensorSessionId: grant.sensorSessionId
+        )
+        BaseFetchGlucoseManager.adoptSmootherState(older)
+        #expect(BaseFetchGlucoseManager.smootherState() == watch)
+        BaseFetchGlucoseManager.resetSharedSmoother()
     }
 
     // MARK: - TDD sufficiency

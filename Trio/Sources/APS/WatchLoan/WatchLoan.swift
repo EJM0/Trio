@@ -79,6 +79,8 @@ enum WatchLoanEffect<State: Equatable & Hashable>: Equatable, Hashable {
     case takeControl(supersedingUntil: Date?)
     /// Adopt the lent pod. Only the session the lender released may resync; a newer one is foreign and refused.
     case adoptControl
+    /// Forget the pump without reaching it: the user's way out of a take-back that can't reach a dead or removed pump.
+    case forgetPump
     /// Recompute and replace the tagged audit bolus. Booked doses, including booked intents, count as expected,
     /// so repeating it never books twice.
     case audit(AuditScope)
@@ -106,6 +108,8 @@ enum PhoneLoanEvent: Equatable, Hashable {
     case takeBackTapped(watchAnswer: WatchLoanState?)
     /// The user confirmed "Use the pod on this iPhone" after the kit refused another controller's session.
     case usePodOnThisPhoneConfirmed
+    /// The user confirmed discarding a pump the take-back can't reach.
+    case forgetPumpConfirmed
     case foreignPodSession
     case relaunched
 }
@@ -274,6 +278,12 @@ enum WatchLoan {
             let (next, effects) = startTakeBack(from: state, loan: loan, newEpoch: epoch + 1)
             return (next, effects + [.alert(.podTakenOnThisPhone)])
 
+        case .forgetPumpConfirmed:
+            // the take-back already revoked the watch; as a finished take-back, it acts under takingBack and persists home last
+            guard case let .takingBack(epoch, loan) = state else { return (state, []) }
+            let next = PhoneLoanState.home(epoch: epoch, lastLoan: loan)
+            return (next, [.forgetPump, .persist(next)])
+
         case .foreignPodSession:
             let loan: LoanRecord?
             switch state {
@@ -381,7 +391,9 @@ enum WatchLoan {
              .handBackAck,
              .refused,
              .status,
-             .statusQuery:
+             .statusQuery,
+             .treatmentRequest,
+             .treatmentResult:
             return (state, [])
         }
     }
@@ -606,7 +618,9 @@ enum WatchLoan {
              .holding,
              .records,
              .request,
-             .status:
+             .status,
+             .treatmentRequest,
+             .treatmentResult:
             return (state, [])
         }
     }
