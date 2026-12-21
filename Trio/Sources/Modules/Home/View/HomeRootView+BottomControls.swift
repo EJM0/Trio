@@ -451,18 +451,19 @@ extension Home.RootView {
         /// ensure that state.lastPumpBolus has a value, i.e. there is a last bolus done by the pump and not an external bolus
         /// - TRUE:  show the pump bolus
         /// - FALSE:  do not show a progress bar at all
-        if let bolusTotal = state.lastPumpBolus?.bolus?.amount {
-            let bolusFraction = progress * bolusTotal.decimalValue
+        let watchBolus = state.bolusProgress == nil ? state.watchBolus : nil
+        if let bolusTotal = watchBolus?.units ?? state.lastPumpBolus?.bolus?.amount?.decimalValue {
+            let bolusFraction = progress * bolusTotal
             let bolusString =
                 (bolusProgressFormatter.string(from: bolusFraction as NSNumber) ?? "0")
                     + String(localized: " of ", comment: "Bolus string partial message: 'x U of y U' in home view")
-                    + bolusTotal.decimalValue.formatted(.insulin)
+                    + bolusTotal.formatted(.insulin)
                     + String(localized: " U", comment: "Insulin unit")
-            let bolusLabel = state
-                .bolusStatus == .inProgress ? String(localized: "Bolusing") : String(localized: "Initiating…")
+            let isBolusing = watchBolus != nil || state.bolusStatus == .inProgress
+            let bolusLabel = isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
 
             HStack {
-                Image(systemName: "cross.vial.fill")
+                Image(systemName: watchBolus != nil ? "applewatch" : "cross.vial.fill")
                     .font(.system(size: 25))
                     .accessibilityHidden(true)
 
@@ -482,7 +483,7 @@ extension Home.RootView {
 
                 Spacer()
 
-                if state.bolusStatus == .inProgress {
+                if isBolusing {
                     Button {
                         state.showProgressView()
                         state.cancelBolus()
@@ -863,14 +864,14 @@ extension Home.RootView {
     @ViewBuilder func bottomControls() -> some View {
         VStack(spacing: HomeLayout.bottomZonePadding) {
             Group {
-                if let progress = state.bolusProgress {
+                if let progress = state.bolusProgress ?? state.watchBolus?.fraction {
                     bolusView(progress)
                 } else {
                     adjustmentView()
                 }
             }
             .frame(height: HomeLayout.bottomPanelHeight)
-            .animation(.easeInOut(duration: 0.2), value: state.bolusProgress != nil)
+            .animation(.easeInOut(duration: 0.2), value: state.bolusProgress != nil || state.watchBolus != nil)
 
             multiUsePanel()
                 .frame(height: HomeLayout.statsBannerHeight)

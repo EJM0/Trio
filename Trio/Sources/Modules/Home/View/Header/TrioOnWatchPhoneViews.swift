@@ -410,6 +410,9 @@ enum TrioOnWatchPhoneFixtureDialog {
                     tempBasalEndsAt: now.addingTimeInterval(27 * 60), reservoir: 64, podEndsAt: now.addingTimeInterval(41 * 3600)
                 )
             }
+            if parts.contains("bolusing") {
+                status.watchBolus = WatchLoanBolusProgress(units: 2.5, delivered: 1.15, startedAt: now.addingTimeInterval(-50))
+            }
             var fixture = TrioOnWatchPhoneFixture(status: status)
             fixture.opensSheet = parts.contains("sheet") || parts.contains("takeback") || parts.contains("usepod")
             fixture.dialog = parts.contains("takeback") ? .takeBack : parts.contains("usepod") ? .usePod : nil

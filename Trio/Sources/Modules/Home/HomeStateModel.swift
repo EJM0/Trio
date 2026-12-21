@@ -114,6 +114,9 @@ extension Home {
         var waitForSuggestion: Bool = false
         /// Apple Watch has the pump: the phone's last forecast and IOB/COB projection stopped at the hand-off.
         var watchHoldsPump = false
+        /// The manual bolus Apple Watch is giving while it has the pump.
+        var watchBolus: WatchLoanBolusProgress?
+        var watchBolusCancelFailure: String?
         var glucoseFromPersistence: [GlucoseStored] = []
         var latestTwoGlucoseValues: [GlucoseStored] = []
         var carbsFromPersistence: [CarbEntryStored] = []
@@ -866,12 +869,30 @@ extension Home {
             provider.heartbeatNow()
         }
 
+        /// The phone has no pump while Apple Watch has it: the watch stops its bolus.
+        private func cancelWatchBolus(_ bolus: WatchLoanBolusProgress) {
+            Task {
+                let result = await resolver?.resolve(WatchLoanCoordinator.self)?
+                    .cancelWatchBolus(startedAt: bolus.startedAt) ?? .notSent
+                await MainActor.run {
+                    if result == .answered(.done) {
+                        self.watchBolus = nil
+                    } else {
+                        self.watchBolusCancelFailure = result.text(for: .cancelBolus(startedAt: bolus.startedAt))
+                    }
+                }
+            }
+        }
+
         func showProgressView() {
             glucoseStorage
                 .isGlucoseDataFresh(glucoseFromPersistence.first?.date) ? (waitForSuggestion = true) : (waitForSuggestion = false)
         }
 
         func cancelBolus() {
+            if let watchBolus {
+                return cancelWatchBolus(watchBolus)
+            }
             Task {
                 await apsManager.cancelBolus(nil)
 

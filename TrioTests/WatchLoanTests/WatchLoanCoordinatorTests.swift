@@ -989,6 +989,46 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(await rig.coordinator.watchLoopStatus == status)
     }
 
+    @Test("A batch carries the watch's running bolus for Home; the newest wins, a confirmed cancel hides it") func watchBolus(
+    ) async throws {
+        let rig = try Rig(state: .lent(epoch: 2))
+        var batch = WatchLoanRecordBatch(
+            version: WatchLoanRecordBatch.currentVersion, batchID: UUID(), epoch: 2, sentAt: F.now, pumpEvents: [],
+            runningTemp: nil, carbs: [], deletedCarbIDs: [], glucose: []
+        )
+        let running = WatchLoanBolusProgress(units: 2, delivered: 0.5, startedAt: F.now.addingTimeInterval(-20))
+        batch.bolus = running
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == running)
+        #expect(await rig.coordinator.runningWatchBolus(now: running.shownUntil) == nil, "its end report never came")
+
+        // ended; an earlier batch arriving late doesn't bring it back
+        batch.batchID = UUID()
+        batch.sentAt = F.now.addingTimeInterval(5)
+        batch.bolus = nil
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        batch.batchID = UUID()
+        batch.sentAt = F.now.addingTimeInterval(2)
+        batch.bolus = running
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == nil)
+
+        batch.batchID = UUID()
+        batch.sentAt = F.now.addingTimeInterval(10)
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == running)
+        let cancel = Task { await rig.coordinator.cancelWatchBolus(startedAt: running.startedAt) }
+        while Self.requests(rig.transport).isEmpty {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let request = try #require(Self.requests(rig.transport).first)
+        #expect(request.treatment == .cancelBolus(startedAt: running.startedAt))
+        try await rig.receive(F.message(2, .treatmentResult(requestID: request.requestID, outcome: .done)))
+        #expect(await cancel.value == .answered(.done))
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == nil)
+        #expect(rig.double.commands.isEmpty, "the phone never commands the pump itself")
+    }
+
     // MARK: The pump double
 
     @Test("A whole loan never commands the pump while the phone doesn't hold it") func noCommandWhileReleased() async throws {

@@ -43,6 +43,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
     var watchAppInstalled = false
     /// The watch's latest loop and pump readings.
     var watchLoopStatus: WatchLoanLoopStatus?
+    /// The manual bolus Apple Watch is giving.
+    var watchBolus: WatchLoanBolusProgress?
 
     /// The loop status's date: the watch's last loop while it doses; none while it starts, hands back or is unknown.
     var loopStatusDate: Date? { phase == .inControl || phase == .noUpdates ? lastLoop : nil }
@@ -464,6 +466,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         let lastBatchAt = await coordinator.lastBatchAt
         let lastLoopAt = await coordinator.watchLoopAt
         let watchLoopStatus = await coordinator.watchLoopStatus
+        let watchBolus = await coordinator.runningWatchBolus(now: now)
         if !Self.sameCase(next, state) { since = now }
         state = next
         let pump = resolver?.resolve(DeviceDataManager.self).flatMap { WatchLoanPumpAdapter($0.pumpManager) }
@@ -486,6 +489,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         withPump.podReleasedAtHome = releasedAtHome && pump?.refusesSessions != true
         withPump.watchAppInstalled = session?.isPaired == true && session?.isWatchAppInstalled == true
         withPump.watchLoopStatus = watchLoopStatus
+        withPump.watchBolus = watchBolus
         if withPump != status { status = withPump }
     }
 

@@ -137,6 +137,8 @@ actor WatchLoanCoordinator {
     private var isDraining = false
     private var pendingStatus: CheckedContinuation<WatchLoanState?, Never>?
     private var pendingTreatments: [UUID: CheckedContinuation<WatchLoanTreatmentOutcome?, Never>] = [:]
+    /// The watch's newest bolus report and when it was sent; nil progress when no bolus runs. In memory only.
+    private(set) var watchBolus: (progress: WatchLoanBolusProgress?, epoch: Int64, sentAt: Date)?
     private var grantTimer: Task<Void, Never>?
     /// A grant part that didn't reach the watch: the grant goes again while it is valid, then the pump comes back.
     private var grantResend: Task<Void, Never>?
@@ -270,6 +272,16 @@ actor WatchLoanCoordinator {
         return .answered(outcome)
     }
 
+    /// Asks the watch to stop the bolus that started at `startedAt`. Hidden on the phone once the watch confirms.
+    func cancelWatchBolus(startedAt: Date) async -> TreatmentRelayResult {
+        let result = await relay(.cancelBolus(startedAt: startedAt))
+        info(.watch, "Bolus cancel sent to Apple Watch: \(result)")
+        if result == .answered(.done), let report = watchBolus {
+            watchBolus = (nil, report.epoch, now())
+        }
+        return result
+    }
+
     private func answerTreatment(_ requestID: UUID, with outcome: WatchLoanTreatmentOutcome?) {
         pendingTreatments.removeValue(forKey: requestID)?.resume(returning: outcome)
     }
@@ -358,6 +370,9 @@ actor WatchLoanCoordinator {
                 )
         }
         if case let .lent(epoch) = state, epoch == batch.epoch {
+            if watchBolus.map({ $0.epoch != epoch || $0.sentAt < batch.sentAt }) ?? true {
+                watchBolus = (batch.bolus, epoch, batch.sentAt)
+            }
             ledger.lastBatchAt = now()
             if silenceArmedAt.map({ now().timeIntervalSince($0) >= Self.silenceRearmInterval }) ?? true {
                 setAlarm(.phoneNoWatchUpdates, armed: true, anchor: now())
