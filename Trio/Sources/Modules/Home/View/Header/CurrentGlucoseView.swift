@@ -109,7 +109,8 @@ struct CurrentGlucoseView: View {
                     .zIndex(1)
             }
         }
-        .onChange(of: glucose.last?.directionEnum) {
+        // initial: a ring built while the trend stays the same would keep its flat default
+        .onChange(of: glucose.last?.directionEnum, initial: true) {
             withAnimation {
                 switch glucose.last?.directionEnum {
                 case .doubleUp,
