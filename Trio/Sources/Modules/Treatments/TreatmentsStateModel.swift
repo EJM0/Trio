@@ -655,6 +655,8 @@ extension Treatments {
         private func sendToWatch(reminderArmed: Bool, leadTime: TimeInterval) async {
             let units = min(amount, maxBolus)
             let grams = min(carbs + scannedCarbs, maxCarbs)
+            let fatProtein = (min(fat + effectiveScannedFat, maxFat), min(protein + effectiveScannedProtein, maxProtein))
+            let hasFatProtein = fatProtein.0 > 0 || fatProtein.1 > 0
             let treatment: WatchLoanTreatment
             if units > 0 {
                 do {
@@ -670,6 +672,7 @@ extension Treatments {
             } else if grams > 0 {
                 treatment = .carbs(grams: grams, at: date)
             } else {
+                if hasFatProtein { await storeFatProteinForWatch(fat: fatProtein.0, protein: fatProtein.1) }
                 return hideModal()
             }
             await MainActor.run { self.isAwaitingDeterminationResult = true }
@@ -681,11 +684,24 @@ extension Treatments {
                     self.determinationFailureMessage = result.text(for: treatment)
                 }
             }
+            if hasFatProtein { await storeFatProteinForWatch(fat: fatProtein.0, protein: fatProtein.1) }
             if reminderArmed {
                 await mealTimeReminderService.scheduleEatReminder(after: leadTime, carbs: grams, bolusAmount: units)
             }
             await MainActor.run { self.isAwaitingDeterminationResult = false }
             hideModal()
+        }
+
+        /// The watch books the carbs; fat and protein are stored here, and their carb equivalents go to the watch loop.
+        private func storeFatProteinForWatch(fat: Decimal, protein: Decimal) async {
+            do {
+                try await carbsStorage.storeFatProteinForWatch(CarbsEntry(
+                    id: UUID().uuidString, createdAt: Date(), actualDate: date, carbs: 0, fat: fat, protein: protein,
+                    note: note.isEmpty ? nil : note, enteredBy: CarbsEntry.local, isFPU: false, fpuID: UUID().uuidString
+                ))
+            } catch {
+                warning(.treatments, "Saving fat and protein failed", error: error)
+            }
         }
 
         // MARK: - Insulin

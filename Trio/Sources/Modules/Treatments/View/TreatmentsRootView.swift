@@ -288,7 +288,7 @@ extension Treatments {
         /// Determines the next field to focus on based on the current focused field.
         private func nextField(from current: FocusedField) -> FocusedField? {
             // If fat/protein fields are hidden, skip them in navigation
-            let showFPU = state.useFPUconversion && !state.watchHasPump
+            let showFPU = state.useFPUconversion
 
             switch current {
             case .fat:
@@ -306,7 +306,7 @@ extension Treatments {
 
         /// Determines the previous field to focus on based on the current focused field.
         private func previousField(from current: FocusedField) -> FocusedField? {
-            let showFPU = state.useFPUconversion && !state.watchHasPump
+            let showFPU = state.useFPUconversion
 
             switch current {
             case .fat:
@@ -775,15 +775,11 @@ extension Treatments {
                     }
                     .listRowBackground(Color.chart)
 
-                    if state.watchHasPump {
-                        TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.treatments)
-                    }
-
                     Section {
                         carbsTextField()
                             .id(FocusedField.carbs)
 
-                        if state.useFPUconversion, !state.watchHasPump {
+                        if state.useFPUconversion {
                             proteinAndFat()
                                 .id(FocusedField.fat)
 

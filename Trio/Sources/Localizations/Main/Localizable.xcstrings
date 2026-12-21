@@ -37549,7 +37549,7 @@
       }
     },
     "A bolus is running. Try again when it's finished." : {
-      "comment" : "Bolus refusal\nDrag-to-watch Start refusal\nWatch refusal"
+      "comment" : "Drag-to-watch Start refusal\nWatch refusal"
     },
     "A bolus is still running. Nothing was given. Try again when it has finished." : {
       "comment" : "Watch bolus failure"
@@ -66816,7 +66816,7 @@
       }
     },
     "Apple Watch" : {
-      "comment" : "Watch history detail: entry from the watch",
+      "comment" : "Adjustments during Trio on Watch: title of the watch's answer\nWatch history detail: entry from the watch",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -67122,11 +67122,11 @@
     "Apple Watch is in control, %@" : {
       "comment" : "Accessibility: Home pill while Apple Watch is in control"
     },
-    "Apple Watch is not in control. Nothing was sent." : {
-      "comment" : "Trio on Watch: a request from iPhone was not sent"
-    },
     "Apple Watch Is Looping" : {
 
+    },
+    "Apple Watch is not in control. Nothing was sent." : {
+      "comment" : "Trio on Watch: a request from iPhone was not sent"
     },
     "Apple Watch Sensor Data" : {
 
@@ -77272,6 +77272,9 @@
         }
       }
     },
+    "Background refresh" : {
+
+    },
     "Band" : {
       "localizations" : {
         "bg" : {
@@ -77401,9 +77404,6 @@
           }
         }
       }
-    },
-    "Background refresh" : {
-
     },
     "Barcode AI Scanner" : {
 
@@ -84311,12 +84311,6 @@
         }
       }
     },
-    "Bolus Anyway" : {
-
-    },
-    "Bolus Anyway?" : {
-
-    },
     "Bolus blocked: a %@ U bolus would exceed max IOB (%@ U). Current IOB: %@ U." : {
       "comment" : "The string that appears when a bolus is blocked because it would exceed the maximum IOB. The argument is the requested bolus amount, the second argument is the maximum IOB, and the third argument is the current IOB.",
       "localizations" : {
@@ -86817,9 +86811,6 @@
     "Bolus not confirmed" : {
       "comment" : "Watch bolus state"
     },
-    "Bolus Not Confirmed" : {
-
-    },
     "Bolus Not Enacted" : {
       "comment" : "Alert title when a bolus-only quick pick fails at the pump\nAlert title when carbs saved but the bolus failed",
       "localizations" : {
@@ -86953,9 +86944,6 @@
     },
     "Bolus not given" : {
       "comment" : "Watch bolus state"
-    },
-    "Bolus Not Given" : {
-
     },
     "Bolus Snooze DIA Divisor" : {
       "comment" : "Headline \"Bolus Snooze DIA Divisor\"",
@@ -88045,16 +88033,6 @@
         }
       }
     },
-    "Standard dose cap" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Standard-Dosis-Limit"
-          }
-        }
-      }
-    },
     "Boost insulin need" : {
 
     },
@@ -88084,16 +88062,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Boost-Modus"
-          }
-        }
-      }
-    },
-    "Standard dose scale" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Standard-Dosis-Faktor"
           }
         }
       }
@@ -99395,9 +99363,6 @@
         }
       }
     },
-    "Change basal or pump settings" : {
-      "comment" : "Trio on Watch sheet: blocked on iPhone"
-    },
     "Change" : {
       "localizations" : {
         "de" : {
@@ -99407,6 +99372,9 @@
           }
         }
       }
+    },
+    "Change basal or pump settings" : {
+      "comment" : "Trio on Watch sheet: blocked on iPhone"
     },
     "Change CR" : {
       "extractionState" : "manual",
@@ -100362,9 +100330,6 @@
           }
         }
       }
-    },
-    "Change pump settings, overrides or temp targets" : {
-      "comment" : "Trio on Watch sheet: blocked on iPhone"
     },
     "Change Screenshots" : {
       "localizations" : {
@@ -108372,16 +108337,6 @@
         }
       }
     },
-    "Meal dose cap, committed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limit bei laufender Mahlzeit"
-          }
-        }
-      }
-    },
     "Companion (Default):" : {
       "localizations" : {
         "bg" : {
@@ -111816,16 +111771,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "確認應用臨時目標 '%@'"
-          }
-        }
-      }
-    },
-    "Meal dose cap, confirmed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limit bei bestätigter Mahlzeit"
           }
         }
       }
@@ -121867,6 +121812,19 @@
         }
       }
     },
+    "Daily goals will appear here once glucose data is available." : {
+
+    },
+    "Daily Life" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alltag"
+          }
+        }
+      }
+    },
     "Daily Pattern" : {
       "localizations" : {
         "bg" : {
@@ -121993,19 +121951,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每日模式"
-          }
-        }
-      }
-    },
-    "Daily goals will appear here once glucose data is available." : {
-
-    },
-    "Daily Life" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alltag"
           }
         }
       }
@@ -165912,7 +165857,6 @@
     },
     "Eventual glucose" : {
       "comment" : "A label displayed under the loop status icon",
-      "extractionState" : "stale",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -170656,9 +170600,6 @@
           }
         }
       }
-    },
-    "External insulin can't be logged while Apple Watch is in control." : {
-
     },
     "External Insulin?" : {
       "localizations" : {
@@ -178606,9 +178547,6 @@
         }
       }
     },
-    "Fixing this needs your iPhone. Bring it close and end Trio on Watch, or take back your pump on your iPhone." : {
-      "comment" : "Watch line under a pump alert while Trio on Watch runs"
-    },
     "First part" : {
       "localizations" : {
         "de" : {
@@ -178763,6 +178701,9 @@
           }
         }
       }
+    },
+    "Fixing this needs your iPhone. Bring it close and end Trio on Watch, or take back your pump on your iPhone." : {
+      "comment" : "Watch line under a pump alert while Trio on Watch runs"
     },
     "Flash" : {
 
@@ -185148,6 +185089,138 @@
         }
       }
     },
+    "Generated by Trio" : {
+      "comment" : "The name of the app.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vygenerováno aplikací Trio"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Trio generiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Généré par Trio"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generert av Trio"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wygenerowane przez Trio"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Generated by Trio"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由 Trio 產生"
+          }
+        }
+      }
+    },
     "Generated by Trio · Page %lld of %lld" : {
       "localizations" : {
         "bg" : {
@@ -185280,137 +185353,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "由 Trio 產生 · 第 %1$lld 頁，共 %2$lld 頁"
-          }
-        }
-      }
-    },
-    "Generated by Trio" : {
-      "comment" : "The name of the app.",
-      "localizations" : {
-        "bg" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vygenerováno aplikací Trio"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vom Trio generiert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Généré par Trio"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "nb-NO" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Generert av Trio"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wygenerowane przez Trio"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Generated by Trio"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由 Trio 產生"
           }
         }
       }
@@ -205336,16 +205278,6 @@
         }
       }
     },
-    "How much of the Standard dose cap and Standard dose scale is left during the recovery. Default: half." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie viel vom Standard-Dosis-Limit und vom Standard-Dosis-Faktor in der Erholung bleibt. Standard: die Hälfte."
-          }
-        }
-      }
-    },
     "How much of the insulin required Boost's base engine gives as an SMB. Default: 50." : {
       "localizations" : {
         "de" : {
@@ -205362,6 +205294,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wie viel der Mahlzeitendosis sofort gegeben wird. Der Rest wird zurückgehalten."
+          }
+        }
+      }
+    },
+    "How much of the Standard dose cap and Standard dose scale is left during the recovery. Default: half." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie viel vom Standard-Dosis-Limit und vom Standard-Dosis-Faktor in der Erholung bleibt. Standard: die Hälfte."
           }
         }
       }
@@ -235693,9 +235635,6 @@
         }
       }
     },
-    "Loop or change basal" : {
-      "comment" : "Trio on Watch sheet: blocked on iPhone"
-    },
     "loop overdue" : {
       "comment" : "Accessibility: loop status",
       "localizations" : {
@@ -249703,6 +249642,26 @@
         }
       }
     },
+    "Meal dose cap, committed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit bei laufender Mahlzeit"
+          }
+        }
+      }
+    },
+    "Meal dose cap, confirmed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit bei bestätigter Mahlzeit"
+          }
+        }
+      }
+    },
     "Meal likely" : {
       "localizations" : {
         "de" : {
@@ -249847,9 +249806,6 @@
 
     },
     "Meal Manager" : {
-
-    },
-    "Meal Not Saved" : {
 
     },
     "Meal Presets" : {
@@ -275498,9 +275454,6 @@
         }
       }
     },
-    "Nothing was sent to your watch. Try again." : {
-
-    },
     "Notification Center" : {
       "localizations" : {
         "bg" : {
@@ -279601,6 +279554,12 @@
         }
       }
     },
+    "One portion fewer" : {
+
+    },
+    "One portion more" : {
+
+    },
     "One-Page Overview" : {
       "localizations" : {
         "bg" : {
@@ -279730,12 +279689,6 @@
           }
         }
       }
-    },
-    "One portion fewer" : {
-
-    },
-    "One portion more" : {
-
     },
     "Only adjust these settings if you’re an advanced or returning user who knows what they’re doing." : {
       "localizations" : {
@@ -282538,12 +282491,6 @@
     },
     "Open Trio on your watch, then drag again." : {
       "comment" : "Drag-to-watch Start: the watch app isn't open"
-    },
-    "Open Trio on your watch, then try again. Nothing was saved or sent." : {
-
-    },
-    "Open Trio on your watch, then try again. The bolus wasn't sent." : {
-
     },
     "Open Trio on your watch." : {
       "comment" : "Watch alert body when the pod didn't answer"
@@ -288189,9 +288136,6 @@
           }
         }
       }
-    },
-    "Overrides and temp targets can't be changed until you end Trio on Watch. You can cancel them on your watch." : {
-      "comment" : "Blocked note on Adjustments"
     },
     "Overrides and temp targets only. No bolus, carb or meal entries." : {
       "localizations" : {
@@ -304095,12 +304039,6 @@
         }
       }
     },
-    "Pump ends in %@" : {
-      "comment" : "Watch status: pump time left"
-    },
-    "Pump ends in %@." : {
-      "comment" : "Watch Start fact"
-    },
     "Pump did not respond in time" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -304225,6 +304163,12 @@
           }
         }
       }
+    },
+    "Pump ends in %@" : {
+      "comment" : "Watch status: pump time left"
+    },
+    "Pump ends in %@." : {
+      "comment" : "Watch Start fact"
     },
     "Pump Error" : {
       "localizations" : {
@@ -305948,9 +305892,6 @@
           }
         }
       }
-    },
-    "Pump settings can't be changed until you end Trio on Watch, and other changes reach your watch only after you end it." : {
-      "comment" : "Blocked note on the Settings root"
     },
     "Pump Settings Unavailable" : {
       "comment" : "Pump screen while the pump is on Apple Watch"
@@ -324709,6 +324650,9 @@
         }
       }
     },
+    "Scheduled" : {
+      "comment" : "Watch loop page: no temp basal, scheduled basal runs"
+    },
     "Scheduled basal (U/h)" : {
       "localizations" : {
         "bg" : {
@@ -324838,9 +324782,6 @@
           }
         }
       }
-    },
-    "Scheduled" : {
-      "comment" : "Watch loop page: no temp basal, scheduled basal runs"
     },
     "Scheduled Basal Rate" : {
       "localizations" : {
@@ -352461,6 +352402,26 @@
         }
       }
     },
+    "Standard dose cap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard-Dosis-Limit"
+          }
+        }
+      }
+    },
+    "Standard dose scale" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard-Dosis-Faktor"
+          }
+        }
+      }
+    },
     "Standard Lower Threshold" : {
       "comment" : "Search term for the standard lower range threshold setting.",
       "extractionState" : "stale",
@@ -359988,7 +359949,6 @@
       }
     },
     "Summary" : {
-      "extractionState" : "stale",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
@@ -391740,6 +391700,143 @@
         }
       }
     },
+    "Time in range goal" : {
+
+    },
+    "Time in Range Goal" : {
+
+    },
+    "Time in Range Type" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип на времето в целевия диапазон"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typ času v rozmezí"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tid i målområdetype"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "\"Time in Range\"-Typ"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type de Temps dans la Cible"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목표 범위 내 시간(TIR) 유형"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type tid i målområde"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tijd binnen bereik type"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rodzaj czasu w zakresie"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tid i målområde - Typ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Range Type"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loại thời gian trong phạm vi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目标范围时间统计类型"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "範圍時間類型"
+          }
+        }
+      }
+    },
     "Time in Ranges" : {
       "localizations" : {
         "bg" : {
@@ -391996,143 +392093,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "各範圍內時間採用國際共識門檻，與您的目標設定無關；最後一列是您的較窄範圍。基礎胰島素量為平均總每日劑量扣除注射量。治療設定採用目前的排程，而非整段期間內使用的設定。"
-          }
-        }
-      }
-    },
-    "Time in range goal" : {
-
-    },
-    "Time in Range Goal" : {
-
-    },
-    "Time in Range Type" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "bg" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тип на времето в целевия диапазон"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Typ času v rozmezí"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tid i målområdetype"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "\"Time in Range\"-Typ"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type de Temps dans la Cible"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "목표 범위 내 시간(TIR) 유형"
-          }
-        },
-        "nb-NO" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type tid i målområde"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tijd binnen bereik type"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rodzaj czasu w zakresie"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tid i målområde - Typ"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Range Type"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loại thời gian trong phạm vi"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目标范围时间统计类型"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "範圍時間類型"
           }
         }
       }
@@ -401248,9 +401208,6 @@
         }
       }
     },
-    "Treatments Are Off" : {
-      "comment" : "Treatments while Trio on Watch starts, ends or needs attention"
-    },
     "Trend" : {
       "localizations" : {
         "bg" : {
@@ -404173,9 +404130,6 @@
     "Trio couldn't read which device controls your pump. Your pump finishes any running temp basal and then follows its basal schedule." : {
       "comment" : "Alert body text when the watch loan state can't be read.",
       "isCommentAutoGenerated" : true
-    },
-    "Trio couldn't save your meal. Nothing was sent. Check your history before trying again." : {
-
     },
     "Trio Dark" : {
       "comment" : "App icon family"
@@ -409197,9 +409151,6 @@
       "comment" : "Watch alert title at critical battery"
     },
     "Trio on Watch works with an Omnipod DASH pod or a Medtrum Nano patch, and a Dexcom G6 or G7." : {
-      "comment" : "Drag-to-watch Start refusal\nWatch refusal"
-    },
-    "Trio on Watch works with an Omnipod DASH pod or a Medtrum Nano patch, and a Dexcom G7." : {
       "comment" : "Drag-to-watch Start refusal\nWatch refusal"
     },
     "Trio on your iPhone doesn't include Trio on Watch." : {
@@ -442861,7 +442812,7 @@
     "Your iPhone is in control." : {
       "comment" : "Watch End succeeded"
     },
-    "Your iPhone keeps showing glucose and sounding glucose alarms. Insulin and carbs on this iPhone include only what Apple Watch has sent so far. A bolus you enter here is given by your watch while Trio is open on it. To suspend insulin, use Trio on your watch." : {
+    "Your iPhone keeps showing glucose and sounding glucose alarms. Insulin and carbs on this iPhone include only what Apple Watch has sent so far. To suspend insulin, use Trio on your watch." : {
       "comment" : "Trio on Watch sheet footer"
     },
     "Your iPhone may already have released your pump, and Apple Watch didn't confirm it has it. Nothing may be giving insulin automatically." : {
@@ -444392,9 +444343,6 @@
     "Your pump hasn't confirmed its last command. Try again once it has." : {
       "comment" : "Drag-to-watch Start refusal\nWatch refusal"
     },
-    "Your pump is changing between your iPhone and your watch. If this stays, open Trio on Watch on Home." : {
-      "comment" : "Blocked note on Treatments while Trio on Watch starts, ends or needs attention"
-    },
     "Your pump is delivering %@." : {
       "comment" : "Watch bolus state detail"
     },
@@ -444417,11 +444365,11 @@
     "Your pump stops all insulin, including basal, until you resume. Trio doesn't loop while insulin is suspended." : {
       "comment" : "Watch suspend confirmation message"
     },
-    "Your pump was handed off and not taken back, so this iPhone isn't sending it commands." : {
-      "comment" : "Trio on Watch sheet footer for a pump released at home"
-    },
     "Your pump stops this bolus. Insulin already delivered still counts." : {
       "comment" : "Watch cancel-bolus confirmation message"
+    },
+    "Your pump was handed off and not taken back, so this iPhone isn't sending it commands." : {
+      "comment" : "Trio on Watch sheet footer for a pump released at home"
     },
     "Your States" : {
       "localizations" : {
@@ -444562,9 +444510,6 @@
           }
         }
       }
-    },
-    "Your watch already handled this bolus. Check recent doses before trying again." : {
-      "comment" : "Bolus from the iPhone refused by the watch: it came twice"
     },
     "Your watch and iPhone show different times. Check the time settings on both." : {
       "comment" : "Watch refusal"
@@ -444877,22 +444822,8 @@
     "Your watch couldn't take over, so your iPhone is taking the pump back." : {
       "comment" : "Drag-to-watch Start: the watch rejected the grant"
     },
-    "Your watch counts %@ on board. Your iPhone showed %@." : {
-      "comment" : "Bolus from the iPhone: the watch knows of more insulin on board; both values are amounts of insulin with their unit",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your watch counts %1$@ on board. Your iPhone showed %2$@."
-          }
-        }
-      }
-    },
     "Your watch didn't answer. Open Trio on your watch and try again." : {
       "comment" : "Drag-to-watch Start: no answer from the watch"
-    },
-    "Your watch didn't confirm the bolus. It may have been given. Check recent doses on your watch before you bolus again." : {
-
     },
     "Your watch didn't confirm the start. Take back your pump on this iPhone?" : {
       "comment" : "Take Back confirmation after an unconfirmed start"
@@ -444921,9 +444852,6 @@
     "Your watch is in control. Changes here reach it after you end Trio on Watch." : {
       "comment" : "Blocked note on the Settings root"
     },
-    "Your watch is in control. It gives the insulin and saves the carbs." : {
-      "comment" : "Note on Treatments during Trio on Watch"
-    },
     "Your watch is in control. You can start or stop presets, but not edit them." : {
       "comment" : "Note on Adjustments during Trio on Watch"
     },
@@ -444948,9 +444876,6 @@
     },
     "Your watch takes the pod with your iPhone's last settings. It first counts any insulin the iPhone gave since then. When your iPhone is back, the watch keeps the pod until you end." : {
       "comment" : "Watch: start without the iPhone confirmation message"
-    },
-    "Your watch was busy for too long, so nothing was given. Try again." : {
-      "comment" : "Bolus from the iPhone refused by the watch: the request is too old"
     },
     "Zone %@" : {
       "comment" : "A label displaying the glycemic risk index zone. The argument is the zone letter (A through E).",

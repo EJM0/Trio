@@ -73,13 +73,6 @@ struct TrioOnWatchBlockedNote: View {
         .frame(maxHeight: .infinity)
     }
 
-    static var treatments: String {
-        String(
-            localized: "Your watch is in control. It gives the insulin and saves the carbs.",
-            comment: "Note on Treatments during Trio on Watch"
-        )
-    }
-
     static var adjustments: String {
         String(
             localized: "Your watch is in control. You can start or stop presets, but not edit them.",

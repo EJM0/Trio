@@ -53,7 +53,8 @@ import Testing
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         var readings = (0 ..< 60).map { (date: start.addingTimeInterval(Double($0) * 300), glucose: Int16(100 + ($0 % 7) * 3)) }
         readings[30].glucose = 38
-        let smoothed = UnscentedKalmanFilter().smoothedRows(readings.map { (date: Optional($0.date), glucose: $0.glucose) }).values
+        let smoothed = UnscentedKalmanFilter().smoothedRows(readings.map { (date: Optional($0.date), glucose: $0.glucose) })
+            .values
         #expect(smoothed.count == readings.count)
         #expect(smoothed[...30].allSatisfy { $0 == nil })
         #expect(smoothed[31...].allSatisfy { $0 != nil })

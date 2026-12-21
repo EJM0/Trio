@@ -193,7 +193,7 @@ import Testing
     }
 
     @Test("Blocked notes and the sheet's list have plain text") func notes() {
-        for message in [TrioOnWatchBlockedNote.treatments, TrioOnWatchBlockedNote.adjustments, TrioOnWatchBlockedNote.settings] {
+        for message in [TrioOnWatchBlockedNote.adjustments, TrioOnWatchBlockedNote.settings] {
             #expect(!message.isEmpty)
         }
         #expect(TrioOnWatchSheet.blockedActions.count == 4)

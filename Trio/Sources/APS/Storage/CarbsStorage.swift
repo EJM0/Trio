@@ -14,6 +14,9 @@ protocol CarbsStorage {
     func storeCarbs(_ carbs: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async throws
     /// Builds a single, real, locally-entered carb entry ready to pass to `storeCarbs`.
     func makeCarbEntry(carbs: Decimal, date: Date) -> CarbsEntry
+    /// Fat and protein entered on the phone while Apple Watch holds the pump: stored here, and sent with their carb
+    /// equivalents to the watch loop.
+    func storeFatProteinForWatch(_ entry: CarbsEntry) async throws
     /// Swaps a stored meal in one Core Data transaction.
     func replaceCarbs(_ treatmentObjectID: NSManagedObjectID, with entry: CarbsEntry) async throws
     func deleteCarbsEntryStored(_ treatmentObjectID: NSManagedObjectID) async
@@ -61,6 +64,15 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
     }
 
     func storeCarbs(_ entries: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async throws {
+        _ = try await store(entries, areFetchedFromRemote: areFetchedFromRemote, nightscoutSiteURL: nightscoutSiteURL)
+    }
+
+    /// - Returns: the carb equivalents stored for the meal's fat and protein.
+    private func store(
+        _ entries: [CarbsEntry],
+        areFetchedFromRemote: Bool,
+        nightscoutSiteURL: String?
+    ) async throws -> [CarbsEntry] {
         var entriesToStore = entries
 
         if areFetchedFromRemote {
@@ -94,7 +106,7 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
             areFetchedFromRemote: areFetchedFromRemote,
             nightscoutSiteURL: nightscoutSiteURL
         )
-        await saveCarbEquivalents(
+        return await saveCarbEquivalents(
             entries: entriesToStore,
             areFetchedFromRemote: areFetchedFromRemote,
             nightscoutSiteURL: nightscoutSiteURL
@@ -289,8 +301,12 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         return buckets
     }
 
-    private func saveCarbEquivalents(entries: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async {
-        guard let lastEntry = entries.last else { return }
+    private func saveCarbEquivalents(
+        entries: [CarbsEntry],
+        areFetchedFromRemote: Bool,
+        nightscoutSiteURL: String?
+    ) async -> [CarbsEntry] {
+        guard let lastEntry = entries.last else { return [] }
 
         if let fat = lastEntry.fat, let protein = lastEntry.protein, fat > 0 || protein > 0 {
             let (futureCarbEquivalents, carbEquivalentCount) = processFPU(
@@ -309,8 +325,10 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
                     let localIds = futureCarbEquivalents.compactMap(\.id) + [futureCarbEquivalents.first?.fpuID].compactMap { $0 }
                     NightscoutObjectIdStore.shared.record(localIds.map { ($0, objectId) }, fromSite: nightscoutSiteURL)
                 }
+                return futureCarbEquivalents
             }
         }
+        return []
     }
 
     private func saveCarbsToCoreData(entries: [CarbsEntry], areFetchedFromRemote: Bool, nightscoutSiteURL: String?) async {
@@ -374,6 +392,14 @@ final class BaseCarbsStorage: CarbsStorage, Injectable {
         newItem.isFPU = true
         newItem.isUploadedToNS = false
         // do NOT set Health and Tidepool flags to ensure they will NOT be uploaded
+    }
+
+    func storeFatProteinForWatch(_ entry: CarbsEntry) async throws {
+        let carbEquivalents = try await store([entry], areFetchedFromRemote: false, nightscoutSiteURL: nil)
+        Foundation.NotificationCenter.default.post(
+            name: WatchLoanPhoneChanges.notification,
+            object: WatchLoanPhoneChanges(carbs: ([entry] + carbEquivalents).map(Self.asStored))
+        )
     }
 
     /// Replaces a stored meal, together with any carb equivalents sharing its `fpuID`.
