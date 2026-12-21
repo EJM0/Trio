@@ -1,8 +1,10 @@
+// Swift port by Tim Street of AndroidAPS `UnscentedKalmanFilterPlugin.kt` (AGPL-3.0), written by piecycle
+// (AndroidAPS efd1a3c417, May 2026) with refactors by Milos Kozak. See ACKNOWLEDGEMENTS.md.
 import Foundation
 
 /// Two-state UKF over [glucose, rate] with adaptive measurement noise, gap segmentation and an RTS
-/// backward pass; the newest point is causal. Port of AndroidAPS `UnscentedKalmanFilterPlugin.kt`
-/// without its compression-low guard. One instance carries learned state across calls; not thread-safe.
+/// backward pass; the newest point is causal. One instance carries learned state across calls; not
+/// thread-safe.
 public final class UnscentedKalmanFilter {
     /// Whether the sensor changed since the last call — triggers a learning reset. Default: never.
     private let sensorChangedSinceLastCall: () -> Bool
@@ -29,11 +31,6 @@ public final class UnscentedKalmanFilter {
     private let rMax = 225.0
     private let rEffMax = 400.0
     private let innovationWindow = 18
-
-    // MARK: Outlier diagnostics (χ² 99.99% / 1 DOF, abs innovation)
-
-    private let chiSquaredThreshold = 15.13
-    private let outlierAbsolute = 65.0
 
     // MARK: Covariance limits
 
@@ -63,9 +60,6 @@ public final class UnscentedKalmanFilter {
     private var predVarHistory: [Double] = [] // predicted variance P_pred[0]
     private var lastProcessedTimestamp: Int64 = 0
     private var sensorSessionId = 0
-    private var sessionMeasurementCount: Int64 = 0
-    private var sessionOutlierCount: Int64 = 0
-    private var consecutiveOutliers = 0
 
     public init(sensorChangedSinceLastCall: @escaping () -> Bool = { false }) {
         self.sensorChangedSinceLastCall = sensorChangedSinceLastCall
@@ -77,8 +71,10 @@ public final class UnscentedKalmanFilter {
         wmArr[0] = lambda / (Double(n) + lambda)
         wcArr[0] = lambda / (Double(n) + lambda) + (1 - alpha * alpha + beta)
         let w = 1.0 / (2.0 * (Double(n) + lambda))
-        for i in 1 ..< (2 * n + 1) { wmArr[i] = w
-            wcArr[i] = w }
+        for i in 1 ..< (2 * n + 1) {
+            wmArr[i] = w
+            wcArr[i] = w
+        }
         wm = wmArr
         wc = wcArr
         learnedR = rInit
@@ -120,9 +116,8 @@ public final class UnscentedKalmanFilter {
 
     // MARK: - Public API
 
-    /// Smooth a **newest-first** list of readings, writing each element's `smoothed` (mg/dL, ≥39)
-    /// and — on the newest point of each segment — `trendArrow`. Returns the mutated copy. Any
-    /// internal error falls back to raw-copied smoothed values so a fault never blocks the caller.
+    /// Smooth a **newest-first** list of readings, writing each element's `smoothed` (mg/dL, ≥39).
+    /// Returns the mutated copy.
     @discardableResult public func smooth(_ input: [InMemoryGlucoseValue]) -> [InMemoryGlucoseValue] {
         var data = input
         if data.isEmpty { return data }
@@ -152,7 +147,6 @@ public final class UnscentedKalmanFilter {
     private func copyRawToSmoothed(_ data: inout [InMemoryGlucoseValue]) {
         for i in data.indices {
             data[i].smoothed = max(data[i].value, 39.0)
-            data[i].trendArrow = .none
         }
     }
 
@@ -167,22 +161,15 @@ public final class UnscentedKalmanFilter {
             return
         }
 
-        let previousTimestamp = lastProcessedTimestamp
         lastProcessedTimestamp = data[0].timestamp
 
         for segment in segments {
-            processSegment(
-                &data,
-                startIdx: segment.startIdx,
-                endIdx: segment.endIdx,
-                previousTimestamp: previousTimestamp
-            )
+            processSegment(&data, startIdx: segment.startIdx, endIdx: segment.endIdx)
         }
 
-        // Points in no segment get floored raw, as the Python reference does (the Kotlin leaves them null).
+        // Points in no segment get floored raw, so every row keeps a value (the Kotlin leaves them null).
         for i in data.indices where data[i].smoothed == nil {
             data[i].smoothed = max(data[i].value, 39.0)
-            data[i].trendArrow = .none
         }
     }
 
@@ -198,24 +185,18 @@ public final class UnscentedKalmanFilter {
 
     private func processSegment(
         _ data: inout [InMemoryGlucoseValue],
-        startIdx: Int, endIdx: Int, previousTimestamp: Int64
+        startIdx: Int, endIdx: Int
     ) {
+        // findDataSegments only returns segments of 2 or more points, so endIdx > startIdx >= 0.
         let segmentSize = endIdx - startIdx + 1
-        if segmentSize < 2 {
-            data[startIdx].smoothed = max(data[startIdx].value, 39.0)
-            data[startIdx].trendArrow = .none
-            return
-        }
 
         // Initialize state from the oldest point in the segment.
         let initialGlucose = data[endIdx].value
         var initialRate = 0.0
-        if endIdx > 0 {
-            let dt = Double(data[endIdx - 1].timestamp - data[endIdx].timestamp) / millisPerMinute
-            if dt >= 3.0, dt <= 7.0 {
-                initialRate = (data[endIdx - 1].value - data[endIdx].value) / dt
-                initialRate = min(max(initialRate, -4.0), 4.0)
-            }
+        let initialDt = Double(data[endIdx - 1].timestamp - data[endIdx].timestamp) / millisPerMinute
+        if initialDt >= 3.0, initialDt <= 7.0 {
+            initialRate = (data[endIdx - 1].value - data[endIdx].value) / initialDt
+            initialRate = min(max(initialRate, -4.0), 4.0)
         }
 
         var x = [initialGlucose, initialRate]
@@ -226,7 +207,6 @@ public final class UnscentedKalmanFilter {
         var forwardResults = [Double](repeating: 0, count: segmentSize)
         forwardResults[segmentSize - 1] = x[0]
 
-        var segmentNewMeasurements = 0
         var recentSigns: [Int] = [] // newest-first, cap 3
 
         // === FORWARD PASS ===
@@ -243,11 +223,10 @@ public final class UnscentedKalmanFilter {
             let dtUsed = dt
             let (xPredBase, pPredBase) = predict(x: x, p: p, q: q, dt: dtUsed)
 
-            let rawValue = data[i].value
             let z = data[i].value
 
             // Error-code readings (≤38): prediction-only, no measurement update.
-            if rawValue <= 38.0 {
+            if z <= 38.0 {
                 let stateBefore = FilterState(x: x, p: p, xPred: xPredBase, pPred: pPredBase, dt: dtUsed)
                 x[0] = xPredBase[0]
                 x[1] = xPredBase[1]
@@ -266,7 +245,6 @@ public final class UnscentedKalmanFilter {
             let innovationVarianceRaw = pPredBase[0] + r
             let stdRaw = innovationVarianceRaw.squareRoot()
             let normRaw = innovation / stdRaw
-            let isNewData = data[i].timestamp > previousTimestamp
 
             // 2-of-3 same-sign gate for a real trend at >2σ.
             let sign: Int = normRaw > 0.0 ? 1 : (normRaw < 0.0 ? -1 : 0)
@@ -295,7 +273,6 @@ public final class UnscentedKalmanFilter {
             let stateBefore = FilterState(x: x, p: p, xPred: xPredEff, pPred: pPredEff, dt: dtUsed)
 
             let innovationVarianceEff = pPredEff[0] + rEff
-            let mahalSqEff = (innovation * innovation) / innovationVarianceEff
 
             predVarHistory.insert(pPredEff[0], at: 0)
             if predVarHistory.count > innovationWindow { predVarHistory.removeLast() }
@@ -308,21 +285,12 @@ public final class UnscentedKalmanFilter {
             let skipRUpdate = qInflateAllowed || absn > 3.0
             if !skipRUpdate { r = adaptMeasurementNoise(currentR: r) }
 
-            if isNewData {
-                segmentNewMeasurements += 1
-                sessionMeasurementCount += 1
-                if mahalSqEff > chiSquaredThreshold || abs(innovation) > outlierAbsolute {
-                    sessionOutlierCount += 1
-                }
-            }
-
             forwardResults[i - startIdx] = x[0]
             forwardStates.insert(stateBefore, at: 0)
             i -= 1
         }
 
         learnedR = r
-        _ = segmentNewMeasurements
 
         // === BACKWARD SMOOTHING (RTS) ===
         var smoothedResults = forwardResults
@@ -343,7 +311,6 @@ public final class UnscentedKalmanFilter {
         for idx in startIdx ... endIdx {
             let resultIdx = idx - startIdx
             data[idx].smoothed = max(smoothedResults[resultIdx], 39.0)
-            data[idx].trendArrow = idx == startIdx ? computeTrendArrow(x[1]) : .none
         }
     }
 
@@ -386,20 +353,6 @@ public final class UnscentedKalmanFilter {
 
         let eta = 0.25
         return (1.0 - eta) * currentR + eta * clamped
-    }
-
-    // MARK: - Trend arrow
-
-    private func computeTrendArrow(_ rate: Double) -> TrendArrow {
-        switch rate {
-        case let r where r > 2.0: return .doubleUp
-        case let r where r > 1.0: return .singleUp
-        case let r where r > 0.5: return .fortyFiveUp
-        case let r where r < -2.0: return .doubleDown
-        case let r where r < -1.0: return .singleDown
-        case let r where r < -0.5: return .fortyFiveDown
-        default: return .flat
-        }
     }
 
     // MARK: - UKF core
@@ -557,8 +510,5 @@ public final class UnscentedKalmanFilter {
         rawInnovationVariance.removeAll()
         predVarHistory.removeAll()
         sensorSessionId += 1
-        sessionMeasurementCount = 0
-        sessionOutlierCount = 0
-        consecutiveOutliers = 0
     }
 }

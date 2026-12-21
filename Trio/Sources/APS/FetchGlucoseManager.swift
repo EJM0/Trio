@@ -81,7 +81,6 @@ final class BaseFetchGlucoseManager: FetchGlucoseManager, Injectable {
     }
 
     var shouldSmoothGlucose: Bool = false
-    var smootherInUse: GlucoseSmoother = .exponential
 
     init(resolver: Resolver) {
         injectServices(resolver)
@@ -94,7 +93,6 @@ final class BaseFetchGlucoseManager: FetchGlucoseManager, Injectable {
             cgmGlucosePluginId: settingsManager.settings.cgmPluginIdentifier
         )
         shouldSmoothGlucose = settingsManager.settings.smoothGlucose
-        smootherInUse = settingsManager.settings.glucoseSmoother
         subscribe()
     }
 
@@ -440,10 +438,8 @@ extension BaseFetchGlucoseManager: SettingsObserver {
         let smoothingWasEnabled = shouldSmoothGlucose
         let smoothingIsEnabled = settingsManager.settings.smoothGlucose
         shouldSmoothGlucose = smoothingIsEnabled
-        let smootherChanged = smootherInUse != settingsManager.settings.glucoseSmoother
-        smootherInUse = settingsManager.settings.glucoseSmoother
 
-        guard smoothingIsEnabled, !smoothingWasEnabled || smootherChanged else { return }
+        guard smoothingIsEnabled, !smoothingWasEnabled else { return }
 
         processQueue.async { [weak self] in
             guard let self else { return }
@@ -475,7 +471,8 @@ extension BaseFetchGlucoseManager {
         let results = try await CoreDataStack.shared.fetchEntitiesAsync(
             ofType: GlucoseStored.self,
             onContext: context,
-            // Newest first so the cap (34 h at 5-min spacing plus margin) keeps the most recent; reversed below.
+            // Newest first so the cap keeps the most recent; reversed below. 500 covers 34 h at 5-min spacing
+            // (408 readings); a 1-min CGM gets its newest 8 h.
             predicate: compoundPredicate,
             key: "date",
             ascending: false,
@@ -489,11 +486,10 @@ extension BaseFetchGlucoseManager {
         return Array(glucoseArray.map(\.objectID).reversed())
     }
 
-    /// Runs both smoothers over the stored CGM readings, writes the selected one to `smoothedGlucose`
-    /// and logs both. UI and alerts keep using `glucose`.
+    /// Writes the UKF's values to `smoothedGlucose` and logs them beside the exponential smoother's for
+    /// comparison. UI and alerts keep using `glucose`.
     func applyGlucoseSmoothing(context: NSManagedObjectContext) async {
         let startTime = Date()
-        let selected = settingsManager.settings.glucoseSmoother
         do {
             let objectIDs = try await fetchGlucose(context: context)
 
@@ -502,7 +498,7 @@ extension BaseFetchGlucoseManager {
                     context.object(with: $0) as? GlucoseStored
                 }
                 guard !glucoseReadings.isEmpty else { return }
-                Self.applySmoothingAndStore(glucoseReadings: glucoseReadings, selected: selected)
+                Self.applySmoothingAndStore(glucoseReadings: glucoseReadings)
                 try context.save()
             }
 
@@ -547,12 +543,11 @@ extension BaseFetchGlucoseManager {
     }
 
     /// `data` is oldest-first. Runs on the context queue; static to avoid capturing self.
-    static func applySmoothingAndStore(glucoseReadings data: [GlucoseStored], selected: GlucoseSmoother) {
+    static func applySmoothingAndStore(glucoseReadings data: [GlucoseStored]) {
         let exponential = ExponentialSmoother.smooth(values: data.map { Int($0.glucose) }, dates: data.map(\.date))
         let ukf = ukfSmoothed(data)
-        let chosen = selected == .ukf ? ukf.values : exponential
 
-        for (stored, value) in zip(data, chosen) {
+        for (stored, value) in zip(data, ukf.values) {
             // A 38 holds no smoothed value, clearing one an earlier build wrote, so oref reads the raw error value
             if stored.glucose == 38 {
                 stored.smoothedGlucose = nil
@@ -569,15 +564,16 @@ extension BaseFetchGlucoseManager {
         }
         debug(
             .cgm,
-            "Smoothing (\(selected.rawValue) feeds oref): raw=\(data.last.map { Int($0.glucose) } ?? 0) " +
+            "Smoothing in mg/dL (ukf feeds oref): raw=\(data.last.map { Int($0.glucose) } ?? 0) " +
                 "exponential=\(describe(exponential)) ukf=\(describe(ukf.values)) " +
-                "ukfWindow=\(ukf.windowCount) learnedR=\(String(format: "%.1f", ukf.learnedR))" +
+                "ukfWindow=\(ukf.windowCount) points learnedR=\(String(format: "%.1f", ukf.learnedR)) (mg/dL)²" +
                 (ukf.didReset ? " ukfLearningReset" : "")
         )
     }
 
     /// UKF values aligned with `data` (oldest-first): nil for rows before the newest gap of 12 min or
-    /// more, floored raw while fewer than 4 readings follow that gap (as the exponential smoother does).
+    /// more or the newest 38, floored raw while fewer than 4 readings follow it (as the exponential
+    /// smoother does).
     private static func ukfSmoothed(_ data: [GlucoseStored])
         -> (values: [Decimal?], windowCount: Int, learnedR: Double, didReset: Bool)
     {
@@ -605,7 +601,7 @@ extension BaseFetchGlucoseManager {
             return (values, 0, sharedSmoother.persistedState.learnedR, false)
         }
         let cutoff = oldest - 2 * 60000
-        let rows = data.indices.filter { (timestamps[$0] ?? .min) >= cutoff }
+        let rows = data.indices.filter { (timestamps[$0] ?? .min) >= cutoff && data[$0].glucose > 38 }
 
         // Count stored readings, as the exponential smoother does, not merged points.
         guard rows.count >= 4 else {

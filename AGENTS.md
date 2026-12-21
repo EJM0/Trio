@@ -1,13 +1,15 @@
 # Trio — project instructions for Codex
 
-## Glucose smoothing: two smoothers, the UKF input follows Trio's own gap rule
+## Glucose smoothing: the UKF feeds oref, on Trio's own gap rule
 
-Since 8 December 2026 (PR #1302 review) Smooth Glucose Value has a Smoother picker: Exponential
-(default, upstream's double-exponential arithmetic in `ExponentialSmoother.swift`) or Adaptive (UKF).
-The selected one writes `smoothedGlucose`, which oref doses from; the other runs and is logged.
+From the merge of nightscout main 1.1.0 (21 December 2026), which carries PR #1302 as nightscout
+merged it, Smooth Glucose Value has no Smoother picker. With it on, the UKF writes `smoothedGlucose`,
+which oref and Boost dose from; the exponential smoother (`ExponentialSmoother.swift`) runs and is
+logged for comparison. Between 8 and 21 December 2026 this fork had a picker with Exponential as the
+default.
 
 The UKF core (`smooth()`, learned noise, persistence) is still the AAPS port and still matches the
-Kotlin golden vectors and the Python `V4UKF` per call. Its input no longer matches AAPS, by the
+Kotlin golden vectors per call (`UkfGoldenVectorTests`, `UkfReferenceOutputTests`). Its input no longer matches AAPS, by the
 user's decision of 8 December 2026: the UKF is fed only the readings after the newest gap of 12 min or
 more (rounded, as the exponential smoother counts it), with readings 2 min or less apart averaged
 (`GlucoseBucketing.recentWindow`). Gaps are never filled, and with fewer than 4 rows after a gap the
@@ -24,7 +26,7 @@ and with the exponential smoother, before it is put on a dosing phone.
 - `GlucoseSmoothing/Sources/GlucoseSmoothingCore/UnscentedKalmanFilter.swift` — the core. Documented
   *"one instance carries the learned state across `smooth` calls"*; carries state, resets on
   `shouldResetLearning` (sensor change / >24 h gap / first call).
-- `Trio/Sources/APS/FetchGlucoseManager.swift` — integration: `applyAdaptiveSmoothingAndStore` (reuses
+- `Trio/Sources/APS/FetchGlucoseManager.swift` — integration: `applySmoothingAndStore` (reuses
   the lock-guarded static `sharedSmoother`; `resetSharedSmoother()` for tests), and
   `fetchGlucose(context:)` (34 h / limit 500 — **private to smoothing**; every other caller has its
   own `fetchGlucose`).
@@ -34,8 +36,8 @@ and with the exponential smoother, before it is put on a dosing phone.
 ## Work done (chronological)
 - Ported AAPS UKF → `GlucoseSmoothingCore` (pure Swift package), behind the "Smooth Glucose Value"
   toggle (OFF by default). Rebranded user-facing name from "Kalman/UKF" → **Adaptive Smoothing**.
-- Made Adaptive the **sole** smoother — removed the double-exponential smoother and the picker (reversed 8 December 2026: both are back, exponential the default).
-- Per-call validation: 9 golden vectors + bit-exact Python parity (`UkfPythonParityTests`); then a
+- Made Adaptive the **sole** smoother — removed the double-exponential smoother and the picker (reversed 8 December 2026: both were back, exponential the default; from 21 December 2026 the UKF feeds oref again and the exponential is logged only).
+- Per-call validation: 9 golden vectors + bit-exact Python parity (`UkfPythonParityTests`, removed with the 1.1.0 merge); then a
   665k-point three-way (Swift/Kotlin/Python, fresh instances) — all bit-exact.
 - Found + fixed the production-behaviour bugs below.
 - Production validation: **full 332,397-cycle persistent rolling replay at 34 h** — Swift (Trio) ≡

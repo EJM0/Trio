@@ -252,8 +252,17 @@ Instructions in **greater detail**:
 
 ## Please understand that Trio is:
 
-- an open-source system developed by enthusiasts and for use at your own risk
-- not CE or FDA approved for therapy.
+Trio is not an approved medical device. It has not been cleared or approved by the FDA, carries no CE mark, and has not been reviewed by any other regulator.
+
+Trio is shared as source code that you build and run yourself. The choice to use it, and the risk and liability that come with it, are yours.
+
+- **Insulin needs care.** Wrong settings, hardware problems, lost connections, or software bugs can lead to too much or too little insulin. That can cause severe lows or diabetic ketoacidosis (DKA), and can be life-threatening. Always keep a way to check your glucose and give insulin manually, and know how to go back to manual therapy.
+- **Not medical advice.** Talk with your diabetes care team before changing therapy settings, and keep them in the loop.
+- **No warranty.** Trio is provided "as is", and the people who build it are not liable for harm arising from its use. See the AGPL-3.0 license for details.
+
+### No affiliation or endorsement
+
+Trio works with pumps, CGMs, and services through open source drivers written by the community. It is not affiliated with or endorsed by the companies behind those devices and services, including Dexcom, Medtronic (MiniMed), Insulet (Omnipod), Abbott (FreeStyle Libre), Roche (Accu-Chek), Senseonics (Eversense), SOOIL (Dana), Medtrum (Nano), Syai, Tandem (Mobi), Garmin, Apple, Tidepool, and the makers of RileyLink, OrangeLink, MiaoMiao, and Bubble devices. Their names and trademarks belong to them and are used here only to say which hardware a driver supports. Using Trio may void a device's warranty, and these companies cannot help with Trio questions.
 
 ## Documentation
 

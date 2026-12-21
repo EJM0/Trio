@@ -117,12 +117,15 @@ checklist in the global instructions and items 23 to 27 below.
 15. Input to the UKF is newest-first and limited to the readings after the newest gap of 12 min or
     more, with readings 2 min or less apart averaged (`GlucoseBucketing.recentWindow`); gaps are never
     filled, and fewer than 4 rows after a gap stores raw floored at 39. Guards: `UkfOrderingRegressionTest`
-    for the order, `GlucoseBucketingTests` for the window, `ExponentialSmootherTests` for the default
-    smoother's arithmetic against upstream.
+    for the order, `GlucoseBucketingTests` for the window, `ExponentialSmootherTests` for the exponential
+    smoother's arithmetic, which from the merge of nightscout main 1.1.0 (21 December 2026) is logged
+    for comparison and no longer feeds oref.
 16. A change in the smoothing input or write-back is checked by a rolling per-cycle replay of real
     history through the Swift code, comparing the newest value with raw and with the exponential
-    smoother, before it goes on a dosing phone. Per-call golden vectors and `UkfPythonParityTests`
-    cover the core only. (The three-way AAPS parity replay applied while the input matched AAPS; it
+    smoother, before it goes on a dosing phone. Per-call golden vectors, `UkfReferenceOutputTests` and `StepRampTests`
+    cover the core only. The merge of nightscout main 1.1.0 on 21 December 2026 is such a change: the
+    smoother picker went, the UKF feeds oref and Boost whenever Smooth Glucose Value is on, and its
+    input stops at the newest 38. (The three-way AAPS parity replay applied while the input matched AAPS; it
     was retired on 8 December 2026.)
 
 ## Builds and merges
@@ -182,7 +185,7 @@ checklist in the global instructions and items 23 to 27 below.
 | AlgorithmPackage stopped compiling after the dev merge (`bdcf8bacd`) | Item 19 |
 | Composed-floor wiring never compiled: missing pbxproj entry, `import BoostV5Core`, argument order, hidden by a piped exit code (`bf4834c8e`) | Items 17 and 18; `ComposedFloorTests` for the gate decision |
 | Auto-config file missing from pbxproj and wrongly imported (`8209f6134`) | Item 17 |
-| Upstream's PumpStatusStorageTests "A suspend and resume are stored in order" failed once in a full serial Trio Tests run on 29 November 2026 (two rows in swapped order) and passed 6 of 6 alone, three times on boost-step-feeds and three on boost-in-trio 3c58898a6: a flake under load, not Boost. It failed the same way once more on 16 December 2026 in a full run on a Boost-only change and passed 3 of 3 alone, and again on 19 December 2026 in a full run on a change of setting names only (passed 3 of 3 alone) | Pre-existing; nothing yet. Run alone before calling a failure in it real |
+| Upstream's PumpStatusStorageTests "A suspend and resume are stored in order" failed once in a full serial Trio Tests run on 29 November 2026 (two rows in swapped order) and passed 6 of 6 alone, three times on boost-step-feeds and three on boost-in-trio 3c58898a6: a flake under load, not Boost. It failed the same way once more on 16 December 2026 in a full run on a Boost-only change and passed 3 of 3 alone, and again on 19 December 2026 in a full run on a change of setting names only (passed 3 of 3 alone), and on 21 December 2026 in a full run on the merge of nightscout main 1.1.0 (passed 3 of 3 alone) | Pre-existing; nothing yet. Run alone before calling a failure in it real |
 | Reset auto-config values left a lowered tranche release threshold where AAPS puts it back to 0.48, because Trio does not derive the threshold and the port left it out of Reset too; found by a tester, 16 December 2026. An audit the same day found the primer route defaulting on against AAPS off, tranche and step ranges different from AAPS, and 14 Boost settings read from the file with no range | Items 9 and 13; `BoostSettingsAapsTests`, `AutoConfigRerunTests` "testResetPutsALoweredTrancheThresholdBackAndLeavesARaisedOne" |
 | The primer's temp basal was set while the SMB-off levers applied, and was measured from the unscaled profile basal; found by the audit against AAPS 6.4.4, 16 December 2026, with a Trio-only rule keeping an unrecorded temp-basal primer route | Item 13 (the audit at each sync); `Boost630Tests` testPrimerRouteTightensAtOnceAndLoosensAfterTwoWindows for the route; nothing automated for the two seam changes |
 | Auto-config's dose history was the last 24 hours where AAPS reads 14 and 28 days (`getPumpHistory()` fetches `pumpHistoryLast24h`), and its reader carried no SMB flag, so every SMB counted as a manual bolus; found by the same audit | Fixed 16 December 2026 (`APSManager.boostPriorHistory`, with boluses by their SMB flag and the median of daily totals); `BoostV5AutoConfigTests` testDailyTotalsTakeTheLastRecordOfEachDayAndLeaveOutEmptyDays for the daily totals, nothing automated for the Core Data read. Item 13's audit at each sync compares the history read with AAPS `gatherProfile` |
