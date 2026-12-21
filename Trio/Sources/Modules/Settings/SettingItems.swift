@@ -195,10 +195,10 @@ enum SettingItems {
             view: .boostPage(.doseLimits),
             searchContents: [
                 "Boost max IOB",
-                "Confirmed cap",
-                "Committed cap",
+                "Meal dose cap, confirmed",
+                "Meal dose cap, committed",
                 "Hourly SMB cap",
-                "Boost bolus cap",
+                "Standard dose cap",
                 "Keep Boost on with high targets",
                 "High target starts above"
             ],
@@ -242,7 +242,7 @@ enum SettingItems {
             searchContents: [
                 "Sensitivity",
                 "Insulin required",
-                "Boost scale",
+                "Standard dose scale",
                 "Brake floor",
                 "High-glucose hold",
                 "Split meal dose",

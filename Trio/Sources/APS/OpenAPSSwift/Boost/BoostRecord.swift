@@ -135,13 +135,13 @@ enum BoostLimit: String, CaseIterable {
     /// change on a screen are named, so brakes, the confirm hold and meal sizing have none.
     var settingWords: String? {
         switch self {
-        case .committedCap: return "setting: Committed cap"
-        case .confirmedCap: return "setting: Confirmed cap"
+        case .committedCap: return "setting: Meal dose cap, committed"
+        case .confirmedCap: return "setting: Meal dose cap, confirmed"
         // V6's IOB ceiling is min(Boost max IOB, Max IOB), so either can be the one that binds.
         case .maxIobHeadroom: return "settings: Boost max IOB, or Maximum Insulin on Board (IOB) if lower"
         case .cumulative60m: return "setting: Hourly SMB cap"
         case .nightMode: return "setting: No SMBs near target"
-        case .recoveryTt: return "settings: SMB scale and Boost bolus cap"
+        case .recoveryTt: return "settings: SMB scale and Standard dose cap"
         default: return nil
         }
     }

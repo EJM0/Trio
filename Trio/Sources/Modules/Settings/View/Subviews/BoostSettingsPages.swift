@@ -304,12 +304,12 @@ struct BoostDoseLimitsPage: View {
                     value: $state.boostMaxIOB, setting: BoostPicker.maxIob
                 )
                 BoostValueRow(
-                    title: "Confirmed cap", info: BoostSettingInfo.confirmedCap,
+                    title: "Meal dose cap, confirmed", info: BoostSettingInfo.confirmedCap,
                     value: $state.boostV5ConfirmedCapU, setting: BoostPicker.confirmedCap, badge: .autoConfig,
                     onUserEdit: state.markBoostV5ConfirmedCapUserSet
                 )
                 BoostValueRow(
-                    title: "Committed cap", info: BoostSettingInfo.committedCap,
+                    title: "Meal dose cap, committed", info: BoostSettingInfo.committedCap,
                     value: $state.boostV5CommittedCapU, setting: BoostPicker.committedCap, badge: .autoConfig,
                     onUserEdit: state.markBoostV5CommittedCapUserSet
                 )
@@ -319,7 +319,7 @@ struct BoostDoseLimitsPage: View {
                     onUserEdit: state.markBoostCumulativeSmbCap60MinUserSet
                 )
                 BoostValueRow(
-                    title: "Boost bolus cap", info: BoostSettingInfo.boostBolus,
+                    title: "Standard dose cap", info: BoostSettingInfo.boostBolus,
                     value: $state.boostBolus, setting: BoostPicker.bolusCap, badge: .autoConfig
                 )
             }
@@ -497,7 +497,7 @@ struct BoostExpertPage: View {
                     value: $state.boostInsulinReqPct, setting: BoostPicker.insulinReqPct
                 )
                 BoostValueRow(
-                    title: "Boost scale", info: BoostSettingInfo.boostScale,
+                    title: "Standard dose scale", info: BoostSettingInfo.boostScale,
                     value: $state.boostScale, setting: BoostPicker.boostScale
                 )
             }

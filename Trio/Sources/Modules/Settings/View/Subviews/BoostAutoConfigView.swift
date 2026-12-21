@@ -93,10 +93,10 @@ struct BoostAutoConfigPage: View {
     @ViewBuilder private var managed: some View {
         value("Aggression", state.boostV5Aggression.rounded(toPlaces: 2).formatted())
         value("Hypo Caution", state.boostV5HypoCaution.rounded(toPlaces: 2).formatted())
-        value("Confirmed cap", units(state.boostV5ConfirmedCapU))
-        value("Committed cap", units(state.boostV5CommittedCapU))
+        value("Meal dose cap, confirmed", units(state.boostV5ConfirmedCapU))
+        value("Meal dose cap, committed", units(state.boostV5CommittedCapU))
         value("Hourly SMB cap", units(state.boostCumulativeSmbCap60Min))
-        value("Boost bolus cap", units(state.boostBolus))
+        value("Standard dose cap", units(state.boostBolus))
         value("Early primer ceiling", units(state.boostV5PrimerCapU))
         value("Fast-carb confirm", onOff(state.boostV5FastCarbConfirm))
         value("Confirm sooner", onOff(state.boostV5AggressiveEarlyConfirm))
@@ -182,7 +182,7 @@ private struct BoostAutoConfigActionView: View {
         )
         static let rerun = Texts(
             title: "Set from history",
-            intro: "Every managed setting that is at its default is set from your last 14 days. The others stay, except an Hourly SMB cap that auto-config set, which follows the new caps. While you go low more often than auto-config's limit, the meal caps and the Hourly SMB cap are not raised from their defaults; the Boost bolus cap and the primer are. Max IOB and Boost max IOB do not change. Nothing changes until you tap Apply.",
+            intro: "Every managed setting that is at its default is set from your last 14 days. The others stay, except an Hourly SMB cap that auto-config set, which follows the new caps. While you go low more often than auto-config's limit, the meal caps and the Hourly SMB cap are not raised from their defaults; the Standard dose cap and the primer are. Max IOB and Boost max IOB do not change. Nothing changes until you tap Apply.",
             apply: "Apply",
             confirmTitle: "Set these from your history?",
             confirm: "The settings at their default are replaced by the new values. Boost doses with them from the next loop.",

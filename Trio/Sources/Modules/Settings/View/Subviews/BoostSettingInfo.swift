@@ -45,13 +45,13 @@ enum BoostSettingInfo {
     static let usualWorkouts: LocalizedStringResource =
         "Learned from the last 60 days, updated twice a day. A day needs 3 workouts at a similar time, the last within 3 weeks. Only workouts with vigorous exercise or an own state that counts as exercise are used."
     static let postExercise: LocalizedStringResource =
-        "Lowers Boost's doses and raises the target for a while after exercise, against delayed lows. It sets a temp target unless you have a temp target or override running. Boost stays on under it, with every SMB held to the Boost bolus cap times the SMB scale. Boost Active only."
+        "Lowers Boost's doses and raises the target for a while after exercise, against delayed lows. It sets a temp target unless you have a temp target or override running. Boost stays on under it, with every SMB held to the Standard dose cap times the SMB scale. Boost Active only."
     static let postExerciseHours: LocalizedStringResource =
         "How long the recovery lasts after exercise ends. Evidence supports 1 to 4 hours; 2 hours cover the time of highest risk (Riddell et al.). Default: 2 hours."
     static let postExerciseTarget: LocalizedStringResource =
         "The temp target Boost sets for the recovery, 10 mg/dL higher after strength training. Default: 144 mg/dL (8.0 mmol/L)."
     static let postExerciseScale: LocalizedStringResource =
-        "How much of the Boost bolus cap and Boost scale is left during the recovery. Default: half."
+        "How much of the Standard dose cap and Standard dose scale is left during the recovery. Default: half."
     static let postExerciseMinDuration: LocalizedStringResource =
         "Shorter exercise starts no recovery, so a brief burst of activity does not. Default: 10 minutes."
 
@@ -93,9 +93,9 @@ enum BoostSettingInfo {
     static let committedCap: LocalizedStringResource =
         "The largest SMB per loop while a meal is under way. Auto-config goes above 2.5 U only when your daily dose is above about 100 U or a quarter or more of your SMBs are above 2.5 U. Default: 0.5 U."
     static let cumulativeCap: LocalizedStringResource =
-        "The most SMB insulin in any 60 minutes, against stacking during a long climb. 0 turns it off. Default: 10 U; auto-config sets the Confirmed cap plus twice the Committed cap."
+        "The most SMB insulin in any 60 minutes, against stacking during a long climb. 0 turns it off. Default: 10 U; auto-config sets the confirmed meal dose cap plus twice the committed one."
     static let boostBolus: LocalizedStringResource =
-        "The largest single SMB of Boost's base engine. Auto-config sets it from your pump's max bolus. Default: 2.5 U."
+        "The largest single dose from a Boost tier. Meal doses have their own caps. Auto-config sets it from your pump's max bolus. Default: 2.5 U."
     static let allowWithHighTt: LocalizedStringResource =
         "Boost keeps dosing under a high temp or override target, for example for exercise. Off, such a target pauses Boost and Trio's standard SMBs continue. Default: off."
     static let normalTarget: LocalizedStringResource =
@@ -150,7 +150,7 @@ enum BoostSettingInfo {
     static let composedFloor: LocalizedStringResource =
         "Keeps Boost's brakes together from cutting a meal dose below a quarter while glucose is above 160 mg/dL and expected to stay above target. The caps and hard stops still apply. It adds insulin, so it works only while your last 14 days were below 63 mg/dL for under 2.0 % and below 70 mg/dL for under 3.5 % of the time. Default: off."
     static let velocityBudget: LocalizedStringResource =
-        "Gives a small dose, up to 0.5 U and within the Committed cap, while you are above 180 mg/dL and oref sees no need for more insulin. Not while the high is already easing, while you sleep or after a low. It works under the same time-below-range limits as the Brake floor. Default: off."
+        "Gives a small dose, up to 0.5 U and within the committed meal dose cap, while you are above 180 mg/dL and oref sees no need for more insulin. Not while the high is already easing, while you sleep or after a low. It works under the same time-below-range limits as the Brake floor. Default: off."
     static let confirmTranche: LocalizedStringResource =
         "Experimental: gives part of the confirmed meal dose at once and holds the rest for ten minutes, released only if the rise goes on. It can only give less insulin, never more. Default: off."
     static let trancheFraction: LocalizedStringResource =

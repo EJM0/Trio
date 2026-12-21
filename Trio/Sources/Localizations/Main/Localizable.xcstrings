@@ -88045,12 +88045,12 @@
         }
       }
     },
-    "Boost bolus cap" : {
+    "Standard dose cap" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boost-Bolus-Limit"
+            "value" : "Standard-Dosis-Limit"
           }
         }
       }
@@ -88088,12 +88088,12 @@
         }
       }
     },
-    "Boost scale" : {
+    "Standard dose scale" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boost-Faktor"
+            "value" : "Standard-Dosis-Faktor"
           }
         }
       }
@@ -108372,7 +108372,7 @@
         }
       }
     },
-    "Committed cap" : {
+    "Meal dose cap, committed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -111820,7 +111820,7 @@
         }
       }
     },
-    "Confirmed cap" : {
+    "Meal dose cap, confirmed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -166734,12 +166734,12 @@
         }
       }
     },
-    "Every managed setting that is at its default is set from your last 14 days. The others stay, except an Hourly SMB cap that auto-config set, which follows the new caps. While you go low more often than auto-config's limit, the meal caps and the Hourly SMB cap are not raised from their defaults; the Boost bolus cap and the primer are. Max IOB and Boost max IOB do not change. Nothing changes until you tap Apply." : {
+    "Every managed setting that is at its default is set from your last 14 days. The others stay, except an Hourly SMB cap that auto-config set, which follows the new caps. While you go low more often than auto-config's limit, the meal caps and the Hourly SMB cap are not raised from their defaults; the Standard dose cap and the primer are. Max IOB and Boost max IOB do not change. Nothing changes until you tap Apply." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jede verwaltete Einstellung auf ihrem Standardwert wird aus deinen letzten 14 Tagen gesetzt. Die anderen bleiben, außer einem SMB-Limit pro Stunde, das die Auto-Konfiguration gesetzt hat: Es folgt den neuen Limits. Solange du häufiger zu niedrig bist, als die Auto-Konfiguration erlaubt, werden die Mahlzeitenlimits und das SMB-Limit pro Stunde nicht über den Standard erhöht, das Boost-Bolus-Limit und der Primer schon. Max IOB und Boost Max IOB ändern sich nicht. Nichts ändert sich, bis du auf Übernehmen tippst."
+            "value" : "Jede verwaltete Einstellung auf ihrem Standardwert wird aus deinen letzten 14 Tagen gesetzt. Die anderen bleiben, außer einem SMB-Limit pro Stunde, das die Auto-Konfiguration gesetzt hat: Es folgt den neuen Limits. Solange du häufiger zu niedrig bist, als die Auto-Konfiguration erlaubt, werden die Mahlzeitenlimits und das SMB-Limit pro Stunde nicht über den Standard erhöht, das Standard-Dosis-Limit und der Primer schon. Max IOB und Boost Max IOB ändern sich nicht. Nichts ändert sich, bis du auf Übernehmen tippst."
           }
         }
       }
@@ -186076,7 +186076,7 @@
         }
       }
     },
-    "Gives a small dose, up to 0.5 U and within the Committed cap, while you are above 180 mg/dL and oref sees no need for more insulin. Not while the high is already easing, while you sleep or after a low. It works under the same time-below-range limits as the Brake floor. Default: off." : {
+    "Gives a small dose, up to 0.5 U and within the committed meal dose cap, while you are above 180 mg/dL and oref sees no need for more insulin. Not while the high is already easing, while you sleep or after a low. It works under the same time-below-range limits as the Brake floor. Default: off." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -205336,12 +205336,12 @@
         }
       }
     },
-    "How much of the Boost bolus cap and Boost scale is left during the recovery. Default: half." : {
+    "How much of the Standard dose cap and Standard dose scale is left during the recovery. Default: half." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie viel vom Boost-Bolus-Limit und vom Boost-Faktor in der Erholung bleibt. Standard: die Hälfte."
+            "value" : "Wie viel vom Standard-Dosis-Limit und vom Standard-Dosis-Faktor in der Erholung bleibt. Standard: die Hälfte."
           }
         }
       }
@@ -240309,12 +240309,12 @@
         }
       }
     },
-    "Lowers Boost's doses and raises the target for a while after exercise, against delayed lows. It sets a temp target unless you have a temp target or override running. Boost stays on under it, with every SMB held to the Boost bolus cap times the SMB scale. Boost Active only." : {
+    "Lowers Boost's doses and raises the target for a while after exercise, against delayed lows. It sets a temp target unless you have a temp target or override running. Boost stays on under it, with every SMB held to the Standard dose cap times the SMB scale. Boost Active only." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Senkt nach dem Sport eine Zeit lang die Dosen von Boost und hebt das Ziel an, gegen verzögerte Hypos. Es setzt ein temporäres Ziel, außer bei dir läuft schon ein temporäres Ziel oder Override. Boost bleibt dabei an, und jeder SMB ist auf das Boost-Bolus-Limit mal SMB-Anteil begrenzt. Nur mit Boost Aktiv."
+            "value" : "Senkt nach dem Sport eine Zeit lang die Dosen von Boost und hebt das Ziel an, gegen verzögerte Hypos. Es setzt ein temporäres Ziel, außer bei dir läuft schon ein temporäres Ziel oder Override. Boost bleibt dabei an, und jeder SMB ist auf das Standard-Dosis-Limit mal SMB-Anteil begrenzt. Nur mit Boost Aktiv."
           }
         }
       }
@@ -373034,12 +373034,12 @@
         }
       }
     },
-    "The largest single SMB of Boost's base engine. Auto-config sets it from your pump's max bolus. Default: 2.5 U." : {
+    "The largest single dose from a Boost tier. Meal doses have their own caps. Auto-config sets it from your pump's max bolus. Default: 2.5 U." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der größte einzelne SMB der Grundberechnung von Boost. Die Auto-Konfiguration setzt ihn aus dem Maximalbolus deiner Pumpe. Standard: 2,5 U."
+            "value" : "Die größte einzelne Dosis einer Boost-Stufe. Mahlzeit-Dosen haben eigene Limits. Die Auto-Konfiguration setzt sie aus dem Maximalbolus deiner Pumpe. Standard: 2,5 U."
           }
         }
       }
@@ -373764,7 +373764,7 @@
         }
       }
     },
-    "The most SMB insulin in any 60 minutes, against stacking during a long climb. 0 turns it off. Default: 10 U; auto-config sets the Confirmed cap plus twice the Committed cap." : {
+    "The most SMB insulin in any 60 minutes, against stacking during a long climb. 0 turns it off. Default: 10 U; auto-config sets the confirmed meal dose cap plus twice the committed one." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {

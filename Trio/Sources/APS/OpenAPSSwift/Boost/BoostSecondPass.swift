@@ -522,7 +522,7 @@ enum BoostSecondPass {
                     det.reason += " nightMode(SMB suppressed)"
                 }
                 // Boost's own post-exercise recovery target (AAPS 6.4.0 recoveryTtSmbCap and recoveryTtRateCap):
-                // every SMB, V1 tiers and V6 alike, is held to the Boost bolus cap times the recovery scale, and
+                // every SMB, V1 tiers and V6 alike, is held to the Standard dose cap times the recovery scale, and
                 // the part of a temp basal above the current basal is scaled, which covers Boost's high temp
                 // and the primer given as a temp basal.
                 if BoostV1Determination.boostRecoveryTtActive(profile: profile, preferences: preferences, clock: clock),

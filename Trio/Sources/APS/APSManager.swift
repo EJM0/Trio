@@ -1236,10 +1236,10 @@ final class BaseAPSManager: APSManager, Injectable {
         switch knob {
         case .aggression: return String(localized: "Aggression")
         case .hypoCaution: return String(localized: "Hypo Caution")
-        case .confirmedCapU: return String(localized: "Confirmed cap")
-        case .committedCapU: return String(localized: "Committed cap")
+        case .confirmedCapU: return String(localized: "Meal dose cap, confirmed")
+        case .committedCapU: return String(localized: "Meal dose cap, committed")
         case .cumulativeSmbCap60Min: return String(localized: "Hourly SMB cap")
-        case .boostBolus: return String(localized: "Boost bolus cap")
+        case .boostBolus: return String(localized: "Standard dose cap")
         case .primerCapU: return String(localized: "Early primer ceiling")
         case .fastCarbConfirm: return String(localized: "Fast-carb confirm")
         case .aggressiveEarlyConfirm: return String(localized: "Confirm sooner")
