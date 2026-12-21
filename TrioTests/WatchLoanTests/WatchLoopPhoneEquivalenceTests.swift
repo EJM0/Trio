@@ -205,7 +205,9 @@ import Testing
         #expect(watch.glucose.first?.sgv != 190)
     }
 
-    @Test("After a loan the phone continues from the watch's learning, unless it saw a newer reading itself") func smootherHandBack() {
+    @Test(
+        "After a loan the phone continues from the watch's learning, unless it saw a newer reading itself"
+    ) func smootherHandBack() {
         BaseFetchGlucoseManager.resetSharedSmoother()
         let grant = BaseFetchGlucoseManager.smootherState()
         let watch = UnscentedKalmanFilter.PersistedState(
