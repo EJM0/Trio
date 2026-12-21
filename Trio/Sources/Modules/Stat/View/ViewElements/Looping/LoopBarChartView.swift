@@ -16,6 +16,7 @@ struct LoopBarChartView: View {
         case .custom: return spansMultipleDays
         case .month,
              .total,
+             .twoWeeks,
              .week: return true
         }
     }

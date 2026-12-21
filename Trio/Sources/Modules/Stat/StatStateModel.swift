@@ -134,6 +134,8 @@ extension Stat {
                 return (now.addingTimeInterval(-Self.dayIntervalSeconds), now)
             case .week:
                 return (now.addingTimeInterval(-Self.weekIntervalSeconds), now)
+            case .twoWeeks:
+                return (now.addingTimeInterval(-2 * Self.weekIntervalSeconds), now)
             case .month:
                 return (now.addingTimeInterval(-Self.monthIntervalSeconds), now)
             case .total:
@@ -257,6 +259,8 @@ extension Stat {
                     // whichever calendar day the picker is on, so it needs both edges.
                     let range = dateRange(for: interval)
                     predicate = NSPredicate.glucoseForStats(from: range.start, to: range.end)
+                case .twoWeeks:
+                    predicate = NSPredicate.glucoseForStatsTwoWeeks
                 case .month:
                     predicate = NSPredicate.glucoseForStatsMonth
                 case .total:
@@ -453,6 +457,7 @@ extension Stat.StateModel {
         case day = "D"
         /// Week view
         case week = "W"
+        case twoWeeks = "2 W"
         /// Month view
         case month = "M"
         /// Three month view
@@ -484,6 +489,8 @@ extension Stat.StateModel {
                 return String(localized: "24 h", comment: "Stats interval: the rolling last 24 hours")
             case .week:
                 return String(localized: "W", comment: "Abbreviation for week")
+            case .twoWeeks:
+                return String(localized: "2 W", comment: "Abbreviation for two weeks")
             case .month:
                 return String(localized: "M", comment: "Abbreviation for month")
             case .total:
@@ -498,6 +505,7 @@ extension Stat.StateModel {
         case day = "D"
         /// Week interval
         case week = "W"
+        case twoWeeks = "2 W"
         /// Month interval
         case month = "M"
         /// Three month interval
@@ -522,6 +530,8 @@ extension Stat.StateModel {
                 return String(localized: "D", comment: "Abbreviation for day")
             case .week:
                 return String(localized: "W", comment: "Abbreviation for week")
+            case .twoWeeks:
+                return String(localized: "2 W", comment: "Abbreviation for two weeks")
             case .month:
                 return String(localized: "M", comment: "Abbreviation for month")
             case .total:

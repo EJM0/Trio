@@ -83,12 +83,21 @@ extension Stat.StateModel {
     func fetchLoopStatRecords(for interval: StatsTimeIntervalWithCustom) async throws
         -> ([NSManagedObjectID], [NSManagedObjectID])
     {
-        let loopTaskContext = CoreDataStack.shared.newTaskContext()
-        loopTaskContext.name = "StatStateModel.fetchLoopStatRecords"
-
         // Both edges, not just the start: the day interval can sit on a past day, which ends
         // at its own midnight rather than at now.
         let (startDate, endDate) = dateRange(for: interval)
+
+        return try await fetchLoopStatRecords(since: startDate, until: endDate)
+    }
+
+    /// Fetches loop statistics records that started between `startDate` and `endDate`
+    /// - Returns: A tuple containing arrays of NSManagedObjectIDs for (all loops, failed loops)
+    func fetchLoopStatRecords(
+        since startDate: Date,
+        until endDate: Date = .distantFuture
+    ) async throws -> ([NSManagedObjectID], [NSManagedObjectID]) {
+        let loopTaskContext = CoreDataStack.shared.newTaskContext()
+        loopTaskContext.name = "StatStateModel.fetchLoopStatRecords"
 
         // Perform both fetches asynchronously
         async let allLoopsResult = CoreDataStack.shared.fetchEntitiesAsync(

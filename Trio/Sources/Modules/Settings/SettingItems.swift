@@ -351,6 +351,8 @@ enum SettingItems {
                 "Super Bolus Factor",
                 "Update Bolus Automatically",
                 "Very Low Glucose Warning",
+                "Enable Meal-Time Reminder Option",
+                "Remind Me to Eat",
                 "Enable Barcode Scanner",
                 "Meal Manager",
                 "Barcode Scanner",
@@ -361,6 +363,7 @@ enum SettingItems {
                 "Reduced Bolus Factor": "Enable Reduced Bolus Option",
                 "Enable Super Bolus": "Enable Super Bolus Option",
                 "Super Bolus Factor": "Enable Super Bolus Option",
+                "Remind Me to Eat": "Enable Meal-Time Reminder Option",
                 "Meal Manager": "Enable Barcode Scanner",
                 "Barcode Scanner": "Enable Barcode Scanner"
             ],

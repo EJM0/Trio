@@ -28,7 +28,7 @@ extension Stat {
         /// `.custom` stays on offer and only `.day` drops out.
         private var intervalOptions: [Stat.StateModel.StatsTimeIntervalWithCustom] {
             state.selectedGlucoseChartType.requiresMultipleDays
-                ? [.custom, .week, .month, .total] : Stat.StateModel.StatsTimeIntervalWithCustom.allCases
+                ? [.custom, .week, .twoWeeks, .month, .total] : Stat.StateModel.StatsTimeIntervalWithCustom.allCases
         }
 
         @State private var showExportMenu = false
@@ -40,7 +40,7 @@ extension Stat {
         /// draw a partial yesterday. That leaves it doing exactly what a picked range on today
         /// does, under a second name. One way of asking for today is enough.
         private var goalIntervalOptions: [Stat.StateModel.StatsTimeIntervalWithCustom] {
-            [.custom, .week, .month, .total]
+            [.custom, .week, .twoWeeks, .month, .total]
         }
 
         var body: some View {
@@ -553,7 +553,8 @@ extension Stat {
                                 let interval = state.selectedStatsRangeInterval
                                 return interval == .day ? .week : interval
                             case .month,
-                                 .total:
+                                 .total,
+                                 .twoWeeks:
                                 return Stat.StateModel.StatsTimeInterval(
                                     rawValue: state.selectedIntervalForGlucoseStats.rawValue
                                 )!
