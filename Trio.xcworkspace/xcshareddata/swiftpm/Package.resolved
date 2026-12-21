@@ -164,6 +164,15 @@
       }
     },
     {
+      "identity" : "nocturne-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/nightscout/nocturne-swift",
+      "state" : {
+        "revision" : "5fdd42faaa9f518a9fadc898051733aa3f2f61f5",
+        "version" : "0.4.1"
+      }
+    },
+    {
       "identity" : "promises",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/google/promises.git",

@@ -65391,6 +65391,9 @@
         }
       }
     },
+    "API token" : {
+
+    },
     "App diagnostic insights — based on crash reports only — help us enhance app stability, ensure safety for all users, and quickly identify and resolve critical issues." : {
       "localizations" : {
         "bg" : {
@@ -112978,6 +112981,9 @@
         }
       }
     },
+    "Connected to" : {
+
+    },
     "Connected to Tidepool" : {
       "localizations" : {
         "bg" : {
@@ -141843,6 +141849,9 @@
           }
         }
       }
+    },
+    "Disconnect" : {
+
     },
     "Disconnect and Remove" : {
       "localizations" : {
@@ -198748,9 +198757,6 @@
     "Heart Rate and Steps" : {
 
     },
-    "Heart rate and steps every minute, at the cost of battery." : {
-
-    },
     "Heart Rate and Steps from Watch" : {
 
     },
@@ -231673,9 +231679,6 @@
           }
         }
       }
-    },
-    "Live session" : {
-
     },
     "Local glucose source" : {
       "extractionState" : "manual",
@@ -268193,6 +268196,12 @@
         }
       }
     },
+    "Nocturne" : {
+
+    },
+    "Nocturne answered with HTTP %lld. Check the URL and the token." : {
+
+    },
     "Noise:" : {
       "localizations" : {
         "bg" : {
@@ -271270,9 +271279,6 @@
           }
         }
       }
-    },
-    "not running" : {
-
     },
     "Not selected" : {
       "comment" : "Accessibility: checkbox state",
@@ -297023,9 +297029,6 @@
         }
       }
     },
-    "Precise Mode (Workout)" : {
-
-    },
     "Prediction Type" : {
       "localizations" : {
         "bg" : {
@@ -320975,9 +320978,6 @@
     },
     "Run remote commands or upload loop status to Nightscout" : {
       "comment" : "Trio on Watch sheet: blocked on iPhone"
-    },
-    "running" : {
-
     },
     "Running" : {
       "localizations" : {
@@ -352990,9 +352990,6 @@
         }
       }
     },
-    "Start Live Session on Watch" : {
-
-    },
     "Start Meal-Time Reminder" : {
       "localizations" : {
         "bg" : {
@@ -377856,6 +377853,9 @@
         }
       }
     },
+    "The token is missing these permissions: %@" : {
+
+    },
     "The Trio team's server couldn't take the report right now (error %lld)." : {
       "localizations" : {
         "bg" : {
@@ -378115,9 +378115,6 @@
           }
         }
       }
-    },
-    "The Trio watch app runs a workout session in the background. Only this keeps the app running and the heart rate sensor measuring continuously, so data is sent every minute. The workout is not saved." : {
-
     },
     "The Trio watch app sends heart rate and steps directly to Trio, also while the iPhone is locked." : {
 
@@ -389850,9 +389847,6 @@
           }
         }
       }
-    },
-    "This uses noticeably more watch battery. The workout icon shows on the watch face. Starting a workout in another app ends Trio's session; open the Trio watch app or tap \"Start Live Session on Watch\" to restart it." : {
-
     },
     "This version of Trio doesn't include Trio on Watch." : {
       "comment" : "Drag-to-watch Start refusal"
@@ -420282,6 +420276,9 @@
       }
     },
     "Uploaded to OpenFoodFacts" : {
+
+    },
+    "Uploads heart rate, steps and sleep from Apple Health to Nocturne about every 15 minutes, starting with the last 90 days. In Nocturne, create an API token under Settings, Connectors & apps, with read & write for Heart rate, Step count and Sleep." : {
 
     },
     "Uploads to Tidepool are paused. Tap to log in." : {

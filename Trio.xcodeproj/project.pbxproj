@@ -79,6 +79,7 @@
 		4A3C7DA31A04D14F83DC2957 /* (null) in Sources */ = {isa = PBXBuildFile; };
 		4AFC85655B6AA98A0C959F2D /* PostExerciseRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183892722B49A6018645F874 /* PostExerciseRecovery.swift */; };
 		4C8FB9B88D1E3F3048E359A1 /* DynIsf.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63E8362C1C690634B3A760A /* DynIsf.swift */; };
+		4E0C7A000000000000000001 /* NocturneSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 4E0C7A000000000000000002 /* NocturneSDK */; };
 		515F844F2C1CF3DD756F6FE8 /* OmnipodKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B6E925122EB3932A0076D719 /* OmnipodKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		51B012820CBDA5471BFE742B /* SafetyGates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621F1DA0758AAA87D5E16203 /* SafetyGates.swift */; };
 		52AC9AB5C97BD54C3DE93E19 /* OmnipodKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B6E925122EB3932A0076D719 /* OmnipodKit.framework */; };
@@ -645,6 +646,7 @@
 				3BD9687C2D8DDD4600899469 /* SlideButton in Frameworks */,
 				3EA5210000000000000000A1 /* ASN1 in Frameworks */,
 				3EA5210000000000000000B1 /* BigInt in Frameworks */,
+				4E0C7A000000000000000001 /* NocturneSDK in Frameworks */,
 				5E12FE112EBC0000000000B2 /* RoundWhiteDiscKit in Frameworks */,
 				3B4BA7782D8DBD690069D5B8 /* MinimedKit.framework in Frameworks */,
 				3B4BA7762D8DBD690069D5B8 /* LibreTransmitterUI.framework in Frameworks */,
@@ -914,6 +916,7 @@
 				09FC6D0A2FEEBC3600CE99A2 /* CodeScanner */,
 				3EA5210000000000000000A2 /* ASN1 */,
 				3EA5210000000000000000B2 /* BigInt */,
+				4E0C7A000000000000000002 /* NocturneSDK */,
 			);
 			productName = Trio;
 			productReference = 388E595825AD948C0019842D /* Trio.app */;
@@ -1102,6 +1105,7 @@
 				3E28F2A92EB5337F00FB9EEB /* XCRemoteSwiftPackageReference "connectiq-companion-app-sdk-ios" */,
 				5E12FE112EBC0000000000B0 /* XCLocalSwiftPackageReference "RoundWhiteDiscKit" */,
 				09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */,
+				4E0C7A000000000000000003 /* XCRemoteSwiftPackageReference "nocturne-swift" */,
 			);
 			productRefGroup = 388E595925AD948C0019842D /* Products */;
 			projectDirPath = "";
@@ -2104,6 +2108,14 @@
 				minimumVersion = 1.22.0;
 			};
 		};
+		4E0C7A000000000000000003 /* XCRemoteSwiftPackageReference "nocturne-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/nightscout/nocturne-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 0.4.1;
+			};
+		};
 		CEB434FB28B90B7C00B70274 /* XCRemoteSwiftPackageReference "SwiftCharts" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ivanschuetz/SwiftCharts.git";
@@ -2159,6 +2171,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 3EA5210000000000000000B3 /* XCRemoteSwiftPackageReference "BigInt" */;
 			productName = BigInt;
+		};
+		4E0C7A000000000000000002 /* NocturneSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4E0C7A000000000000000003 /* XCRemoteSwiftPackageReference "nocturne-swift" */;
+			productName = NocturneSDK;
 		};
 		5E12FE112EBC0000000000B1 /* RoundWhiteDiscKit */ = {
 			isa = XCSwiftPackageProductDependency;

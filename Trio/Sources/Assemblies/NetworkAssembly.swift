@@ -11,5 +11,7 @@ final class NetworkAssembly: Assembly {
 
         container.register(NightscoutManager.self) { r in BaseNightscoutManager(resolver: r) }
         container.register(TidepoolManager.self) { r in BaseTidepoolManager(resolver: r) }
+        container.register(NocturneManager.self) { r in BaseNocturneManager(resolver: r) }
+            .inObjectScope(.container)
     }
 }
