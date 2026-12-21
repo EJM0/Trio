@@ -93,14 +93,6 @@ struct WatchConfigAppleWatchView: BaseView {
                         Text(Self.triggerDescription(trigger)).foregroundStyle(.secondary)
                     }
                 }
-                if status.preciseMode {
-                    HStack {
-                        Text("Live session")
-                        Spacer()
-                        Text(status.liveSessionRunning ? "running" : "not running")
-                            .foregroundStyle(status.liveSessionRunning ? Color.secondary : Color.orange)
-                    }
-                }
                 HStack {
                     Text("Motion & Fitness access")
                     Spacer()
@@ -121,9 +113,6 @@ struct WatchConfigAppleWatchView: BaseView {
                 if let stepError = status.stepError {
                     Text("Step error: \(stepError)").foregroundStyle(.red)
                 }
-                if let liveSessionError = status.liveSessionError {
-                    Text(liveSessionError).foregroundStyle(.orange)
-                }
             }
             .font(.footnote)
         } else {
@@ -137,7 +126,6 @@ struct WatchConfigAppleWatchView: BaseView {
         case "backgroundRefresh": return String(localized: "Background refresh")
         case "appActive": return String(localized: "Watch app opened")
         case "heartRate": return String(localized: "New heart rate")
-        case "live": return String(localized: "Live session")
         case "settings": return String(localized: "Settings change")
         default: return trigger
         }
@@ -469,33 +457,7 @@ struct WatchConfigAppleWatchView: BaseView {
             )
 
             if state.watchActivityEnabled {
-                SettingInputSection(
-                    decimalValue: $decimalPlaceholder,
-                    booleanValue: $state.watchActivityPreciseMode,
-                    shouldDisplayHint: $shouldDisplayHint,
-                    selectedVerboseHint: Binding(
-                        get: { selectedVerboseHint },
-                        set: {
-                            selectedVerboseHint = $0.map { AnyView($0) }
-                            hintLabel = String(localized: "Precise Mode (Workout)")
-                        }
-                    ),
-                    units: state.units,
-                    type: .boolean,
-                    label: String(localized: "Precise Mode (Workout)"),
-                    miniHint: String(localized: "Heart rate and steps every minute, at the cost of battery."),
-                    verboseHint: VStack(alignment: .leading, spacing: 10) {
-                        Text("Default: OFF").bold()
-                        Text(
-                            "The Trio watch app runs a workout session in the background. Only this keeps the app running and the heart rate sensor measuring continuously, so data is sent every minute. The workout is not saved."
-                        )
-                        Text(
-                            "This uses noticeably more watch battery. The workout icon shows on the watch face. Starting a workout in another app ends Trio's session; open the Trio watch app or tap \"Start Live Session on Watch\" to restart it."
-                        )
-                    }
-                )
-
-                if !state.watchActivityPreciseMode, !state.watchReadsSensor {
+                if !state.watchReadsSensor {
                     Section {
                         Text(
                             "\"Read on Apple Watch\" is off, so the sensor does not wake the watch. Data arrives only when watchOS allows, often only every 15 minutes or more."
@@ -540,15 +502,6 @@ struct WatchConfigAppleWatchView: BaseView {
                         }
 
                         watchStatusRows
-
-                        if state.watchActivityPreciseMode {
-                            Button("Start Live Session on Watch") {
-                                state.startLiveSessionOnWatch()
-                            }
-                            if let error = state.liveSessionStartError {
-                                Text(error).font(.footnote).foregroundStyle(.red)
-                            }
-                        }
                     }
                 ).listRowBackground(Color.chart)
             }

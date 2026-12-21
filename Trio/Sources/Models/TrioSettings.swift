@@ -90,8 +90,6 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var watchComplicationStaleMinutes: Int = WatchComplicationDefaults.staleMinutes
     var watchComplicationColorMode: WatchComplicationColorMode = WatchComplicationDefaults.colorMode
     var watchActivityEnabled: Bool = false
-    /// Runs a workout session on the watch for minute-by-minute heart rate and steps
-    var watchActivityPreciseMode: Bool = false
     var overrideFactor: Decimal = 0.8
     var fattyMeals: Bool = false
     var fattyMealFactor: Decimal = 0.7
@@ -521,10 +519,6 @@ extension TrioSettings: Decodable {
 
         if let watchActivityEnabled = try? container.decode(Bool.self, forKey: .watchActivityEnabled) {
             settings.watchActivityEnabled = watchActivityEnabled
-        }
-
-        if let watchActivityPreciseMode = try? container.decode(Bool.self, forKey: .watchActivityPreciseMode) {
-            settings.watchActivityPreciseMode = watchActivityPreciseMode
         }
 
         if let displayPresets = try? container.decode(Bool.self, forKey: .displayPresets) {

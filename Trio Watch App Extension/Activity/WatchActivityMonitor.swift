@@ -13,10 +13,8 @@ import WatchKit
 ///   iPhone is locked. The iPhone's HealthKit store is never touched.
 ///
 /// When data is collected:
-/// - **Sensor wake (default):** with G7 Direct-to-Watch, the sensor wakes the watch app over Bluetooth
+/// - **Sensor wake:** with G7 Direct-to-Watch, the sensor wakes the watch app over Bluetooth
 ///   about every 5 minutes. Each wake collects and sends, without a workout and with little extra battery.
-/// - **Precise mode (opt-in):** `WatchLiveSession` runs a workout session and data is sent every
-///   `liveSendInterval`. Costs battery and conflicts with the user's own workouts.
 /// - Always: app activation, HealthKit background delivery for heart rate, and background refreshes,
 ///   which watchOS limits to a few per hour.
 ///
@@ -31,8 +29,6 @@ final class WatchActivityMonitor {
     static let stepBucket: TimeInterval = 60
     /// How far back data is read on first use or after a long gap
     static let maxBackfill: TimeInterval = 60 * 60
-    /// How often data is sent while the live session runs
-    static let liveSendInterval: TimeInterval = 60
     /// Preferred interval between background refreshes
     static let refreshInterval: TimeInterval = 15 * 60
 
@@ -45,13 +41,11 @@ final class WatchActivityMonitor {
         case backgroundRefresh
         case appActive
         case heartRate
-        case live
         case settings
     }
 
     private enum Keys {
         static let enabled = "watchActivity.enabled"
-        static let preciseMode = "watchActivity.preciseMode"
         static let heartRateAnchor = "watchActivity.heartRateAnchor"
         static let stepsSentUntil = "watchActivity.stepsSentUntil"
     }
@@ -73,16 +67,10 @@ final class WatchActivityMonitor {
     private var lastStepError: String?
     /// Where the last steps came from: "motion" (CoreMotion) or "healthKit" (the watch's HealthKit store). Only on `queue`.
     private var stepSource = "none"
-    /// Last error of the workout session, reported to the phone. Only on `queue`.
-    private var liveSessionError: String?
     private let stepCountType = HKQuantityType(.stepCount)
     /// HealthKit gets the watch's steps in batches written minutes later, so recent minutes are re-read every run
     static let healthKitReReadWindow: TimeInterval = 15 * 60
     private var observerQuery: HKObserverQuery?
-    /// Fires every `liveSendInterval` while the live session runs. Only on `queue`.
-    private var liveTimer: DispatchSourceTimer?
-    /// Latest heart rate per minute from the live session, not yet sent. Only on `queue`.
-    private var liveHeartRates: [Int: (date: Date, bpm: Double)] = [:]
     /// Start of the last collection and what triggered it. Only on `queue`.
     private var lastCollectionAt: Date?
     private var lastTrigger: Trigger?
@@ -102,42 +90,20 @@ final class WatchActivityMonitor {
 
         if enabled, !wasEnabled {
             WatchLogger.shared.info(.data, "Watch activity sharing turned on")
-            WatchLiveSession.shared.requestAuthorization { [weak self] in
+            requestAuthorization { [weak self] in
                 guard let self else { return }
                 self.startObservingHeartRate()
                 self.collectAndSend(trigger: .settings)
                 self.scheduleBackgroundRefresh()
-                // Works only while the app is in the foreground; otherwise it starts on the next app open
-                if self.isPreciseMode { WatchLiveSession.shared.start() }
             }
         } else if !enabled, wasEnabled {
             WatchLogger.shared.info(.data, "Watch activity sharing turned off")
-            WatchLiveSession.shared.stop()
             stopObservingHeartRate()
             // Start fresh when turned on again
             queue.async { [defaults] in
                 defaults.removeObject(forKey: Keys.heartRateAnchor)
                 defaults.removeObject(forKey: Keys.stepsSentUntil)
             }
-        }
-    }
-
-    /// Precise mode runs a workout session for minute-by-minute data. Off by default.
-    var isPreciseMode: Bool {
-        defaults.bool(forKey: Keys.preciseMode)
-    }
-
-    /// Called with the setting from every watch state the phone sends.
-    func setPreciseMode(_ precise: Bool) {
-        let wasPrecise = isPreciseMode
-        defaults.set(precise, forKey: Keys.preciseMode)
-        guard precise != wasPrecise else { return }
-        WatchLogger.shared.info(.data, "Precise mode turned \(precise ? "on" : "off")")
-        if precise {
-            // Only possible in the foreground; the phone also starts it with startWatchApp
-            if isEnabled { WatchLiveSession.shared.start() }
-        } else {
-            WatchLiveSession.shared.stop()
         }
     }
 
@@ -154,50 +120,29 @@ final class WatchActivityMonitor {
         scheduleBackgroundRefresh()
     }
 
-    /// Call when the app comes to the foreground: the only time watchOS lets the app start a workout session.
+    /// Call when the app comes to the foreground.
     func appDidBecomeActive() {
         guard isEnabled else { return }
         // Asks only for types not decided yet (e.g. step count after an update); prompts need the foreground
-        WatchLiveSession.shared.requestAuthorization {
-            if self.isPreciseMode { WatchLiveSession.shared.start() }
-            self.collectAndSend(trigger: .appActive)
+        requestAuthorization { self.collectAndSend(trigger: .appActive) }
+    }
+
+    /// Heart rate, steps and resting heart rate need read access.
+    private func requestAuthorization(completion: @escaping () -> Void) {
+        guard let healthStore else {
+            completion()
+            return
         }
-    }
-
-    func setLiveSessionError(_ message: String?) {
-        queue.async { [self] in liveSessionError = message }
-    }
-
-    // MARK: - Live session
-
-    func liveSessionDidStart() {
-        queue.async { [self] in
-            guard liveTimer == nil else { return }
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + Self.liveSendInterval, repeating: Self.liveSendInterval, leeway: .seconds(5))
-            timer.setEventHandler { [weak self] in
-                self?.collectAndSend(trigger: .live)
+        healthStore.requestAuthorization(
+            toShare: [],
+            read: [heartRateType, stepCountType, HKQuantityType(.restingHeartRate)]
+        ) { success, error in
+            if let error {
+                WatchLogger.shared.warning(.data, "Health authorization request failed", error: error)
+            } else if !success {
+                WatchLogger.shared.warning(.data, "Health authorization request not completed")
             }
-            timer.resume()
-            liveTimer = timer
-            WatchLogger.shared.info(.data, "Live sending every \(Int(Self.liveSendInterval)) s started")
-        }
-    }
-
-    func liveSessionDidEnd() {
-        queue.async { [self] in
-            liveTimer?.cancel()
-            liveTimer = nil
-            WatchLogger.shared.info(.data, "Live sending stopped")
-        }
-        // Send what the session collected last
-        collectAndSend(trigger: .live)
-    }
-
-    /// Heart rate from the running workout session (every few seconds); kept as one value per minute.
-    func recordLiveHeartRate(bpm: Double, at date: Date) {
-        queue.async { [self] in
-            liveHeartRates[Int(date.timeIntervalSince1970 / 60)] = (date, bpm)
+            completion()
         }
     }
 
@@ -226,17 +171,9 @@ final class WatchActivityMonitor {
         }
     }
 
-    /// During a workout a new heart rate value arrives every few seconds. While the live timer runs it sends
-    /// once a minute, so the observer must not trigger a transfer for every value. Without it, the observer
-    /// is one more wake, limited to one collection per `minimumWakeInterval`.
+    /// One more wake, limited to one collection per `minimumWakeInterval`.
     private func collectFromObserver(completion: @escaping () -> Void) {
-        queue.async { [self] in
-            if liveTimer != nil {
-                completion()
-                return
-            }
-            collectAndSend(trigger: .heartRate, minimumInterval: Self.minimumWakeInterval, completion: completion)
-        }
+        collectAndSend(trigger: .heartRate, minimumInterval: Self.minimumWakeInterval, completion: completion)
     }
 
     private func stopObservingHeartRate() {
@@ -362,19 +299,10 @@ final class WatchActivityMonitor {
                     completion?()
                 }
 
-                let live = liveHeartRates
-                heartRates = Self.latestPerMinute(
-                    heartRates + live.values.map {
-                        [WatchMessageKeys.date: $0.date.timeIntervalSince1970, WatchMessageKeys.value: $0.bpm]
-                    }
-                )
+                heartRates = Self.latestPerMinute(heartRates)
 
                 // Sent even without new samples, so the phone always has the current status
                 guard send(heartRates: heartRates, steps: steps, restingHeartRate: restingHeartRate) else { return }
-                // Drop the live values that went out; newer ones that arrived meanwhile stay
-                for (minute, sent) in live where liveHeartRates[minute]?.date == sent.date {
-                    liveHeartRates[minute] = nil
-                }
                 // Advance only after the transfer is queued; WatchConnectivity delivers it later.
                 commit(anchor: newAnchor, stepsUntil: stepsUntil)
             }
@@ -419,19 +347,14 @@ final class WatchActivityMonitor {
         }
 
         var status: [String: Any] = [
-            WatchMessageKeys.liveSession: liveTimer != nil,
             WatchMessageKeys.motionAuthorization: Self.motionAuthorizationDescription()
         ]
         status[WatchMessageKeys.stepSource] = stepSource
-        status[WatchMessageKeys.preciseMode] = isPreciseMode
         if let lastTrigger {
             status[WatchMessageKeys.trigger] = lastTrigger.rawValue
         }
         if let lastStepError {
             status[WatchMessageKeys.stepError] = lastStepError
-        }
-        if let liveSessionError {
-            status[WatchMessageKeys.liveSessionError] = liveSessionError
         }
         var activity: [String: Any] = [
             WatchMessageKeys.date: Date().timeIntervalSince1970,

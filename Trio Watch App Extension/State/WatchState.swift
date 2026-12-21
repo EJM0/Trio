@@ -954,11 +954,6 @@ import WidgetKit
             highGlucoseLimit = high
         }
 
-        // Precise mode first, so turning both on together starts the workout session
-        if let preciseMode = message[WatchMessageKeys.watchActivityPreciseMode] as? Bool {
-            WatchActivityMonitor.shared.setPreciseMode(preciseMode)
-        }
-
         if let watchActivityEnabled = message[WatchMessageKeys.watchActivityEnabled] as? Bool {
             WatchActivityMonitor.shared.setEnabled(watchActivityEnabled)
             // Boost's own sensing in a loan reads sleep and resting heart rate from the watch too

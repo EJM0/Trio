@@ -102,7 +102,6 @@ import Testing
     @Test("Watch status is parsed") func parsesStatus() {
         let payload: [String: Any] = [
             WatchMessageKeys.watchStatus: [
-                WatchMessageKeys.liveSession: true,
                 WatchMessageKeys.motionAuthorization: "denied",
                 WatchMessageKeys.stepError: "CMErrorDomain 105: not authorized"
             ]
@@ -111,7 +110,6 @@ import Testing
 
         #expect(WatchActivityPayload.status(from: payload, receivedAt: date) == WatchActivityStatus(
             receivedAt: date,
-            liveSessionRunning: true,
             motionAuthorization: "denied",
             stepError: "CMErrorDomain 105: not authorized"
         ))

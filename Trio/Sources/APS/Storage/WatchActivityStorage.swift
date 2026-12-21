@@ -29,18 +29,13 @@ struct WatchRecentSteps: Equatable {
 /// What the watch reports about its own collection, for troubleshooting.
 struct WatchActivityStatus: Equatable {
     let receivedAt: Date
-    let liveSessionRunning: Bool
     /// CMPedometer authorization on the watch: authorized, denied, restricted, notDetermined, unavailable
     let motionAuthorization: String
     /// Last step query error on the watch, nil after a successful query
     let stepError: String?
     /// "motion" (CoreMotion, live) or "healthKit" (the watch's HealthKit store, written in batches)
     var stepSource: String? = nil
-    /// Why the workout session does not collect data, if it doesn't
-    var liveSessionError: String? = nil
-    /// Precise mode (workout session) is on, as the watch has it
-    var preciseMode: Bool = false
-    /// What started the last collection: sensorWake, backgroundRefresh, appActive, heartRate, live, settings
+    /// What started the last collection: sensorWake, backgroundRefresh, appActive, heartRate, settings
     var trigger: String? = nil
 }
 
@@ -267,12 +262,9 @@ enum WatchActivityPayload {
         guard let status = payload[WatchMessageKeys.watchStatus] as? [String: Any] else { return nil }
         return WatchActivityStatus(
             receivedAt: receivedAt,
-            liveSessionRunning: status[WatchMessageKeys.liveSession] as? Bool ?? false,
             motionAuthorization: status[WatchMessageKeys.motionAuthorization] as? String ?? "unknown",
             stepError: status[WatchMessageKeys.stepError] as? String,
             stepSource: status[WatchMessageKeys.stepSource] as? String,
-            liveSessionError: status[WatchMessageKeys.liveSessionError] as? String,
-            preciseMode: status[WatchMessageKeys.preciseMode] as? Bool ?? false,
             trigger: status[WatchMessageKeys.trigger] as? String
         )
     }

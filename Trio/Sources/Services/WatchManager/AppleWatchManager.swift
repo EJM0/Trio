@@ -471,7 +471,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.isReducedBolusAvailable = self.settingsManager.settings.fattyMeals
                 watchState.isSuperBolusAvailable = self.settingsManager.settings.sweetMeals
                 watchState.watchActivityEnabled = self.settingsManager.settings.watchActivityEnabled
-                watchState.watchActivityPreciseMode = self.settingsManager.settings.watchActivityPreciseMode
 
                 watchState.complicationCornerValue = self.settingsManager.settings.watchComplicationCornerValue
                 watchState.complicationSecondaryValue = self.settingsManager.settings.watchComplicationSecondaryValue
@@ -790,7 +789,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchMessageKeys.complicationColorMode: state.complicationColorMode.rawValue,
             WatchMessageKeys.complicationRingStops: state.complicationRingStops.map(\.payload),
             WatchMessageKeys.watchActivityEnabled: state.watchActivityEnabled,
-            WatchMessageKeys.watchActivityPreciseMode: state.watchActivityPreciseMode,
             WatchMessageKeys.units: state.units.rawValue,
             WatchMessageKeys.showForecastWatch: state.showForecast,
             WatchMessageKeys.isForecastCone: state.isForecastCone,

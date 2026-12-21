@@ -1,6 +1,5 @@
 import Combine
 import ConnectIQ
-import HealthKit
 import LoopKit
 import SwiftUI
 
@@ -32,7 +31,6 @@ extension WatchConfig {
         @Published var complicationRingStops: [ComplicationRingStop] = []
 
         @Published var watchActivityEnabled = false
-        @Published var watchActivityPreciseMode = false
 
         /// Latest values received directly from the Apple Watch (not via HealthKit)
         @Published var latestHeartRate: WatchHeartRateSample?
@@ -41,12 +39,9 @@ extension WatchConfig {
         @Published var watchStatus: WatchActivityStatus?
         @Published var stepsToday: Int = 0
         @Published var lastStepUpdate: Date?
-        @Published var liveSessionStartError: String?
 
-        private lazy var healthStore = HKHealthStore()
         /// nil until the first value; the subscription also delivers the stored value when the screen opens
         private var lastWatchActivityEnabled: Bool?
-        private var lastWatchActivityPreciseMode: Bool?
 
         /// Garmin watch settings containing all watch-related configuration
         @Published var garminSettings = GarminWatchSettings()
@@ -84,25 +79,9 @@ extension WatchConfig {
                 let previous = self.lastWatchActivityEnabled
                 self.lastWatchActivityEnabled = enabled
                 // React only to a real change by the user
-                guard let previous, previous != enabled else { return }
-                if enabled {
-                    // Without precise mode the watch sends on the sensor's wakes; nothing to start
-                    if self.watchActivityPreciseMode { self.startLiveSessionOnWatch() }
-                } else {
-                    // Turning the feature off deletes what the watch sent
-                    self.watchActivityStorage.removeAll()
-                }
-            }
-
-            subscribeSetting(\.watchActivityPreciseMode, on: $watchActivityPreciseMode) { watchActivityPreciseMode = $0
-            } didSet: {
-                [weak self] precise in
-                guard let self else { return }
-                let previous = self.lastWatchActivityPreciseMode
-                self.lastWatchActivityPreciseMode = precise
-                guard let previous, previous != precise else { return }
-                // Turning it off reaches the watch with the next watch state, which ends the session there
-                if precise, self.watchActivityEnabled { self.startLiveSessionOnWatch() }
+                guard let previous, previous != enabled, !enabled else { return }
+                // Turning the feature off deletes what the watch sent
+                self.watchActivityStorage.removeAll()
             }
 
             watchActivityStorage.updatePublisher
@@ -146,26 +125,6 @@ extension WatchConfig {
         func isOutdated(_ date: Date?, now: Date = Date()) -> Bool {
             guard let date else { return true }
             return now.timeIntervalSince(date) > BaseWatchActivityStorage.maxAge
-        }
-
-        /// Opens the Trio watch app and starts the live (workout) session there. watchOS does not let the
-        /// watch app start it from the background, so this is the way to (re)start it without touching the watch.
-        func startLiveSessionOnWatch() {
-            guard HKHealthStore.isHealthDataAvailable() else { return }
-            let configuration = HKWorkoutConfiguration()
-            configuration.activityType = .other
-            configuration.locationType = .unknown
-            healthStore.startWatchApp(with: configuration) { [weak self] success, error in
-                DispatchQueue.main.async {
-                    if let error {
-                        warning(.watch, "Starting the live session on the watch failed", error: error)
-                        self?.liveSessionStartError = error.localizedDescription
-                    } else {
-                        info(.watch, "Live session on the watch requested: \(success)")
-                        self?.liveSessionStartError = nil
-                    }
-                }
-            }
         }
 
         /// Prompts the user to select Garmin devices and updates the device list

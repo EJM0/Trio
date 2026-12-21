@@ -135,13 +135,9 @@ enum WatchMessageKeys {
     static let end = "end"
     static let value = "value"
     static let watchStatus = "watchStatus"
-    static let liveSession = "liveSession"
     static let motionAuthorization = "motionAuthorization"
     static let stepError = "stepError"
     static let stepSource = "stepSource"
-    static let liveSessionError = "liveSessionError"
-    static let watchActivityPreciseMode = "watchActivityPreciseMode"
-    static let preciseMode = "preciseMode"
     static let trigger = "trigger"
     static let restingHeartRate = "restingHeartRate"
 }
