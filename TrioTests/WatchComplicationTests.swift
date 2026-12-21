@@ -582,12 +582,29 @@ import WatchConnectivity
     }
 
     @Test("Timeline has an entry when the loop turns yellow and red") func loopFreshnessTransitionDates() {
-        var state = ComplicationState.sample(units: "mg/dL", date: now)
+        var state = ComplicationState.sample(units: "mg/dL", date: now.addingTimeInterval(-2 * 60))
         state.loopDate = now.addingTimeInterval(-2 * 60)
         let dates = state.loopFreshnessTransitionDates(after: now, within: 2 * 60 * 60)
         #expect(dates == [now.addingTimeInterval(3 * 60 + 31), now.addingTimeInterval(8 * 60 + 31)])
         state.loopDate = nil
         #expect(state.loopFreshnessTransitionDates(after: now, within: 2 * 60 * 60).isEmpty)
+    }
+
+    @Test("A reading newer than an on-time loop keeps it green until its own loop is late") func loopPendingOnNewerReading() {
+        var state = ComplicationState.sample(units: "mg/dL", date: now)
+        state.loopDate = now.addingTimeInterval(-4 * 60 - 40)
+        #expect(makeModel(.loop, state, at: now.addingTimeInterval(60)).loopColor == ComplicationModel.loopGreen)
+        #expect(makeModel(.loop, state, at: now.addingTimeInterval(5 * 60 + 31)).loopColor == ComplicationModel.loopYellow)
+        #expect(state.loopFreshnessTransitionDates(after: now, within: 2 * 60 * 60) == [
+            now.addingTimeInterval(5 * 60 + 31), now.addingTimeInterval(10 * 60 + 31)
+        ])
+        #expect(state.loopTime(at: now) == state.loopDate, "the time stays the real loop's")
+
+        state.loopDate = now.addingTimeInterval(-9 * 60)
+        #expect(
+            makeModel(.loop, state, at: now.addingTimeInterval(60)).loopColor == ComplicationModel.loopYellow,
+            "a loop that missed the previous reading gets no credit"
+        )
     }
 
     @Test("The last loop's time hides once it is a day old") func loopTimeHidesAfterADay() {
