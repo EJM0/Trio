@@ -367,11 +367,11 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
             }
         case let .send(message):
             // the hand-back carries what the phone hasn't acknowledged yet
-            if message.kind == .handBack { await sendRecords(epoch: message.epoch) }
+            if message.kind == .handBack { await sendRecords(epoch: message.epoch, everything: true) }
             send(message)
             if message.kind == .handBack { resendHandBack(epoch: message.epoch) }
         case let .sendStop(stop):
-            if stop.kind == .stop { await sendRecords(epoch: stop.epoch) }
+            if stop.kind == .stop { await sendRecords(epoch: stop.epoch, everything: true) }
             guard let data = try? WatchLoanWire.encode(stop) else { return true }
             env.transport.send([WatchLoanWireKey.message: data])
             WatchLogger.shared.info(.connectivity, "Sent \(stop.kind.rawValue), released \(stop.released)")

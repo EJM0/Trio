@@ -17,10 +17,27 @@ final class WatchLoanRecordStore {
         var acknowledgedTDD: Set<String>? = nil
         var overrideChange: WatchLoanAdjustmentChange?
         var tempTargetChange: WatchLoanAdjustmentChange?
-        /// The batch sent last and what it carried, until the phone acknowledges it.
-        var pendingBatch: UUID?
-        var pendingKeys: [String] = []
+        /// Batches sent and not acknowledged yet; optional so records saved before it still load.
+        var pending: [PendingBatch]? = nil
     }
+
+    struct PendingBatch: Codable {
+        let id: UUID
+        let keys: [String]
+        var sentAt: Date
+    }
+
+    /// Which batches go again. They keep their ID, so the phone stores a batch that arrives twice once.
+    enum Resend {
+        case none
+        /// Unacknowledged for `resendAfter`.
+        case stale
+        case all
+    }
+
+    static let resendAfter: TimeInterval = 5 * 60
+    /// Records per batch. WatchConnectivity refuses a payload over 64 KB, which one batch of a long loan would exceed.
+    static let batchSize = 50
 
     private let files: WatchLoanFiles
     private let lock = NSLock()
@@ -191,37 +208,74 @@ final class WatchLoanRecordStore {
 
     // MARK: - To the phone
 
-    /// Everything not yet acknowledged: finalized doses, readings and carbs. The running temp is shown, not stored.
-    func nextBatch(epoch: Int64, now: Date) throws -> WatchLoanRecordBatch {
+    /// Everything not sent yet, oldest first: finalized doses, readings, carbs and TDD rows. The last batch goes even
+    /// without records, for the running temp and the loop status. The running temp is shown, not stored.
+    func nextBatches(epoch: Int64, now: Date, resend: Resend) throws -> [WatchLoanRecordBatch] {
         try mutate { contents in
-            let events = contents.pumpEvents.filter { !$0.value.acknowledged && !$0.value.record.dose.isMutable }
-            let batch = WatchLoanRecordBatch(
-                version: WatchLoanRecordBatch.currentVersion,
-                batchID: UUID(),
-                epoch: epoch,
-                sentAt: now,
-                pumpEvents: events.values.map(\.record).sorted { $0.date < $1.date },
-                runningTemp: contents.pumpEvents.values.map(\.record.dose)
-                    .first { $0.isMutable && $0.type == .tempBasal && $0.endDate > now },
-                carbs: contents.carbs.filter { !contents.acknowledgedCarbs.contains($0.id ?? "") },
-                deletedCarbIDs: [],
-                glucose: contents.glucose.filter { !contents.acknowledgedGlucose.contains($0.id) },
-                adjustmentChanges: [contents.overrideChange, contents.tempTargetChange].compactMap { $0 },
-                tddRows: contents.tddHistory.filter { !(contents.acknowledgedTDD ?? []).contains(Self.tddKey($0)) }
-            )
-            contents.pendingBatch = batch.batchID
-            contents.pendingKeys = Array(events.keys)
-                + batch.carbs.map { "carbs:\($0.id ?? "")" }
-                + batch.glucose.map { "glucose:\($0.id)" }
-                + (batch.tddRows ?? []).map(Self.tddKey)
-            return batch
+            var pending = contents.pending ?? []
+            var ids: [(id: UUID, keys: [String])] = []
+            for index in pending.indices where resend == .all || (resend == .stale && Self.isStale(pending[index], at: now)) {
+                pending[index].sentAt = now
+                ids.append((pending[index].id, pending[index].keys))
+            }
+            let sent = Set(pending.flatMap(\.keys))
+            let unsent = Self.unacknowledged(contents).filter { !sent.contains($0.key) }
+                .sorted { $0.date < $1.date }
+                .map(\.key)
+            for start in stride(from: 0, to: max(unsent.count, 1), by: Self.batchSize) {
+                let keys = Array(unsent.dropFirst(start).prefix(Self.batchSize))
+                let id = UUID()
+                ids.append((id, keys))
+                if !keys.isEmpty { pending.append(PendingBatch(id: id, keys: keys, sentAt: now)) }
+            }
+            contents.pending = pending
+            return ids.map { Self.batch($0.id, keys: Set($0.keys), of: contents, epoch: epoch, now: now) }
         }
     }
 
+    /// Whether the phone has had time to acknowledge a batch and hasn't.
+    func hasStaleBatch(at now: Date) -> Bool {
+        (snapshot.pending ?? []).contains { Self.isStale($0, at: now) }
+    }
+
+    private static func isStale(_ batch: PendingBatch, at now: Date) -> Bool {
+        now.timeIntervalSince(batch.sentAt) >= resendAfter
+    }
+
+    private static func unacknowledged(_ contents: Contents) -> [(key: String, date: Date)] {
+        contents.pumpEvents.filter { !$0.value.acknowledged && !$0.value.record.dose.isMutable }
+            .map { ($0.key, $0.value.record.date) }
+            + contents.carbs.filter { !contents.acknowledgedCarbs.contains($0.id ?? "") }.map { (carbsKey($0), $0.createdAt) }
+            + contents.glucose.filter { !contents.acknowledgedGlucose.contains($0.id) }.map { (glucoseKey($0), $0.dateString) }
+            + contents.tddHistory.filter { !(contents.acknowledgedTDD ?? []).contains(tddKey($0)) }
+            .map { (tddKey($0), $0.date ?? .distantPast) }
+    }
+
+    private static func batch(_ id: UUID, keys: Set<String>, of contents: Contents, epoch: Int64, now: Date) -> WatchLoanRecordBatch {
+        WatchLoanRecordBatch(
+            version: WatchLoanRecordBatch.currentVersion,
+            batchID: id,
+            epoch: epoch,
+            sentAt: now,
+            pumpEvents: contents.pumpEvents.filter { keys.contains($0.key) }.values.map(\.record).sorted { $0.date < $1.date },
+            runningTemp: contents.pumpEvents.values.map(\.record.dose)
+                .first { $0.isMutable && $0.type == .tempBasal && $0.endDate > now },
+            carbs: contents.carbs.filter { keys.contains(carbsKey($0)) },
+            deletedCarbIDs: [],
+            glucose: contents.glucose.filter { keys.contains(glucoseKey($0)) },
+            adjustmentChanges: [contents.overrideChange, contents.tempTargetChange].compactMap { $0 },
+            tddRows: contents.tddHistory.filter { keys.contains(tddKey($0)) }
+        )
+    }
+
+    private static func carbsKey(_ entry: CarbsEntry) -> String { "carbs:\(entry.id ?? "")" }
+    private static func glucoseKey(_ reading: BloodGlucose) -> String { "glucose:\(reading.id)" }
+
     func acknowledge(_ ack: WatchLoanRecordAck, now: Date) throws {
         try mutate { contents in
-            guard ack.batchID == contents.pendingBatch else { return }
-            for key in contents.pendingKeys {
+            guard let index = contents.pending?.firstIndex(where: { $0.id == ack.batchID }),
+                  let batch = contents.pending?.remove(at: index) else { return }
+            for key in batch.keys {
                 if key.hasPrefix("carbs:") {
                     contents.acknowledgedCarbs.insert(String(key.dropFirst(6)))
                 } else if key.hasPrefix("glucose:") {
@@ -232,8 +286,6 @@ final class WatchLoanRecordStore {
                     contents.pumpEvents[key]?.acknowledged = true
                 }
             }
-            contents.pendingBatch = nil
-            contents.pendingKeys = []
             // acknowledged records older than the retention window are only needed by the phone now
             let cutoff = now.addingTimeInterval(-WatchLoopPolicy.recordsRetention)
             contents.pumpEvents = contents.pumpEvents.filter { !$0.value.acknowledged || $0.value.record.date > cutoff }

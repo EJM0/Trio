@@ -643,22 +643,26 @@ extension WatchLoanHost {
         saveCycleInfo()
     }
 
-    /// Queues what the phone hasn't acknowledged yet.
-    func sendRecords(epoch: Int64) async {
+    /// Queues what wasn't sent yet, and again what a reachable phone left unacknowledged. `everything` before a hand-back
+    /// or stop: sent live, those would overtake batches still queued.
+    func sendRecords(epoch: Int64, everything: Bool = false) async {
         do {
             let (records, now) = (records, env.now())
-            var batch = try await WatchLoanFiles.io { try records.nextBatch(epoch: epoch, now: now) }
-            batch.lastLoopAt = cycleInfo.lastConfirmedCycleAt
-            batch.loopStatus = loopStatusForPhone()
-            batch.smootherState = smootherState
-            batch.bolus = bolusDelivery
-            let data = try batch.encoded()
-            env.transport.send([WatchLoanWireKey.records: data])
-            batchesSent += 1
-            WatchLogger.shared.info(
-                .connectivity,
-                "Record batch queued: \(batch.pumpEvents.count) pump events, \(batch.glucose.count) readings, \(data.count) bytes"
-            )
+            let resend: WatchLoanRecordStore.Resend = everything ? .all : env.transport.isReachable ? .stale : .none
+            let batches = try await WatchLoanFiles.io { try records.nextBatches(epoch: epoch, now: now, resend: resend) }
+            for var batch in batches {
+                batch.lastLoopAt = cycleInfo.lastConfirmedCycleAt
+                batch.loopStatus = loopStatusForPhone()
+                batch.smootherState = smootherState
+                batch.bolus = bolusDelivery
+                let data = try batch.encoded()
+                env.transport.send([WatchLoanWireKey.records: data])
+                batchesSent += 1
+                WatchLogger.shared.info(
+                    .connectivity,
+                    "Record batch queued: \(batch.pumpEvents.count) pump events, \(batch.glucose.count) readings, \(data.count) bytes"
+                )
+            }
         } catch {
             WatchLogger.shared.warning(.connectivity, "Record batch not sent", error: error)
         }
@@ -668,5 +672,21 @@ extension WatchLoanHost {
     func sendRecordsIfReachable() async {
         guard case let .holding(epoch) = state, env.transport.isReachable else { return }
         await sendRecords(epoch: epoch)
+    }
+
+    /// After a loan nothing else sends: what the phone hasn't acknowledged goes again once it is in reach.
+    func phoneBecameReachable() async {
+        await serially {
+            switch self.state {
+            case .idle,
+                 .stopped:
+                guard self.records.hasStaleBatch(at: self.env.now()) else { return }
+                await self.sendRecords(epoch: self.records.snapshot.epoch)
+            case .holding,
+                 .requesting,
+                 .returning:
+                return
+            }
+        }
     }
 }
