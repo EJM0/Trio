@@ -35,11 +35,13 @@ final class WatchNotificationHandler: NSObject, UNUserNotificationCenterDelegate
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        if notification.request.identifier.hasPrefix(WatchAlarms.notificationPrefix) {
-            completionHandler([.banner, .list, .sound])
-        } else {
-            completionHandler([])
-        }
+        completionHandler(Self.presentation(for: notification.request.identifier))
+    }
+
+    /// The watch's own glucose alarms and Trio on Watch's alerts: no other device shows them.
+    static func presentation(for identifier: String) -> UNNotificationPresentationOptions {
+        [WatchAlarms.notificationPrefix, WatchLoanAlerts.prefix].contains { identifier.hasPrefix($0) }
+            ? [.banner, .list, .sound] : []
     }
 
     /// UNUserNotificationCenterDelegate method called when user interacts with a notification on watch.

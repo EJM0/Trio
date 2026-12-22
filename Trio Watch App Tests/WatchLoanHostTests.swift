@@ -360,6 +360,34 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
 }
 
 @Suite("Watch loan host", .serialized) @MainActor struct WatchLoanHostTests {
+    @Test("Every alert of a loan shows and sounds while Trio is open on the watch") func alertsInForeground() async throws {
+        let notifier = FakeNotifier()
+        let alerts = WatchLoanAlerts(notifier: notifier)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        alerts.armNotLooping(after: now, now: now)
+        for alert in [
+            LoanAlert.phoneDidNotAnswer, .startRefused(.busy), .endRefused(.releaseRefused),
+            .stopped(.superseded), .stopped(.foreignSession), .podUnreachable
+        ] {
+            alerts.post(alert)
+        }
+        alerts.apply([.fire(GlucoseAlert(type: .urgentLow), valueMgDL: 50)], units: .mgdL)
+        alerts.postBluetoothBudget()
+        _ = alerts.postBattery(level: 0.05, previousNotice: 0)
+        alerts.postPodUnreachable(phoneReachable: false)
+        alerts.postNotSaved()
+        alerts.postBookedIntent()
+        #expect(notifier.posted.count > 15)
+        for id in notifier.posted {
+            #expect(WatchNotificationHandler.presentation(for: id) == [.banner, .list, .sound], "\(id)")
+        }
+    }
+
+    @Test("Other notifications stay quiet while Trio is open on the watch") func otherNotificationsInForeground() {
+        #expect(WatchNotificationHandler.presentation(for: WatchAlarms.notificationPrefix + "low") == [.banner, .list, .sound])
+        #expect(WatchNotificationHandler.presentation(for: "something.else").isEmpty)
+    }
+
     @Test("Start, adopt, loop on readings with a pump double that never sees a command while not owner") func simulatorLoop() async throws {
         let world = LoanFixture()
         try await world.startLoan()
