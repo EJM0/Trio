@@ -722,12 +722,17 @@ final class BaseAPSManager: APSManager, Injectable {
                 BoostComposedFloorGate.update(now: now, glucoseValuesMgdl: values)
             }
 
+            let smbHoldEnd = watchLoanGate.smbHoldEnd(at: now)
+            if let smbHoldEnd {
+                info(.loop, "SMBs wait for the last doses from Apple Watch, until \(smbHoldEnd) at the latest")
+            }
             let determination = try await openAPS.determineBasal(
                 for: settingsManager.settings.dosingMode,
                 currentTemp: currentTemp,
                 supportedBasalRates: supportedBasalRates,
                 shouldSmoothGlucose: settingsManager.settings.smoothGlucose,
-                clock: now
+                clock: now,
+                microBolusAllowed: smbHoldEnd == nil
             )
             iobFileDidUpdate.send(())
 

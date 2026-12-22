@@ -74,11 +74,13 @@ extension WatchLoanHost {
         }
         decided?(carbsSaved)
         if let accepted {
-            await followDelivery(accepted)
+            await followDelivery(accepted, units: units)
             if cycleSkippedForBolus, accepted.status.bolusState == .noBolus {
                 await runCycle(trigger: .bolusFinished)
                 return
             }
+            // the phone shows the bolus until it hears it ended
+            return await serially { await self.sendRecordsWhileHolding() }
         }
         await serially { await self.sendRecordsIfReachable() }
     }
@@ -199,30 +201,45 @@ extension WatchLoanHost {
         return nil
     }
 
-    /// Accepted, then delivering until the pump reports no bolus running.
-    private func followDelivery(_ pump: LoanPump) async {
+    /// Accepted, then delivering until the pump reports no bolus running. The phone hears of it at the start, and every
+    /// few seconds while it can be reached.
+    private func followDelivery(_ pump: LoanPump, units: Decimal) async {
         bolus = .delivering
-        for _ in 0 ..< 600 {
-            guard pump.status.bolusState != .noBolus else { break }
-            if bolus == .cancelled { return }
+        bolusDelivery = WatchLoanBolusProgress(units: units, delivered: 0, startedAt: env.now())
+        await sendRecordsWhileHolding()
+        let reporter = pump.createBolusProgressReporter(reportingOn: .main)
+        for second in 0 ..< 600 {
+            guard pump.status.bolusState != .noBolus, bolus != .cancelled else { break }
+            if let delivered = reporter?.progress.deliveredUnits {
+                bolusDelivery?.delivered = Decimal(delivered)
+            }
+            if second > 0, second % 5 == 0 { await sendRecordsIfReachable() }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
+        bolusDelivery = nil
         if bolus == .delivering {
             bolus = .done
             WatchLogger.shared.info(.bolus, "Watch bolus delivered")
         }
     }
 
-    func cancelBolus() async {
-        // Cancel any bolus the pump is giving — a manual one the status model tracks, or an SMB the loop started
-        // (which only the pump knows about). `bolusWindow` reads the pump's own in-progress state.
-        guard let pump, bolus == .delivering || bolus == .accepted || bolusWindow() != nil else { return }
+    func sendRecordsWhileHolding() async {
+        guard case let .holding(epoch) = state else { return }
+        await sendRecords(epoch: epoch)
+    }
+
+    /// True once the pump stopped it. Cancels any bolus the pump is giving: a manual one the status model tracks, or an
+    /// SMB the loop started (which only the pump knows about). `bolusWindow` reads the pump's own in-progress state.
+    @discardableResult func cancelBolus() async -> Bool {
+        guard let pump, bolus == .delivering || bolus == .accepted || bolusWindow() != nil else { return false }
         do {
             _ = try await pump.cancelBolus()
             bolus = .cancelled
             WatchLogger.shared.info(.bolus, "Watch bolus cancelled")
+            return true
         } catch {
             WatchLogger.shared.warning(.bolus, "Cancelling the bolus failed", error: error)
+            return false
         }
     }
 
@@ -393,6 +410,17 @@ extension WatchLoanHost {
             answer(Self.phoneOutcome(await suspendInsulin()))
         case .resume:
             answer(Self.phoneOutcome(await resumeInsulin()))
+        case let .cancelBolus(startedAt):
+            guard bolusDelivery?.isSame(startedAt: startedAt) == true else {
+                return answer(.refused(reason: String(
+                    localized: "That bolus is no longer running on Apple Watch. Nothing was done.",
+                    comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
+                )))
+            }
+            answer(await cancelBolus() ? .done : .refused(reason: String(
+                localized: "The pump did not stop the bolus. It may still be running. Check your watch.",
+                comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
+            )))
         }
     }
 
@@ -448,6 +476,7 @@ extension WatchLoanHost {
         case .cancelTempTarget: return "cancel temp target"
         case .suspend: return "suspend"
         case .resume: return "resume"
+        case .cancelBolus: return "cancel bolus"
         }
     }
 

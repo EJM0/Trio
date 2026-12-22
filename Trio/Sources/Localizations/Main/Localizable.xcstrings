@@ -13526,6 +13526,17 @@
     "%@ Nothing was saved or given. To go ahead anyway, use your watch." : {
       "comment" : "Refusal of a bolus from iPhone; the value is the low-glucose warning"
     },
+    "%@ of %@" : {
+      "comment" : "Watch bolus progress: delivered of total, each with its unit",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
     "%@ per hour" : {
       "localizations" : {
         "de" : {
@@ -86811,6 +86822,9 @@
         }
       }
     },
+    "Bolus not cancelled" : {
+      "comment" : "Alert title when Apple Watch did not cancel a bolus"
+    },
     "Bolus not confirmed" : {
       "comment" : "Watch bolus state"
     },
@@ -93191,6 +93205,9 @@
           }
         }
       }
+    },
+    "Cannot Find Your Pump" : {
+      "comment" : "Take Back: this iPhone did not find the pump"
     },
     "Cannot Reach Your Pump" : {
       "comment" : "Home banner title"
@@ -234579,6 +234596,9 @@
         }
       }
     },
+    "Looking for your pump…" : {
+      "comment" : "Trio on Watch sheet: before Take Back"
+    },
     "Looking up product…" : {
 
     },
@@ -347096,6 +347116,9 @@
         }
       }
     },
+    "SMB not sent, because the temp basal was not confirmed." : {
+      "comment" : "Watch loop result"
+    },
     "SMB Ratio" : {
       "localizations" : {
         "bg" : {
@@ -347495,6 +347518,9 @@
           }
         }
       }
+    },
+    "SMBs Are Paused" : {
+      "comment" : "Home panel title after taking the pump back from the watch"
     },
     "SMBs go on at night while a temp target below your normal target runs." : {
       "localizations" : {
@@ -368372,6 +368398,9 @@
         }
       }
     },
+    "That bolus is no longer running on Apple Watch. Nothing was done." : {
+      "comment" : "Refusal of a bolus cancel from iPhone during Trio on Watch"
+    },
     "The active Nightscout profile %@ can not be imported: %@" : {
       "localizations" : {
         "bg" : {
@@ -375966,6 +375995,9 @@
     },
     "The pump did not confirm. Check recent doses on your watch before trying again." : {
       "comment" : "Trio on Watch: the pump did not confirm a request from iPhone"
+    },
+    "The pump did not stop the bolus. It may still be running. Check your watch." : {
+      "comment" : "Refusal of a bolus cancel from iPhone during Trio on Watch"
     },
     "The pump didn't confirm the SMB." : {
       "comment" : "Watch loop result"
@@ -427117,6 +427149,9 @@
     "Waiting for your watch" : {
       "comment" : "Drag-to-watch Start: no confirmation yet"
     },
+    "Waiting for your watch, until %@ at most." : {
+      "comment" : "Home panel subtitle; the placeholder is a time of day"
+    },
     "Waiting for your watch's first sensor reading…" : {
       "comment" : "Watch Start, before the first reading"
     },
@@ -444360,6 +444395,9 @@
     "Your pump keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal." : {
       "comment" : "Trio on Watch sheet: what the pump does while nothing loops"
     },
+    "Your pump really gave this insulin. If you delete it, Trio does not count it anymore and may give you too much insulin." : {
+      "comment" : "Alert message for deleting insulin the pump delivered that Trio on Watch did not record"
+    },
     "Your pump reports %@ finished." : {
       "comment" : "Watch bolus state detail when the pump reports the bolus done"
     },
@@ -444858,6 +444896,15 @@
     },
     "Your watch is not giving insulin. Your pump keeps the last temp basal until it ends, at most 2 hours, then runs your scheduled basal." : {
       "comment" : "Watch: what the pump does while nothing loops"
+    },
+    "Your watch is still in control. Hold this iPhone near your patch, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the patch." : {
+      "comment" : "Take Back: this iPhone did not find the patch"
+    },
+    "Your watch is still in control. Hold this iPhone near your pod, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the pod." : {
+      "comment" : "Take Back: this iPhone did not find the pod"
+    },
+    "Your watch is still in control. Hold this iPhone near your pump, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the pump." : {
+      "comment" : "Take Back: this iPhone did not find the pump"
     },
     "Your watch is still running Trio on Watch. Ending it on your watch is safer because your history comes back first. Take back anyway?" : {
       "comment" : "Take Back confirmation while the watch is reachable"

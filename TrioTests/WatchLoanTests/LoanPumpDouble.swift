@@ -46,6 +46,9 @@ final class LoanPumpDouble: PumpManagerUI, SupersedingDeviceControl, PumpDeliver
     var deliveredUnitsAreFinal = false
     var foreignSessionDetectedAt: Date?
     var clock: () -> Date = Date.init
+    var inReach: Bool? = true
+    var whileLooking: () async -> Void = {}
+    private(set) var reachChecks = 0
 
     func simulateForeignSessionRefusal() {
         lock.lock()
@@ -123,6 +126,12 @@ final class LoanPumpDouble: PumpManagerUI, SupersedingDeviceControl, PumpDeliver
 
     func forgetUnreachableDevice() async {
         record("forgetUnreachable", isPumpCommand: false)
+    }
+
+    func isInReach(within _: TimeInterval) async -> Bool? {
+        reachChecks += 1
+        await whileLooking()
+        return inReach
     }
 
     func exportConfiguration() -> SharedDeviceConfiguration {

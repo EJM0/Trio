@@ -97,6 +97,11 @@ struct WatchLoanLedger: Codable, Equatable {
         var status: WatchLoanLoopStatus
     }
 
+    /// SMBs wait after a Take Back until the watch confirms it stopped, which its last doses come before. Never longer.
+    static let smbHoldLimit: TimeInterval = 30 * 60
+    /// Home shows a hold once it outlasts a loop.
+    static let smbHoldShownAfter: TimeInterval = 5 * 60
+
     static let keptAudits = 20
     static let keptSpans = 50
     static let keptReplacedBookings = 512
@@ -117,6 +122,17 @@ struct WatchLoanLedger: Codable, Equatable {
     /// The last copy left with the watch for a start without the phone.
     var standingCopySentAt: Date?
     var spans: [Span]?
+
+    /// When the phone last had the pump again after a Take Back.
+    var takenBackAt: Date?
+
+    /// The time SMBs wait in: from the Take Back until the watch confirms it stopped, at most `smbHoldLimit`.
+    func smbHold(in state: PhoneLoanState, at now: Date) -> DateInterval? {
+        guard case let .home(_, loan?) = state, loan.isSuperseding(at: now), let start = takenBackAt ?? loan.takenAt
+        else { return nil }
+        let hold = DateInterval(start: start, duration: Self.smbHoldLimit)
+        return now < hold.end ? hold : nil
+    }
 
     mutating func save(_ audit: Audit) {
         audits.removeAll { $0.epoch == audit.epoch && $0.start == audit.start }
@@ -144,12 +160,16 @@ actor WatchLoanCoordinator {
     /// Booked events this long before an audit window, to see a temp or suspend already running at its start.
     static let auditLookBehind: TimeInterval = 12 * 60 * 60
 
+    /// Waits between the tries of a take-back the pump doesn't answer; the last one repeats.
+    static let defaultTakeBackRetryWaits: [TimeInterval] = [30, 60, 120, 300]
+
     let host: WatchLoanPhoneHost
     private let store: WatchLoanStore<PhoneLoanState>
     private let ledgerStore: WatchLoanStore<WatchLoanLedger>
     private let now: () -> Date
     private let pumpIdleTimeout: TimeInterval
     private let treatmentAnswerTimeout: TimeInterval
+    private let takeBackRetryWaits: [TimeInterval]
 
     private(set) var state: PhoneLoanState
     private(set) var ledger: WatchLoanLedger
@@ -160,7 +180,12 @@ actor WatchLoanCoordinator {
     /// The loan whose pod the watch deactivated. Noted before the batch's merge, during which the hand-back can run.
     private var podDeactivatedInLoan: Int64?
     private var pendingTreatments: [UUID: CheckedContinuation<WatchLoanTreatmentOutcome?, Never>] = [:]
+    /// The watch's newest bolus report and when it was sent; nil progress when no bolus runs. In memory only.
+    private(set) var watchBolus: (progress: WatchLoanBolusProgress?, epoch: Int64, sentAt: Date)?
     private var grantTimer: Task<Void, Never>?
+    private var takeBackRetry: Task<Void, Never>?
+    /// Failed tries since the user's last tap: only the first one alerts.
+    private var takeBackFailures = 0
     /// A grant part that didn't reach the watch: the grant goes again while it is valid, then the pump comes back.
     private var grantResend: Task<Void, Never>?
     /// Counts grant sends, so a failure reported for an earlier send doesn't start another.
@@ -180,7 +205,8 @@ actor WatchLoanCoordinator {
         ledgerStore: WatchLoanStore<WatchLoanLedger> = .ledger,
         now: @escaping () -> Date = Date.init,
         pumpIdleTimeout: TimeInterval = defaultPumpIdleTimeout,
-        treatmentAnswerTimeout: TimeInterval = defaultTreatmentAnswerTimeout
+        treatmentAnswerTimeout: TimeInterval = defaultTreatmentAnswerTimeout,
+        takeBackRetryWaits: [TimeInterval] = defaultTakeBackRetryWaits
     ) {
         self.host = host
         self.store = store
@@ -188,6 +214,7 @@ actor WatchLoanCoordinator {
         self.now = now
         self.pumpIdleTimeout = pumpIdleTimeout
         self.treatmentAnswerTimeout = treatmentAnswerTimeout
+        self.takeBackRetryWaits = takeBackRetryWaits
         switch store.load() {
         case let .success(state): self.state = state ?? .initial
         case .failure: state = .unreadable
@@ -236,13 +263,29 @@ actor WatchLoanCoordinator {
 
     // MARK: - User actions
 
+    enum TakeBackResult: Equatable {
+        case started
+        /// Nothing changed: the watch keeps looping, because this phone could not have taken over.
+        case pumpNotInReach
+    }
+
     /// In `lending`, asks the watch first: if it holds the pump, End on the watch is the safer way.
-    func takeBack() async {
+    /// In `lent`, looks for the pump first unless `force`: a stopped watch and a phone without the pump leave no loop.
+    /// Not after the watch deactivated the faulted pod: a deactivated pod sends nothing to find.
+    @discardableResult func takeBack(force: Bool = false) async -> TakeBackResult {
+        if !force, case let .lent(epoch) = state, podDeactivatedInLoan != epoch {
+            let inReach = await host.pump?.isInReach()
+            info(.pump, "Take Back: pump in reach of this phone: \(inReach.map { $0 ? "yes" : "no" } ?? "unknown")")
+            // the loan may have ended meanwhile
+            if inReach == false, case .lent = state { return .pumpNotInReach }
+        }
         var answer: WatchLoanState?
         if case let .lending(epoch, _) = state, host.transport?.isReachable == true {
             answer = await queryWatchStatus(epoch: epoch)
         }
+        takeBackFailures = 0
         await handle(.takeBackTapped(watchAnswer: answer))
+        return .started
     }
 
     func usePodOnThisPhone() async {
@@ -291,6 +334,16 @@ actor WatchLoanCoordinator {
         return .answered(outcome)
     }
 
+    /// Asks the watch to stop the bolus that started at `startedAt`. Hidden on the phone once the watch confirms.
+    func cancelWatchBolus(startedAt: Date) async -> TreatmentRelayResult {
+        let result = await relay(.cancelBolus(startedAt: startedAt))
+        info(.watch, "Bolus cancel sent to Apple Watch: \(result)")
+        if result == .answered(.done), let report = watchBolus {
+            watchBolus = (nil, report.epoch, now())
+        }
+        return result
+    }
+
     private func answerTreatment(_ requestID: UUID, with outcome: WatchLoanTreatmentOutcome?) {
         pendingTreatments.removeValue(forKey: requestID)?.resume(returning: outcome)
     }
@@ -309,6 +362,8 @@ actor WatchLoanCoordinator {
         guard let data = payload[WatchLoanWireKey.message] as? Data else { return }
         switch WatchLoanWire.decode(data) {
         case let .stop(stop):
+            // the watch's last doses are stored before its stop lets SMBs go again
+            await recordsChain?.value
             await handle(.receivedStop(stop))
         case let .message(envelope):
             guard !ledger.inbox.seen.contains(envelope.messageID) else {
@@ -380,6 +435,9 @@ actor WatchLoanCoordinator {
                 )
         }
         if case let .lent(epoch) = state, epoch == batch.epoch {
+            if watchBolus.map({ $0.epoch != epoch || $0.sentAt < batch.sentAt }) ?? true {
+                watchBolus = (batch.bolus, epoch, batch.sentAt)
+            }
             ledger.lastBatchAt = now()
         }
         if let at = batch.lastLoopAt, ledger.watchLoop.map({ ($0.epoch, $0.at) < (batch.epoch, at) }) ?? true {
@@ -502,6 +560,10 @@ actor WatchLoanCoordinator {
     private func execute(_ effect: PhoneLoanEffect, event: PhoneLoanEvent) async -> Bool {
         switch effect {
         case let .persist(next):
+            if case .takingBack = state, case .home = next {
+                ledger.takenBackAt = now()
+                saveLedger()
+            }
             do {
                 try store.save(next)
             } catch let saveError {
@@ -527,6 +589,8 @@ actor WatchLoanCoordinator {
                 await pump.endSuperseding()
             }
             if case .takingBack = previous, case .home = next {
+                takeBackRetry?.cancel()
+                takeBackFailures = 0
                 host.didReturnHome()
             }
             if previous.isLent != next.isLent { announceWatchMode() }
@@ -663,6 +727,9 @@ actor WatchLoanCoordinator {
         case let .disarm(alarm):
             setAlarm(alarm, armed: false, anchor: now())
 
+        case .alert(.takeBackPodUnreachable):
+            takeBackFailed()
+
         case let .alert(alert):
             host.alert(alert)
         }
@@ -686,11 +753,26 @@ actor WatchLoanCoordinator {
         case let .lending(epoch, _):
             enqueue(.releaseResult(epoch: epoch, released: false))
         case .takingBack:
-            host.alert(.takeBackPodUnreachable)
+            takeBackFailed()
         default:
             break
         }
         return false
+    }
+
+    /// Nothing doses until the pump answers, so the take-back goes again by itself.
+    private func takeBackFailed() {
+        if takeBackFailures == 0 { host.alert(.takeBackPodUnreachable) }
+        let wait = takeBackRetryWaits[min(takeBackFailures, takeBackRetryWaits.count - 1)]
+        takeBackFailures += 1
+        info(.pump, "The take-back could not reach the pump; trying again in \(Int(wait)) s")
+        takeBackRetry?.cancel()
+        // counts time asleep, so a retry that came due while suspended runs at the next wake
+        takeBackRetry = Task { [weak self] in
+            try? await Task.sleep(until: .now + .seconds(wait), clock: .continuous)
+            guard !Task.isCancelled else { return }
+            await self?.handle(.takeBackRetry)
+        }
     }
 
     private func send(_ message: WatchLoanMessage) {

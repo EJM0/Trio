@@ -619,6 +619,7 @@ import WidgetKit
         }
 
         if isReachable {
+            Task { @MainActor in await WatchLoanRuntime.host?.phoneBecameReachable() }
             forceConditionalWatchStateUpdate()
         }
     }

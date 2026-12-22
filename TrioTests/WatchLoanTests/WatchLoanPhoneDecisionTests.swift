@@ -243,6 +243,22 @@ enum LoanFixture {
         }
     }
 
+    @Test("P47 takingBack + the retry timer: as Take Back again; every other state ignores it") func p47() {
+        for loan in [F.superseding(4), LoanRecord(epoch: 4)] {
+            let takingBack = PhoneLoanState.takingBack(epoch: 5, loan: loan)
+            let (state, effects) = decide(takingBack, .takeBackRetry)
+            #expect(state == takingBack)
+            #expect(effects == [.takeControl(supersedingUntil: loan.supersededUntil)])
+        }
+        for other in [
+            PhoneLoanState.home(epoch: 5, lastLoan: nil), .lending(epoch: 5, requestID: F.requestA), .lent(epoch: 5), .unreadable
+        ] {
+            let (state, effects) = decide(other, .takeBackRetry)
+            #expect(state == other)
+            #expect(effects.isEmpty)
+        }
+    }
+
     @Test("P23 takingBack with an unknown peer + took control: audit over the pod's whole life") func p23() {
         let loan = LoanRecord(epoch: nil)
         let (state, effects) = decide(.takingBack(epoch: 99, loan: loan), .takeControlResult(epoch: 99, succeeded: true))

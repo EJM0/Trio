@@ -45,6 +45,12 @@ extension History {
                 if let bolus = pumpEvent.bolus, bolus.isSMB {
                     text += String(localized: " SMB", comment: "Super Micro Bolus indicator in delete alert")
                 }
+                if pumpEvent.id?.hasPrefix(WatchLoanAudit.auditBolusIDPrefix) == true {
+                    text += "\n\n" + String(
+                        localized: "Your pump really gave this insulin. If you delete it, Trio does not count it anymore and may give you too much insulin.",
+                        comment: "Alert message for deleting insulin the pump delivered that Trio on Watch did not record"
+                    )
+                }
                 return text
             case let .carbs(carbEntry):
                 if carbEntry.fpuID == nil {

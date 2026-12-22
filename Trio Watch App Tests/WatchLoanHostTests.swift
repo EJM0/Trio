@@ -357,12 +357,48 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await host.receiveReadings(Self.readings(now: clock, count: 1, value: value, newestAgo: 10))
     }
 
+    /// The phone stored every batch sent so far.
+    func acknowledgeBatches() async throws {
+        for batch in transport.batches {
+            let ack = try JSONEncoder().encode(WatchLoanRecordAck(epoch: batch.epoch, batchID: batch.batchID))
+            await host.receive([WatchLoanWireKey.recordsAck: ack])
+        }
+    }
+
     deinit {
         try? FileManager.default.removeItem(at: directory)
     }
 }
 
 @Suite("Watch loan host", .serialized) @MainActor struct WatchLoanHostTests {
+    @Test("Every alert of a loan shows and sounds while Trio is open on the watch") func alertsInForeground() async throws {
+        let notifier = FakeNotifier()
+        let alerts = WatchLoanAlerts(notifier: notifier)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        alerts.armNotLooping(after: now, now: now)
+        for alert in [
+            LoanAlert.phoneDidNotAnswer, .startRefused(.busy), .endRefused(.releaseRefused),
+            .stopped(.superseded), .stopped(.foreignSession), .podUnreachable
+        ] {
+            alerts.post(alert)
+        }
+        alerts.apply([.fire(GlucoseAlert(type: .urgentLow), valueMgDL: 50)], units: .mgdL)
+        alerts.postBluetoothBudget()
+        _ = alerts.postBattery(level: 0.05, previousNotice: 0)
+        alerts.postPodUnreachable(phoneReachable: false)
+        alerts.postNotSaved()
+        alerts.postBookedIntent()
+        #expect(notifier.posted.count > 15)
+        for id in notifier.posted {
+            #expect(WatchNotificationHandler.presentation(for: id) == [.banner, .list, .sound], "\(id)")
+        }
+    }
+
+    @Test("Other notifications stay quiet while Trio is open on the watch") func otherNotificationsInForeground() {
+        #expect(WatchNotificationHandler.presentation(for: WatchAlarms.notificationPrefix + "low") == [.banner, .list, .sound])
+        #expect(WatchNotificationHandler.presentation(for: "something.else").isEmpty)
+    }
+
     @Test("Start, adopt, loop on readings with a pump double that never sees a command while not owner") func simulatorLoop() async throws {
         let world = LoanFixture()
         try await world.startLoan()
@@ -449,6 +485,25 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.loop.lastConfirmedCycleAt != confirmedAt)
     }
 
+    @Test("A temp basal the pump didn't confirm keeps the SMB planned with it from going out") func noSMBAfterFailedTemp() async throws {
+        let world = LoanFixture()
+        world.smb = true
+        try await world.startLoan(glucose: 180)
+        world.pump?.commandError = .communication(nil)
+        await world.reading(185)
+        let commands = try #require(world.pump?.commands)
+        #expect(commands.contains { $0.hasPrefix("temp") }, "\(commands)")
+        #expect(!commands.contains { $0.contains("SMB") }, "\(commands)")
+        #expect(world.host.cycleInfo.lastResult?.contains("SMB not sent") == true)
+        #expect(world.host.loop.lastConfirmedCycleAt == nil)
+
+        // the pump answers again: temp basal and SMB go out as planned
+        world.pump?.commandError = nil
+        await world.reading(190)
+        #expect(world.pump?.commands.contains { $0.contains("SMB") } == true)
+        #expect(world.violations.isEmpty)
+    }
+
     private func splitGrant(_ world: LoanFixture) async throws
         -> (grant: WatchLoanMessage, payloads: [[String: Any]], snapshot: WatchLoanSnapshot)?
     {
@@ -486,6 +541,123 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         let next = try #require(world.transport.batches.last?.tddRows)
         #expect(next.count == 1)
         #expect(next.first?.date != firstRows.first?.date)
+    }
+
+    @Test("A long loan's records go in batches WatchConnectivity takes, each acknowledged on its own") func recordBatches() async throws {
+        let world = LoanFixture()
+        let files = world.files
+        try await WatchLoanFiles.io { try Self.checkRecordBatches(files) }
+        withExtendedLifetime(world) {}
+    }
+
+    private nonisolated static func checkRecordBatches(_ files: WatchLoanFiles) throws {
+        let now = Date()
+        let store = WatchLoanRecordStore(files: files)
+        try store.reset(epoch: 1, pulseUnits: 0.05)
+        try store.storeGlucose(LoanFixture.readings(now: now, count: 120, value: 140), newestKnown: nil)
+        try store.storePumpEvents((0 ..< 60).map { index in
+            let date = now.addingTimeInterval(Double(-index) * 600)
+            let dose = DoseEntry(
+                type: .bolus, startDate: date, endDate: date, value: 0.35, unit: .units,
+                decisionId: UUID(), deliveredUnits: 0.35, automatic: true
+            )
+            return NewPumpEvent(date: date, dose: dose, raw: Data("event \(index)".utf8), title: "Bolus")
+        }, replacePendingEvents: false, at: now)
+
+        let batches = try store.nextBatches(epoch: 1, now: now, resend: .none)
+        #expect(batches.count == 4)
+        #expect(batches.reduce(0) { $0 + $1.glucose.count } == 120 && batches.reduce(0) { $0 + $1.pumpEvents.count } == 60)
+        #expect(Set(batches.flatMap { $0.glucose.map(\.id) }).count == 120)
+        for batch in batches { #expect(try batch.encoded().count < 40000, "room for the loop status in 64 KB") }
+        let oldest = batches.map { ($0.glucose.map(\.dateString) + $0.pumpEvents.map(\.date)).min() ?? .distantFuture }
+        #expect(oldest == oldest.sorted(), "the oldest go first")
+
+        // sent once: only the status goes until the phone had time to answer
+        let quiet = try store.nextBatches(epoch: 1, now: now, resend: .stale)
+        #expect(quiet.count == 1 && quiet[0].glucose.isEmpty && quiet[0].pumpEvents.isEmpty)
+
+        // any batch's acknowledgement counts, in any order, also after a relaunch
+        try store.acknowledge(WatchLoanRecordAck(epoch: 1, batchID: batches[3].batchID), now: now)
+        try store.acknowledge(WatchLoanRecordAck(epoch: 1, batchID: batches[1].batchID), now: now)
+        let relaunched = WatchLoanRecordStore(files: files)
+        relaunched.load()
+        #expect(relaunched.hasStaleBatch(at: now.addingTimeInterval(299)) == false)
+        let later = now.addingTimeInterval(300)
+        #expect(relaunched.hasStaleBatch(at: later))
+        #expect(try relaunched.nextBatches(epoch: 1, now: later, resend: .none).count == 1, "nothing more piles up in the queue")
+        let again = try relaunched.nextBatches(epoch: 1, now: later, resend: .stale)
+        #expect(again.dropLast().map(\.batchID) == [batches[0].batchID, batches[2].batchID], "with the same IDs")
+        #expect(again[0].glucose.map(\.id) == batches[0].glucose.map(\.id))
+        #expect(again[0].pumpEvents == batches[0].pumpEvents)
+
+        for id in [batches[0].batchID, batches[2].batchID] {
+            try relaunched.acknowledge(WatchLoanRecordAck(epoch: 1, batchID: id), now: later)
+        }
+        let last = try relaunched.nextBatches(epoch: 1, now: later, resend: .all)
+        #expect(last.count == 1 && last[0].glucose.isEmpty && last[0].pumpEvents.isEmpty)
+    }
+
+    @Test("Records saved by an earlier build load and go again") func recordsFromEarlierBuild() async throws {
+        let world = LoanFixture()
+        let files = world.files
+        let batches = try await WatchLoanFiles.io {
+            var saved = WatchLoanRecordStore.Contents(epoch: 3)
+            saved.glucose = LoanFixture.readings(now: Date(), count: 2, value: 140)
+            try files.save(saved, to: .records)
+            let store = WatchLoanRecordStore(files: files)
+            store.load()
+            #expect(store.snapshot.epoch == 3 && store.snapshot.pending == nil)
+            return try store.nextBatches(epoch: 3, now: Date(), resend: .none)
+        }
+        #expect(batches.first?.glucose.count == 2)
+        withExtendedLifetime(world) {}
+    }
+
+    @Test("A stop sends again all the phone hasn't acknowledged, before the stop itself") func stopSendsEverything() async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        world.transport.isReachable = false
+        await world.reading(160)
+        await world.reading(150)
+        let queued = world.transport.batches
+        #expect(
+            queued.contains { $0.glucose.contains { $0.sgv == 160 } } && queued
+                .contains { $0.glucose.contains { $0.sgv == 150 } }
+        )
+
+        world.transport.isReachable = true
+        let before = world.transport.sent.count
+        await world.host.receive([WatchLoanWireKey.message: try WatchLoanWire.encode(WatchLoanStop(kind: .revoke, epoch: 2))])
+        let sent = Array(world.transport.sent.dropFirst(before))
+        let stopAt = try #require(sent.firstIndex { $0[WatchLoanWireKey.message] != nil })
+        let batches = sent[..<stopAt].compactMap { $0[WatchLoanWireKey.records] as? Data }
+            .compactMap { try? WatchLoanRecordBatch.decode($0) }
+        let values = Set(batches.flatMap { $0.glucose.compactMap(\.sgv) })
+        #expect(values.isSuperset(of: [150, 160]), "\(values)")
+        #expect(Set(queued.filter { !$0.glucose.isEmpty }.map(\.batchID)).isSubset(of: Set(batches.map(\.batchID))))
+    }
+
+    @Test("After the loan, unacknowledged records go again when the phone is in reach, until it has them") func resendsAfterLoan(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        await world.reading(160)
+        await world.host.receive([WatchLoanWireKey.message: try WatchLoanWire.encode(WatchLoanStop(kind: .revoke, epoch: 2))])
+        await world.host.stopAcknowledged()
+        #expect(world.host.state == .idle(epoch: 1))
+
+        var count = world.transport.batches.count
+        await world.host.phoneBecameReachable()
+        #expect(world.transport.batches.count == count, "just sent")
+        world.clock = world.clock.addingTimeInterval(300)
+        await world.host.phoneBecameReachable()
+        #expect(world.transport.batches.dropFirst(count).contains { $0.glucose.contains { $0.sgv == 160 } })
+
+        try await world.acknowledgeBatches()
+        world.clock = world.clock.addingTimeInterval(300)
+        count = world.transport.batches.count
+        await world.host.phoneBecameReachable()
+        #expect(world.transport.batches.count == count, "the phone has everything")
     }
 
     @Test("The phone's drag-to-watch Start: the watch's own checks, then its request") func startAskedByPhone() async throws {
@@ -848,6 +1020,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
 
         pump.statusIsFresh = false
         pump.lastSync = Date().addingTimeInterval(-600)
+        try await world.acknowledgeBatches()
         var count = world.transport.batches.count
         await world.reading(130)
         #expect(world.transport.batches.count == count + 1, "the reading goes although the cycle stopped")
@@ -860,11 +1033,12 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
 
         world.transport.isReachable = true
         pump.statusIsFresh = true
+        try await world.acknowledgeBatches()
         count = world.transport.batches.count
         await world.host.requestBolus(units: 0.5, carbs: 10)
         #expect(world.host.bolus == .done)
-        #expect(world.transport.batches.count == count + 1)
-        #expect(world.transport.batches.last?.carbs.contains { $0.carbs == 10 } == true)
+        #expect(world.transport.batches.count == count + 2, "at the bolus's start and end")
+        #expect(world.transport.batches.dropFirst(count).filter { $0.carbs.contains { $0.carbs == 10 } }.count == 1, "sent once")
 
         count = world.transport.batches.count
         await world.host.suspendInsulin()
@@ -1293,6 +1467,37 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.bolus == .done)
         #expect(world.host.cycleInfo.summary.cycles == cycles + 1, "looped after the bolus")
         #expect(world.host.cycleInfo.lastResult != TrioOnWatchStatus.CycleResult.bolusRunning)
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("A bolus reports its progress to the phone; the phone's cancel stops only that bolus") func phoneCancelsBolus(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 160)
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        pump.bolusDuration = 30
+        let bolus = Task { await world.host.requestBolus(units: 1) }
+        while world.host.bolusDelivery == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let running = try #require(world.host.bolusDelivery)
+        #expect(running.units == 1)
+        #expect(world.transport.batches.last?.bolus == running, "the phone hears of it at the start")
+
+        await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt.addingTimeInterval(-60))))
+        #expect(pump.bolusState != .noBolus, "a cancel for another bolus stops nothing")
+        await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt)))
+        await bolus.value
+        #expect(world.host.bolus == .cancelled)
+        #expect(world.host.bolusDelivery == nil)
+        #expect(world.transport.batches.last?.bolus == nil, "the phone hears it ended")
+        #expect(world.phoneResults.count == 2)
+        guard case .refused = world.phoneResults.first else {
+            Issue.record("a cancel for another bolus was not refused: \(world.phoneResults)")
+            return
+        }
+        #expect(world.phoneResults.last == .done)
         #expect(world.violations.isEmpty)
     }
 

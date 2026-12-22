@@ -303,6 +303,12 @@ import Testing
         #expect(temp.contains("30 min") && !temp.contains("confirm"))
         let unconfirmed = Result.enacted(.init(bolus: 0.3), tempConfirmed: nil, bolusConfirmed: false)
         #expect(unconfirmed.contains("SMB") && unconfirmed.contains("didn't confirm"))
+        let skipped = Result.enacted(
+            .init(tempBasal: .init(unitsPerHour: 0, minutes: 30), bolus: 0.3),
+            tempConfirmed: false,
+            bolusConfirmed: nil
+        )
+        #expect(skipped.contains("SMB not sent"))
         #expect(Result.enacted(.init(heldBack: [.pumpSuspended]), tempConfirmed: nil, bolusConfirmed: nil).contains("suspended"))
         #expect(Result.noPumpStatus(kind: .patch).contains("patch"))
     }
@@ -456,6 +462,11 @@ import Testing
         let away = uncertain.bolusView(units: 1, carbsSaved: true).detail
         uncertain.phoneReachable = true
         #expect(away != uncertain.bolusView(units: 1, carbsSaved: true).detail)
+    }
+
+    @Test("The max IOB question says when the carbs are already saved") func confirmationText() {
+        #expect(TrioOnWatchStatus.confirmationText("Over max IOB.", carbsSaved: false) == "Over max IOB.")
+        #expect(TrioOnWatchStatus.confirmationText("Over max IOB.", carbsSaved: true) == "Over max IOB. Your carbs were saved.")
     }
 
     @MainActor @Test("Bolus amounts round down to the pump increment") func units() {

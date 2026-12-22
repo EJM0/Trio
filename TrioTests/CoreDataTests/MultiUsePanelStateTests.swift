@@ -17,7 +17,8 @@ import Testing
         tidepoolLoginRequired: Bool = false,
         hasUnacknowledgedReleaseNotes: Bool = false,
         dosingMode: DosingMode = .closed,
-        trioOnWatch: Bool = false
+        trioOnWatch: Bool = false,
+        smbHoldEnd: Date? = nil
     ) -> MultiUsePanelState {
         MultiUsePanelState.resolve(
             notificationsDisabled: notificationsDisabled,
@@ -29,8 +30,18 @@ import Testing
             hasUnacknowledgedReleaseNotes: hasUnacknowledgedReleaseNotes,
             dosingMode: dosingMode,
             trioOnWatch: trioOnWatch,
+            smbHoldEnd: smbHoldEnd,
             now: now
         )
+    }
+
+    @Test("Paused SMBs show below the dosing warnings, and only when Trio doses by itself") func testSMBHold() {
+        let end = now.addingTimeInterval(20 * 60)
+        #expect(resolve(lastGlucoseDate: fresh, smbHoldEnd: end) == .smbsOnHold(until: end))
+        #expect(resolve(lastGlucoseDate: fresh, hasUnacknowledgedReleaseNotes: true, smbHoldEnd: end) == .smbsOnHold(until: end))
+        #expect(resolve(lastGlucoseDate: fresh, dosingMode: .open, smbHoldEnd: end) == .stats)
+        #expect(resolve(lastGlucoseDate: stale, smbHoldEnd: end) == .cgmStale)
+        #expect(resolve(lastGlucoseDate: fresh, maxIOB: 0, smbHoldEnd: end) == .maxIOBZero)
     }
 
     @Test("Constrained modes announce themselves even with a non-zero stored Max IOB") func testDosingModeLimited() {

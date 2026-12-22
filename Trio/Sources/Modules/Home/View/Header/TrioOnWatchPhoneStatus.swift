@@ -43,6 +43,10 @@ struct TrioOnWatchPhoneStatus: Equatable {
     var watchAppInstalled = false
     /// The watch's latest loop and pump readings.
     var watchLoopStatus: WatchLoanLoopStatus?
+    /// The manual bolus Apple Watch is giving.
+    var watchBolus: WatchLoanBolusProgress?
+    /// SMBs wait for the watch's last doses after a take-back, until then at the latest.
+    var smbHoldEnd: Date?
 
     /// The loop status's date: the watch's last loop while it doses; none while it starts, hands back or is unknown.
     var loopStatusDate: Date? { phase == .inControl || phase == .noUpdates ? lastLoop : nil }
@@ -417,6 +421,23 @@ struct TrioOnWatchPhoneStatus: Equatable {
         }
     }
 
+    static func notInReachMessage(kind: WatchLoanPumpKind) -> String {
+        kind.text(
+            pod: String(
+                localized: "Your watch is still in control. Hold this iPhone near your pod, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the pod.",
+                comment: "Take Back: this iPhone did not find the pod"
+            ),
+            patch: String(
+                localized: "Your watch is still in control. Hold this iPhone near your patch, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the patch.",
+                comment: "Take Back: this iPhone did not find the patch"
+            ),
+            pump: String(
+                localized: "Your watch is still in control. Hold this iPhone near your pump, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the pump.",
+                comment: "Take Back: this iPhone did not find the pump"
+            )
+        )
+    }
+
     static func takeBackButton(_ context: TakeBackContext) -> String {
         context == .watchReachable
             ? String(localized: "Take Back Anyway", comment: "Take Back confirmation button while the watch is reachable")
@@ -454,6 +475,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         let spans = await coordinator.watchLoopSpans
         if spans != self.spans { self.spans = spans }
         let watchLoopStatus = await coordinator.watchLoopStatus
+        let watchBolus = await coordinator.runningWatchBolus(now: now)
         if !Self.sameCase(next, state) { since = now }
         state = next
         let pump = resolver?.resolve(DeviceDataManager.self).flatMap { WatchLoanPumpAdapter($0.pumpManager) }
@@ -476,6 +498,10 @@ struct TrioOnWatchPhoneStatus: Equatable {
         withPump.podReleasedAtHome = releasedAtHome && pump?.refusesSessions != true
         withPump.watchAppInstalled = session?.isPaired == true && session?.isWatchAppInstalled == true
         withPump.watchLoopStatus = watchLoopStatus
+        withPump.watchBolus = watchBolus
+        if resolver?.resolve(SettingsManager.self)?.preferences.usesSMBs == true {
+            withPump.smbHoldEnd = await coordinator.shownSMBHoldEnd(now: now)
+        }
         if withPump != status { status = withPump }
     }
 
@@ -492,10 +518,11 @@ struct TrioOnWatchPhoneStatus: Equatable {
         return answer
     }
 
-    func takeBack() async {
-        guard let coordinator = resolver?.resolve(WatchLoanCoordinator.self) else { return }
-        await coordinator.takeBack()
+    @discardableResult func takeBack(force: Bool = false) async -> WatchLoanCoordinator.TakeBackResult {
+        guard let coordinator = resolver?.resolve(WatchLoanCoordinator.self) else { return .started }
+        let result = await coordinator.takeBack(force: force)
         await refresh()
+        return result
     }
 
     func usePodOnThisPhone() async {

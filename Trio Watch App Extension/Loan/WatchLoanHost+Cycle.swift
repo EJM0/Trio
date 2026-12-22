@@ -309,7 +309,12 @@ extension WatchLoanHost {
             tempOutcome = await command(.tempBasal(unitsPerHour: temp.unitsPerHour, minutes: temp.minutes))
             confirmed = tempOutcome == .confirmed && confirmed
         }
-        if let units = plan.bolus {
+        // as on the phone: the SMB was sized with this temp basal, so without it none is sent
+        let tempFailed = tempOutcome.map { $0 != .confirmed } ?? false
+        if plan.bolus != nil, tempFailed {
+            WatchLogger.shared.warning(.loop, "SMB not sent: the temp basal before it wasn't confirmed")
+        }
+        if let units = plan.bolus, !tempFailed {
             if tempOutcome == .confirmed { await dropPodLinkBeforeMicroBolus(pump) }
             bolusOutcome = await command(.bolus(units: units, automatic: true))
             confirmed = bolusOutcome == .confirmed && confirmed
@@ -906,24 +911,30 @@ extension WatchLoanHost {
         saveCycleInfo()
     }
 
-    /// Queues what the phone hasn't acknowledged yet.
-    func sendRecords(epoch: Int64) async {
+    /// Queues what wasn't sent yet, and again what a reachable phone left unacknowledged. `everything` before a hand-back
+    /// or stop: sent live, those would overtake batches still queued.
+    func sendRecords(epoch: Int64, everything: Bool = false) async {
         publishChartMarkers()
         do {
             let (records, now) = (records, env.now())
-            var batch = try await WatchLoanFiles.io { try records.nextBatch(epoch: epoch, now: now) }
-            batch.lastLoopAt = cycleInfo.lastConfirmedCycleAt
-            batch.podDeactivatedAt = cycleInfo.podDeactivatedAt
-            batch.boostState = BoostLoanState.export()
-            batch.loopStatus = loopStatusForPhone()
-            batch.smootherState = smootherState
-            let data = try batch.encoded()
-            env.transport.send([WatchLoanWireKey.records: data])
-            batchesSent += 1
-            WatchLogger.shared.info(
-                .connectivity,
-                "Record batch queued: \(batch.pumpEvents.count) pump events, \(batch.glucose.count) readings, \(batch.determinations?.count ?? 0) determinations, \(data.count) bytes"
-            )
+            let resend: WatchLoanRecordStore.Resend = everything ? .all : env.transport.isReachable ? .stale : .none
+            let batches = try await WatchLoanFiles.io { try records.nextBatches(epoch: epoch, now: now, resend: resend) }
+            for (index, var batch) in batches.enumerated() {
+                batch.lastLoopAt = cycleInfo.lastConfirmedCycleAt
+                batch.podDeactivatedAt = cycleInfo.podDeactivatedAt
+                // once per send, on the last batch: the phone takes it if it is newer than its own
+                if index == batches.count - 1 { batch.boostState = BoostLoanState.export() }
+                batch.loopStatus = loopStatusForPhone()
+                batch.smootherState = smootherState
+                batch.bolus = bolusDelivery
+                let data = try batch.encoded()
+                env.transport.send([WatchLoanWireKey.records: data])
+                batchesSent += 1
+                WatchLogger.shared.info(
+                    .connectivity,
+                    "Record batch queued: \(batch.pumpEvents.count) pump events, \(batch.glucose.count) readings, \(batch.determinations?.count ?? 0) determinations, \(data.count) bytes"
+                )
+            }
         } catch {
             WatchLogger.shared.warning(.connectivity, "Record batch not sent", error: error)
         }
@@ -933,5 +944,21 @@ extension WatchLoanHost {
     func sendRecordsIfReachable() async {
         guard case let .holding(epoch) = state, env.transport.isReachable else { return }
         await sendRecords(epoch: epoch)
+    }
+
+    /// After a loan nothing else sends: what the phone hasn't acknowledged goes again once it is in reach.
+    func phoneBecameReachable() async {
+        await serially {
+            switch self.state {
+            case .idle,
+                 .stopped:
+                guard self.records.hasStaleBatch(at: self.env.now()) else { return }
+                await self.sendRecords(epoch: self.records.snapshot.epoch)
+            case .holding,
+                 .requesting,
+                 .returning:
+                return
+            }
+        }
     }
 }

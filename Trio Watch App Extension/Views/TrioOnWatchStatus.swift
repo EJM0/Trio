@@ -98,6 +98,7 @@ struct TrioOnWatchStatus: Equatable {
     /// A bolus the pump is giving right now, manual or an SMB: its start/end window, nil when none runs. Drives the
     /// Cancel Bolus button on the status page while the watch is in control.
     var bolusInProgress: DateInterval?
+    var bolusDelivery: WatchLoanBolusProgress?
     var lastAlert: LoanAlert?
     /// When the phone made the copy Start Without iPhone would use; nil when there is no usable one.
     var copyMadeAt: Date?
@@ -1061,10 +1062,19 @@ extension TrioOnWatchStatus {
         var showsRecentDoses: Bool
     }
 
+    private static func carbsLine(_ saved: Bool) -> String {
+        saved ? " " + String(localized: "Your carbs were saved.", comment: "Watch combo bolus note") : ""
+    }
+
+    /// The carbs are stored before the bolus check, so Cancel keeps them.
+    static func confirmationText(_ reason: String, carbsSaved: Bool) -> String {
+        reason + carbsLine(carbsSaved)
+    }
+
     /// Never says "delivered" before the pump says so (V2-24).
     func bolusView(units: Decimal, carbsSaved: Bool) -> BolusView {
         let amount = TrioOnWatchRules.insulin(units)
-        let carbsLine = carbsSaved ? " " + String(localized: "Your carbs were saved.", comment: "Watch combo bolus note") : ""
+        let carbsLine = Self.carbsLine(carbsSaved)
         switch bolus {
         case .idle,
              .requested:
@@ -1211,7 +1221,12 @@ extension TrioOnWatchStatus {
                     lines.append(String(localized: "The pump didn't confirm the temp basal.", comment: "Watch loop result"))
                 }
             }
-            if let units = plan.bolus {
+            if plan.bolus != nil, tempConfirmed == false, bolusConfirmed == nil {
+                lines.append(String(
+                    localized: "SMB not sent, because the temp basal was not confirmed.",
+                    comment: "Watch loop result"
+                ))
+            } else if let units = plan.bolus {
                 lines.append(String(localized: "SMB \(TrioOnWatchRules.insulin(units)).", comment: "Watch loop result"))
                 if bolusConfirmed == false {
                     lines.append(String(localized: "The pump didn't confirm the SMB.", comment: "Watch loop result"))

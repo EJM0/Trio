@@ -18,6 +18,8 @@ protocol SupersedingDeviceControl: ExclusiveDeviceControl {
     var deliveredUnitsAreFinal: Bool { get }
     /// Forgets a pump a take-back can't reach (dead or removed), with its hand-off, so a new one can start.
     func forgetUnreachableDevice() async
+    /// Whether this phone hears the pump, without connecting to it. Nil when it cannot tell.
+    func isInReach(within limit: TimeInterval) async -> Bool?
 }
 
 typealias LoanablePump = PumpDeliveryOdometer & PumpManagerUI & SupersedingDeviceControl
@@ -27,10 +29,31 @@ extension OmniPumpManager: SupersedingDeviceControl {
     var deliveryEndsAt: Date? { state.podState?.expiresAt }
 
     func forgetUnreachableDevice() async { await forgetDeviceUnreachable() }
+
+    func isInReach(within limit: TimeInterval) async -> Bool? {
+        // the kit keeps these internal, so they come from what it saves
+        let saved = rawState
+        switch saved["podType"] as? UInt8 {
+        case 4:
+            guard let address = (saved["podState"] as? [String: Any])?["address"] as? UInt32 else { return nil }
+            return await PumpReachScan.finds(within: limit) { PumpAdvertisement.isDash($0, address: address) }
+        case 5:
+            guard let controllerID = saved["controllerId"] as? UInt32 else { return nil }
+            return await PumpReachScan.finds(within: limit) { PumpAdvertisement.isOmnipod5($0, controllerID: controllerID) }
+        default:
+            return nil
+        }
+    }
 }
 
 extension MedtrumPumpManager: SupersedingDeviceControl {
     func forgetUnreachableDevice() async { await MainActor.run { forceDeactivatePatch() } }
+
+    func isInReach(within limit: TimeInterval) async -> Bool? {
+        let serial = state.pumpSN
+        guard !serial.isEmpty else { return nil }
+        return await PumpReachScan.finds(within: limit) { PumpAdvertisement.isMedtrum($0, serial: serial) }
+    }
 }
 
 /// Every kit call of a hand-off goes through here, so a kit API change touches this file only.
@@ -111,6 +134,11 @@ final class WatchLoanPumpAdapter {
     /// The watch deactivated the faulted pod and booked its end: forgotten here without booking a discard.
     func forgetDeactivatedElsewhere() async {
         await (manager as? OmniPumpManager)?.forgetDeviceDeactivatedElsewhere()
+    }
+
+    /// The pump advertises between the watch's sessions, whose link stays up for up to 5 s.
+    func isInReach() async -> Bool? {
+        await manager.isInReach(within: 10)
     }
 
     func forgetUnreachable() async {

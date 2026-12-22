@@ -54,6 +54,7 @@ extension WatchLoanHost {
         status.insulinSuspended = loop.pumpSuspended
         status.bolus = bolus
         status.bolusInProgress = bolusWindow()
+        status.bolusDelivery = bolusDelivery
         status.lastAlert = lastAlert
         status.podAlerts = podAlerts
             .filter { $0.value.firesAt <= env.now() }

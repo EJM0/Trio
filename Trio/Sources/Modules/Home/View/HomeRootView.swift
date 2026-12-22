@@ -315,6 +315,20 @@ extension Home {
             .onChange(of: trioOnWatch.status.replacesLoopRing, initial: true) { _, watchHasPump in
                 state.watchHoldsPump = watchHasPump
             }
+            .onChange(of: trioOnWatch.status.watchBolus, initial: true) { _, bolus in
+                state.watchBolus = bolus
+            }
+            .alert(
+                String(localized: "Bolus not cancelled", comment: "Alert title when Apple Watch did not cancel a bolus"),
+                isPresented: Binding(
+                    get: { state.watchBolusCancelFailure != nil },
+                    set: { if !$0 { state.watchBolusCancelFailure = nil } }
+                )
+            ) {
+                Button(String(localized: "OK"), role: .cancel) {}
+            } message: {
+                Text(state.watchBolusCancelFailure ?? "")
+            }
             .sheet(isPresented: $showTrioOnWatch) {
                 #if DEBUG
                     TrioOnWatchSheet(model: trioOnWatch, presents: TrioOnWatchPhoneFixture.current?.dialog)

@@ -5,6 +5,8 @@ import LoopKit
 /// The watch's own notifications while it holds the pump. All at the time-sensitive level: a watch has no critical
 /// alerts, so Silent or a Focus can reduce them to a tap on the wrist.
 final class WatchLoanAlerts {
+    /// Every loan notification's id starts with it: `WatchNotificationHandler` shows those while Trio is open.
+    static let prefix = "trio.loan."
     static let notLoopingPrefix = "trio.loan.notLooping."
     static let glucosePrefix = "trio.loan.glucose."
     static let glucoseCategory = "trio.loan.glucose"

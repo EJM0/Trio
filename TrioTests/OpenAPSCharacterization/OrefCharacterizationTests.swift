@@ -37,7 +37,26 @@ import Testing
         }
     }
 
-    private func runProductionPath(_ scenario: OrefCharacterizationScenario) async throws -> [(String, String)] {
+    @Test("SMBs on hold: the same loop gives a temp basal and no SMB") func microBolusesOnHold() async throws {
+        let scenario = OrefCharacterizationScenarios.build(
+            "closed-loop-baseline",
+            clock: OrefCharacterizationScenarios.makeClock()
+        )
+        func determination(_ allowed: Bool) async throws -> [String: Any] {
+            let stages = try await runProductionPath(scenario, microBolusAllowed: allowed)
+            let json = try #require(stages.first { $0.0 == "determination" }?.1)
+            return try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        }
+        #expect(try await determination(true)["units"] is NSNumber)
+        let held = try await determination(false)
+        #expect(!(held["units"] is NSNumber))
+        #expect(held["rate"] is NSNumber && held["duration"] is NSNumber)
+    }
+
+    private func runProductionPath(
+        _ scenario: OrefCharacterizationScenario,
+        microBolusAllowed: Bool = true
+    ) async throws -> [(String, String)] {
         let stack = try await CoreDataStack.createForTests()
         var contextProvider = { stack.newTaskContext() }
         if scenario.onDiskStore {
@@ -88,7 +107,8 @@ import Testing
             currentTemp: scenario.currentTemp,
             supportedBasalRates: scenario.supportedBasalRates,
             shouldSmoothGlucose: scenario.smoothGlucose,
-            clock: scenario.clock
+            clock: scenario.clock,
+            microBolusAllowed: microBolusAllowed
         )
 
         return [

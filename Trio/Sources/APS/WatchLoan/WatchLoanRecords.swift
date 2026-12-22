@@ -24,6 +24,22 @@ struct WatchLoanAdjustmentChange: Codable, Equatable {
     }
 }
 
+/// A manual bolus the watch is giving, so the phone can show it and cancel it. Shown on the phone, never stored.
+struct WatchLoanBolusProgress: Codable, Equatable {
+    var units: Decimal
+    var delivered: Decimal
+    /// When the pump took it; the phone's cancel names the bolus by this.
+    var startedAt: Date
+
+    var fraction: Decimal { units > 0 ? min(1, delivered / units) : 0 }
+
+    /// The phone stops showing it then, in case the watch's report that it ended never arrived.
+    var shownUntil: Date { startedAt.addingTimeInterval(120 + 60 * NSDecimalNumber(decimal: units).doubleValue) }
+
+    /// The batch clock drops sub-seconds.
+    func isSame(startedAt other: Date) -> Bool { abs(startedAt.timeIntervalSince(other)) < 1 }
+}
+
 /// Records the watch sends while it holds the pump, and after. Merged by sync identifier.
 /// What the watch's latest cycle computed and read from the pump. Shown on the phone, never stored.
 struct WatchLoanLoopStatus: Codable, Equatable {
@@ -109,6 +125,8 @@ struct WatchLoanRecordBatch: Codable {
     var loopStatus: WatchLoanLoopStatus? = nil
     /// The watch's UKF learned state, so the phone continues from it after the loan. Nil when the watch didn't smooth.
     var smootherState: UnscentedKalmanFilter.PersistedState? = nil
+    /// The manual bolus running when the batch was sent; nil when none is.
+    var bolus: WatchLoanBolusProgress? = nil
 
     /// Mutable doses would be purged by the phone driver's next pending report, and a dose without
     /// a sync identifier can't be merged twice safely.

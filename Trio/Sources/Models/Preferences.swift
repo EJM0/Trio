@@ -207,6 +207,11 @@ struct Preferences: JSON, Equatable {
     var boostPostExerciseTarget: Decimal = 144
     var boostPostExerciseScale: Decimal = 0.5
     var boostPostExerciseMinDuration: Decimal = 10
+
+    /// Any setting that lets the loop give SMBs is on.
+    var usesSMBs: Bool {
+        enableSMBAlways || enableSMBWithCOB || enableSMBWithTemptarget || enableSMBAfterCarbs || enableSMB_high_bg
+    }
 }
 
 extension Preferences {

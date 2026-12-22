@@ -145,7 +145,10 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         return snapshot
     }
 
+    var beforeMerge: () async -> Void = {}
+
     func merge(_ batch: WatchLoanRecordBatch) async throws {
+        await beforeMerge()
         for event in batch.storablePumpEvents {
             guard let dose = event.dose, let id = dose.syncIdentifier, !booked.contains(where: { $0.id == id }) else { continue }
             switch dose.type {
@@ -205,7 +208,8 @@ final class FakeLoanHost: WatchLoanPhoneHost {
             ledger: WatchLoanLedger? = nil,
             pumpIdleTimeout: TimeInterval = WatchLoanCoordinator.defaultPumpIdleTimeout,
             treatmentAnswerTimeout: TimeInterval = WatchLoanCoordinator.defaultTreatmentAnswerTimeout,
-            store: WatchLoanStore<PhoneLoanState>? = nil
+            store: WatchLoanStore<PhoneLoanState>? = nil,
+            takeBackRetryWaits: [TimeInterval] = WatchLoanCoordinator.defaultTakeBackRetryWaits
         ) throws {
             host = FakeLoanHost(clock: clock)
             self.store = store ?? WatchLoanStoreTests.temporaryStore()
@@ -219,7 +223,8 @@ final class FakeLoanHost: WatchLoanPhoneHost {
                 ledgerStore: ledgerStore,
                 now: { clock.now },
                 pumpIdleTimeout: pumpIdleTimeout,
-                treatmentAnswerTimeout: treatmentAnswerTimeout
+                treatmentAnswerTimeout: treatmentAnswerTimeout,
+                takeBackRetryWaits: takeBackRetryWaits
             )
         }
 
@@ -683,6 +688,45 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(!rig.double.commands.contains("tempBasal(0.0)"))
     }
 
+    @Test("Take Back: a pump out of reach is tried again until it answers, with one alert") func takeBackRetries() async throws {
+        let rig = try Rig(takeBackRetryWaits: [0.05])
+        try await rig.lend()
+        rig.double.failTempBasal = true
+        await rig.coordinator.takeBack()
+        func tries() -> Int { rig.double.commands.filter { $0.hasPrefix("takeControlSuperseding") }.count }
+        for _ in 0 ..< 500 where tries() < 3 { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(await rig.coordinator.state.epoch == 2)
+        #expect(rig.host.returnedHome == 0)
+        #expect(rig.host.alerts.filter { $0 == .takeBackPodUnreachable }.count == 1)
+        #expect(Set(rig.double.commands.filter { $0.hasPrefix("takeControlSuperseding") }).count == 1, "always the same window")
+
+        rig.double.odometer = 11
+        rig.double.failTempBasal = false
+        for _ in 0 ..< 500 where rig.host.returnedHome == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        guard case .home = await rig.coordinator.state else {
+            Issue.record("not home")
+            return
+        }
+        #expect(rig.host.auditAmounts == [1.0], "booked once, not once per try")
+
+        let count = tries()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        #expect(tries() == count, "no try once the phone has the pump")
+    }
+
+    @Test(
+        "Take Back: a failed read of the delivered total is retried too, also after a relaunch"
+    ) func takeBackRetriesAfterRelaunch(
+    ) async throws {
+        let rig = try Rig(state: .takingBack(epoch: 2, loan: LoanRecord(epoch: 1)), takeBackRetryWaits: [0.05])
+        rig.double.refreshSucceeds = false
+        await rig.coordinator.start()
+        #expect(rig.host.returnedHome == 0)
+        rig.double.refreshSucceeds = true
+        for _ in 0 ..< 200 where rig.host.returnedHome == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(rig.host.returnedHome == 1)
+    }
+
     @Test("Take Back: the undelivered rest of a bolus under way is counted") func takeBackDuringBolus() async throws {
         let rig = try Rig()
         try await rig.lend()
@@ -733,6 +777,80 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(rig.host.auditBookings.isEmpty)
     }
 
+    // MARK: SMBs wait for the watch's last doses
+
+    private static func stop(_ epoch: Int64, released: Bool) throws -> [String: Any] {
+        [WatchLoanWireKey.message: try WatchLoanWire.encode(WatchLoanStop(kind: .stop, epoch: epoch, released: released))]
+    }
+
+    /// What the loop asks: a fresh gate on the same files.
+    private static func smbHoldEnd(_ rig: Rig) -> Date? {
+        WatchLoanGate(store: rig.store, ledgerStore: rig.ledgerStore).smbHoldEnd(at: rig.clock.now)
+    }
+
+    @Test("After Take Back SMBs wait until the watch confirms it stopped") func smbHoldEndsWithStop() async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        #expect(Self.smbHoldEnd(rig) == nil)
+        await rig.coordinator.takeBack()
+        #expect(Self.smbHoldEnd(rig) == rig.clock.now.addingTimeInterval(WatchLoanLedger.smbHoldLimit))
+
+        // stopped, but the pump isn't let go yet: more doses may still settle
+        await rig.coordinator.receive(try Self.stop(1, released: false))
+        #expect(Self.smbHoldEnd(rig) != nil)
+        await rig.coordinator.receive(try Self.stop(1, released: true))
+        #expect(Self.smbHoldEnd(rig) == nil)
+    }
+
+    @Test("The watch's last doses are stored before its stop lets SMBs go again") func smbHoldWaitsForRecords() async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        await rig.coordinator.takeBack()
+        let stored = Flag()
+        rig.host.beforeMerge = {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            #expect(Self.smbHoldEnd(rig) != nil, "still waiting while the doses are being stored")
+            stored.set()
+        }
+        let records = try rig.batch(epoch: 1, doses: [(-3, 0.4)])
+        async let batch: Void = rig.coordinator.receive(records)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await rig.coordinator.receive(try Self.stop(1, released: true))
+        #expect(stored.isSet)
+        #expect(rig.host.booked.contains { $0.amount == 0.4 })
+        #expect(Self.smbHoldEnd(rig) == nil)
+        await batch
+    }
+
+    @Test("A watch that never answers holds SMBs for the limit only, counted from when the phone has the pump") func smbHoldLimit(
+    ) async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        rig.double.failTempBasal = true
+        await rig.coordinator.takeBack()
+        rig.clock.advance(40 * 60)
+        rig.double.failTempBasal = false
+        await rig.coordinator.takeBack()
+        #expect(Self.smbHoldEnd(rig) != nil, "a slow take-back doesn't use up the hold")
+
+        #expect(await rig.coordinator.shownSMBHoldEnd(now: rig.clock.now) == nil, "not shown within a loop")
+        rig.clock.advance(WatchLoanLedger.smbHoldShownAfter)
+        #expect(await rig.coordinator.shownSMBHoldEnd(now: rig.clock.now) == Self.smbHoldEnd(rig))
+        #expect(await rig.relaunched().shownSMBHoldEnd(now: rig.clock.now) == Self.smbHoldEnd(rig), "kept across a relaunch")
+
+        rig.clock.advance(WatchLoanLedger.smbHoldLimit - WatchLoanLedger.smbHoldShownAfter)
+        #expect(Self.smbHoldEnd(rig) == nil)
+        #expect(await rig.coordinator.shownSMBHoldEnd(now: rig.clock.now) == nil)
+    }
+
+    @Test("End on the watch brings the doses first, so SMBs don't wait") func noSMBHoldAfterHandBack() async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        try await rig.receive(F.message(1, .handBack))
+        #expect(rig.host.returnedHome == 1)
+        #expect(Self.smbHoldEnd(rig) == nil)
+    }
+
     // MARK: Foreign sessions (C-1)
 
     @Test(
@@ -759,6 +877,42 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         await rig.coordinator.handle(.foreignPodSession)
         #expect(rig.double.commands.filter { $0.hasPrefix("takeControlSuperseding") }.count == 2)
         #expect(!rig.double.refusesSessions)
+    }
+
+    @Test("Take Back: a pump this phone doesn't hear stays with the watch, unless the user goes on") func takeBackOutOfReach(
+    ) async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        rig.double.inReach = false
+        let (commands, live) = (rig.double.commands, rig.transport.live.count)
+        #expect(await rig.coordinator.takeBack() == .pumpNotInReach)
+        #expect(await rig.coordinator.state == .lent(epoch: 1))
+        #expect(rig.double.commands == commands && rig.transport.live.count == live, "nothing told to the watch or the pump")
+        #expect(rig.host.alerts.isEmpty)
+
+        #expect(await rig.coordinator.takeBack(force: true) == .started)
+        #expect(rig.double.reachChecks == 1)
+        #expect(rig.host.returnedHome == 1)
+    }
+
+    @Test("Take Back: goes on when the phone hears the pump, or cannot tell") func takeBackInReach() async throws {
+        for inReach in [true, nil] as [Bool?] {
+            let rig = try Rig()
+            try await rig.lend()
+            rig.double.inReach = inReach
+            #expect(await rig.coordinator.takeBack() == .started)
+            #expect(rig.host.returnedHome == 1)
+        }
+    }
+
+    @Test("Take Back: a loan that ends while the phone looks isn't reported as out of reach") func endsWhileLooking() async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        rig.double.inReach = false
+        rig.double.whileLooking = { try? await rig.receive(F.message(1, .handBack)) }
+        #expect(await rig.coordinator.takeBack() == .started)
+        #expect(rig.host.returnedHome == 1)
+        #expect(await rig.coordinator.state.epoch == 2)
     }
 
     @Test(
@@ -1113,6 +1267,46 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         batch.loopStatus = WatchLoanLoopStatus(at: F.now, iob: 4)
         await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
         #expect(await rig.coordinator.watchLoopStatus == status)
+    }
+
+    @Test("A batch carries the watch's running bolus for Home; the newest wins, a confirmed cancel hides it") func watchBolus(
+    ) async throws {
+        let rig = try Rig(state: .lent(epoch: 2))
+        var batch = WatchLoanRecordBatch(
+            version: WatchLoanRecordBatch.currentVersion, batchID: UUID(), epoch: 2, sentAt: F.now, pumpEvents: [],
+            runningTemp: nil, carbs: [], deletedCarbIDs: [], glucose: []
+        )
+        let running = WatchLoanBolusProgress(units: 2, delivered: 0.5, startedAt: F.now.addingTimeInterval(-20))
+        batch.bolus = running
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == running)
+        #expect(await rig.coordinator.runningWatchBolus(now: running.shownUntil) == nil, "its end report never came")
+
+        // ended; an earlier batch arriving late doesn't bring it back
+        batch.batchID = UUID()
+        batch.sentAt = F.now.addingTimeInterval(5)
+        batch.bolus = nil
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        batch.batchID = UUID()
+        batch.sentAt = F.now.addingTimeInterval(2)
+        batch.bolus = running
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == nil)
+
+        batch.batchID = UUID()
+        batch.sentAt = F.now.addingTimeInterval(10)
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == running)
+        let cancel = Task { await rig.coordinator.cancelWatchBolus(startedAt: running.startedAt) }
+        while Self.requests(rig.transport).isEmpty {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let request = try #require(Self.requests(rig.transport).first)
+        #expect(request.treatment == .cancelBolus(startedAt: running.startedAt))
+        try await rig.receive(F.message(2, .treatmentResult(requestID: request.requestID, outcome: .done)))
+        #expect(await cancel.value == .answered(.done))
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == nil)
+        #expect(rig.double.commands.isEmpty, "the phone never commands the pump itself")
     }
 
     // MARK: The pump double
