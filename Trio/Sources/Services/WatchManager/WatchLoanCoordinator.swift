@@ -241,14 +241,28 @@ actor WatchLoanCoordinator {
 
     // MARK: - User actions
 
+    enum TakeBackResult: Equatable {
+        case started
+        /// Nothing changed: the watch keeps looping, because this phone could not have taken over.
+        case pumpNotInReach
+    }
+
     /// In `lending`, asks the watch first: if it holds the pump, End on the watch is the safer way.
-    func takeBack() async {
+    /// In `lent`, looks for the pump first unless `force`: a stopped watch and a phone without the pump leave no loop.
+    @discardableResult func takeBack(force: Bool = false) async -> TakeBackResult {
+        if !force, case .lent = state {
+            let inReach = await host.pump?.isInReach()
+            info(.pump, "Take Back: pump in reach of this phone: \(inReach.map { $0 ? "yes" : "no" } ?? "unknown")")
+            // the loan may have ended meanwhile
+            if inReach == false, case .lent = state { return .pumpNotInReach }
+        }
         var answer: WatchLoanState?
         if case let .lending(epoch, _) = state, host.transport?.isReachable == true {
             answer = await queryWatchStatus(epoch: epoch)
         }
         takeBackFailures = 0
         await handle(.takeBackTapped(watchAnswer: answer))
+        return .started
     }
 
     func usePodOnThisPhone() async {

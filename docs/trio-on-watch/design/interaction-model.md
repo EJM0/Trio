@@ -48,7 +48,8 @@ Rules:
 |---|---|---|---|---|
 | 1 | Taps the banner or header pill | P2 sheet | — | — |
 | 2 | Taps "Take Back Pump" | P3 dialog with context text (watch unreachable / watch reachable / start didn't confirm) | — | — |
-| 3 | Taps the destructive action | Banner "Taking back your pump" | — | — |
+| 2a | Confirms | "Looking for your pump…", at most 10 s. Not found: "Cannot Find Your Pump", the watch stays in control, with "Take Back Anyway" | keeps looping | — |
+| 3 | Pump found, or taps the destructive action | Banner "Taking back your pump" | — | — |
 | 4 | — | Pump connected, audit done: back to the normal header; audit notice if unexplained insulin was found | — | phone `.success` |
 | 4a | — | Pod unreachable: "Can't reach your pump" (critical) | — | phone `.error` |
 | 5 | — | — | At next pod contact or message with higher epoch: STOPPED, W2 reason "Your iPhone took back your pump.", notification "Trio on Watch Stopped" | watch `.failure` |

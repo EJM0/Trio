@@ -767,6 +767,42 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(!rig.double.refusesSessions)
     }
 
+    @Test("Take Back: a pump this phone doesn't hear stays with the watch, unless the user goes on") func takeBackOutOfReach(
+    ) async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        rig.double.inReach = false
+        let (commands, live) = (rig.double.commands, rig.transport.live.count)
+        #expect(await rig.coordinator.takeBack() == .pumpNotInReach)
+        #expect(await rig.coordinator.state == .lent(epoch: 1))
+        #expect(rig.double.commands == commands && rig.transport.live.count == live, "nothing told to the watch or the pump")
+        #expect(rig.host.alerts.isEmpty)
+
+        #expect(await rig.coordinator.takeBack(force: true) == .started)
+        #expect(rig.double.reachChecks == 1)
+        #expect(rig.host.returnedHome == 1)
+    }
+
+    @Test("Take Back: goes on when the phone hears the pump, or cannot tell") func takeBackInReach() async throws {
+        for inReach in [true, nil] as [Bool?] {
+            let rig = try Rig()
+            try await rig.lend()
+            rig.double.inReach = inReach
+            #expect(await rig.coordinator.takeBack() == .started)
+            #expect(rig.host.returnedHome == 1)
+        }
+    }
+
+    @Test("Take Back: a loan that ends while the phone looks isn't reported as out of reach") func endsWhileLooking() async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        rig.double.inReach = false
+        rig.double.whileLooking = { try? await rig.receive(F.message(1, .handBack)) }
+        #expect(await rig.coordinator.takeBack() == .started)
+        #expect(rig.host.returnedHome == 1)
+        #expect(await rig.coordinator.state.epoch == 2)
+    }
+
     @Test(
         "Outside the window a foreign session ends the kit's scope, releases the pod and alerts"
     ) func foreignSessionAfterWindow() async throws {

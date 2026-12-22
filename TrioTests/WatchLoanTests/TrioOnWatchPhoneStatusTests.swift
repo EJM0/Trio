@@ -168,6 +168,8 @@ import Testing
         let contexts: [TrioOnWatchPhoneStatus.TakeBackContext] = [.watchReachable, .watchUnreachable, .startUnconfirmed]
         let messages = Set(contexts.map { TrioOnWatchPhoneStatus.takeBackMessage($0) })
         #expect(messages.count == 3)
+        #expect(TrioOnWatchPhoneStatus.notInReachMessage(kind: .pod).contains("near your pod"))
+        #expect(TrioOnWatchPhoneStatus.notInReachMessage(kind: .patch).contains("near your patch"))
         #expect(TrioOnWatchPhoneStatus.takeBackMessage(.watchUnreachable, kind: .patch).contains("patch"))
         for context in contexts {
             let message = TrioOnWatchPhoneStatus.takeBackMessage(context, kind: .pump)

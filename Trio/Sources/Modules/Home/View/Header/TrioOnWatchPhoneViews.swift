@@ -112,6 +112,8 @@ struct TrioOnWatchSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var showingTakeBack = false
+    @State private var isTakingBack = false
+    @State private var showingNotInReach = false
     @State private var showingUsePod = false
     @State private var showingDiscard = false
 
@@ -177,9 +179,19 @@ struct TrioOnWatchSheet: View {
                                 comment: "Trio on Watch sheet: the safer way while the watch is reachable"
                             ))
                         }
-                        Button(String(localized: "Take Back Pump", comment: "Trio on Watch sheet button")) {
+                        Button {
                             showingTakeBack = true
+                        } label: {
+                            if isTakingBack {
+                                HStack(spacing: 8) {
+                                    ProgressView()
+                                    Text(String(localized: "Looking for your pump…", comment: "Trio on Watch sheet: before Take Back"))
+                                }
+                            } else {
+                                Text(String(localized: "Take Back Pump", comment: "Trio on Watch sheet button"))
+                            }
                         }
+                        .disabled(isTakingBack)
                         .confirmationDialog(
                             String(localized: "Take Back Pump", comment: "Take Back confirmation title"),
                             isPresented: $showingTakeBack,
@@ -191,11 +203,26 @@ struct TrioOnWatchSheet: View {
                                 role: context == .watchReachable ? .destructive : nil
                             ) {
                                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                Task { await model.takeBack() }
+                                isTakingBack = true
+                                Task {
+                                    showingNotInReach = await model.takeBack() == .pumpNotInReach
+                                    isTakingBack = false
+                                }
                             }
                             Button(String(localized: "Cancel"), role: .cancel) {}
                         } message: {
                             Text(TrioOnWatchPhoneStatus.takeBackMessage(status.takeBackContext, kind: status.pumpKind))
+                        }
+                        .alert(
+                            String(localized: "Cannot Find Your Pump", comment: "Take Back: this iPhone did not find the pump"),
+                            isPresented: $showingNotInReach
+                        ) {
+                            Button(TrioOnWatchPhoneStatus.takeBackButton(.watchReachable), role: .destructive) {
+                                Task { await model.takeBack(force: true) }
+                            }
+                            Button(String(localized: "Cancel"), role: .cancel) {}
+                        } message: {
+                            Text(TrioOnWatchPhoneStatus.notInReachMessage(kind: status.pumpKind))
                         }
                     }
                 }
