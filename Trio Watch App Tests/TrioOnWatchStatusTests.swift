@@ -419,6 +419,11 @@ import Testing
         #expect(away != uncertain.bolusView(units: 1, carbsSaved: true).detail)
     }
 
+    @Test("The max IOB question says when the carbs are already saved") func confirmationText() {
+        #expect(TrioOnWatchStatus.confirmationText("Over max IOB.", carbsSaved: false) == "Over max IOB.")
+        #expect(TrioOnWatchStatus.confirmationText("Over max IOB.", carbsSaved: true) == "Over max IOB. Your carbs were saved.")
+    }
+
     @MainActor @Test("Bolus amounts round down to the pump increment") func units() {
         #expect(LoanTreatments.units(0.35, increment: 0.05) == Decimal(string: "0.35"))
         #expect(LoanTreatments.units(0.37, increment: 0.05) == Decimal(string: "0.35"))

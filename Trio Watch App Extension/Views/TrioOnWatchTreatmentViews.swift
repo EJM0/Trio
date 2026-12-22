@@ -51,7 +51,7 @@ struct LoanBolusProgressView: View {
         if case let .needsConfirmation(reason) = status.bolus {
             BolusOverrideConfirmationView(
                 amount: request.units,
-                reason: reason,
+                reason: TrioOnWatchStatus.confirmationText(reason, carbsSaved: carbsSaved),
                 confirm: { Task { await actions.confirmBolus() } },
                 cancel: close
             )

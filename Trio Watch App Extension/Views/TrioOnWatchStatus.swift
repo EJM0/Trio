@@ -956,10 +956,19 @@ extension TrioOnWatchStatus {
         var showsRecentDoses: Bool
     }
 
+    private static func carbsLine(_ saved: Bool) -> String {
+        saved ? " " + String(localized: "Your carbs were saved.", comment: "Watch combo bolus note") : ""
+    }
+
+    /// The carbs are stored before the bolus check, so Cancel keeps them.
+    static func confirmationText(_ reason: String, carbsSaved: Bool) -> String {
+        reason + carbsLine(carbsSaved)
+    }
+
     /// Never says "delivered" before the pump says so (V2-24).
     func bolusView(units: Decimal, carbsSaved: Bool) -> BolusView {
         let amount = TrioOnWatchRules.insulin(units)
-        let carbsLine = carbsSaved ? " " + String(localized: "Your carbs were saved.", comment: "Watch combo bolus note") : ""
+        let carbsLine = Self.carbsLine(carbsSaved)
         switch bolus {
         case .idle,
              .requested:
