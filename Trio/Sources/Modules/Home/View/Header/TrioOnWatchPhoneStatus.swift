@@ -45,6 +45,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
     var watchLoopStatus: WatchLoanLoopStatus?
     /// The manual bolus Apple Watch is giving.
     var watchBolus: WatchLoanBolusProgress?
+    /// SMBs wait for the watch's last doses after a take-back, until then at the latest.
+    var smbHoldEnd: Date?
 
     /// The loop status's date: the watch's last loop while it doses; none while it starts, hands back or is unknown.
     var loopStatusDate: Date? { phase == .inControl || phase == .noUpdates ? lastLoop : nil }
@@ -490,6 +492,9 @@ struct TrioOnWatchPhoneStatus: Equatable {
         withPump.watchAppInstalled = session?.isPaired == true && session?.isWatchAppInstalled == true
         withPump.watchLoopStatus = watchLoopStatus
         withPump.watchBolus = watchBolus
+        if resolver?.resolve(SettingsManager.self)?.preferences.usesSMBs == true {
+            withPump.smbHoldEnd = await coordinator.shownSMBHoldEnd(now: now)
+        }
         if withPump != status { status = withPump }
     }
 

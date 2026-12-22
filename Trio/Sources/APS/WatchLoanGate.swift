@@ -6,14 +6,20 @@ import Swinject
 /// closed when the file can't be read. No file means the phone has never lent and always may.
 final class WatchLoanGate {
     private let store: WatchLoanStore<PhoneLoanState>
+    private let ledgerStore: WatchLoanStore<WatchLoanLedger>
     // lazy to avoid a cycle: TrioAlertManager checks the gate itself
     private let resolver: Resolver?
     private let alertLock = NSLock()
     private var didAlertUnreadable = false
 
-    init(resolver: Resolver? = nil, store: WatchLoanStore<PhoneLoanState> = .phone) {
+    init(
+        resolver: Resolver? = nil,
+        store: WatchLoanStore<PhoneLoanState> = .phone,
+        ledgerStore: WatchLoanStore<WatchLoanLedger> = .ledger
+    ) {
         self.resolver = resolver
         self.store = store
+        self.ledgerStore = ledgerStore
     }
 
     var phoneState: PhoneLoanState {
@@ -27,6 +33,12 @@ final class WatchLoanGate {
     }
 
     var phoneMayCommandPump: Bool { phoneState.mayCommandPump }
+
+    /// Set while SMBs wait for the watch's last doses after a Take Back: when that ends at the latest.
+    func smbHoldEnd(at now: Date) -> Date? {
+        let ledger = (try? ledgerStore.load().get()) ?? WatchLoanLedger()
+        return ledger.smbHold(in: phoneState, at: now)?.end
+    }
 
     func permits(_ action: String, userInitiated: Bool = false) -> Bool {
         refusal(action, userInitiated: userInitiated) == nil

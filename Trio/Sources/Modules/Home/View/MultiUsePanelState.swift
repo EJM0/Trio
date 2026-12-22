@@ -6,6 +6,8 @@ enum MultiUsePanelState: Equatable {
     case pumpTimeMismatch
     case cgmStale
     case maxIOBZero
+    /// SMBs wait for Apple Watch's last doses, until the date at the latest.
+    case smbsOnHold(until: Date)
     case mealTimeReminderCountdown(PendingMealTimeReminder)
     case tidepoolLoginRequired
     case whatsNew
@@ -26,6 +28,7 @@ enum MultiUsePanelState: Equatable {
         hasUnacknowledgedReleaseNotes: Bool,
         dosingMode: DosingMode,
         trioOnWatch: Bool = false,
+        smbHoldEnd: Date? = nil,
         now: Date
     ) -> MultiUsePanelState {
         // Without notifications the reminder itself may never arrive (pre-iOS 26 path), so this stays on top.
@@ -42,6 +45,7 @@ enum MultiUsePanelState: Equatable {
             return .dosingModeLimited(dosingMode)
         }
         if maxIOB <= 0 { return .maxIOBZero }
+        if let smbHoldEnd, dosingMode.automation != .off { return .smbsOnHold(until: smbHoldEnd) }
         // Uploads only, so it yields to every dosing-related warning above.
         if tidepoolLoginRequired { return .tidepoolLoginRequired }
         // Informational, so it yields to every warning above but still displaces the stats.

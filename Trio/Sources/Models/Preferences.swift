@@ -53,6 +53,11 @@ struct Preferences: JSON, Equatable {
     var enableSMB_high_bg_target: Decimal = 110
     var threshold_setting: Decimal = 60
     var updateInterval: Decimal = 20
+
+    /// Any setting that lets the loop give SMBs is on.
+    var usesSMBs: Bool {
+        enableSMBAlways || enableSMBWithCOB || enableSMBWithTemptarget || enableSMBAfterCarbs || enableSMB_high_bg
+    }
 }
 
 extension Preferences {

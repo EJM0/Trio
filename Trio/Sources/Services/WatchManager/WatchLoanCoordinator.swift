@@ -82,6 +82,11 @@ struct WatchLoanLedger: Codable, Equatable {
         var status: WatchLoanLoopStatus
     }
 
+    /// SMBs wait after a Take Back until the watch confirms it stopped, which its last doses come before. Never longer.
+    static let smbHoldLimit: TimeInterval = 30 * 60
+    /// Home shows a hold once it outlasts a loop.
+    static let smbHoldShownAfter: TimeInterval = 5 * 60
+
     static let keptAudits = 20
     static let keptReplacedBookings = 512
 
@@ -96,6 +101,16 @@ struct WatchLoanLedger: Codable, Equatable {
     var replacedBookings: [String]?
     /// The kit's latest foreign-session time this phone has handled, saved after the audit it caused.
     var lastForeignSessionHandled: Date?
+    /// When the phone last had the pump again after a Take Back.
+    var takenBackAt: Date?
+
+    /// The time SMBs wait in: from the Take Back until the watch confirms it stopped, at most `smbHoldLimit`.
+    func smbHold(in state: PhoneLoanState, at now: Date) -> DateInterval? {
+        guard case let .home(_, loan?) = state, loan.isSuperseding(at: now), let start = takenBackAt ?? loan.takenAt
+        else { return nil }
+        let hold = DateInterval(start: start, duration: Self.smbHoldLimit)
+        return now < hold.end ? hold : nil
+    }
 
     mutating func save(_ audit: Audit) {
         audits.removeAll { $0.epoch == audit.epoch && $0.start == audit.start }
@@ -310,6 +325,8 @@ actor WatchLoanCoordinator {
         guard let data = payload[WatchLoanWireKey.message] as? Data else { return }
         switch WatchLoanWire.decode(data) {
         case let .stop(stop):
+            // the watch's last doses are stored before its stop lets SMBs go again
+            await recordsChain?.value
             await handle(.receivedStop(stop))
         case let .message(envelope):
             guard !ledger.inbox.seen.contains(envelope.messageID) else {
@@ -499,6 +516,10 @@ actor WatchLoanCoordinator {
     private func execute(_ effect: PhoneLoanEffect, event: PhoneLoanEvent) async -> Bool {
         switch effect {
         case let .persist(next):
+            if case .takingBack = state, case .home = next {
+                ledger.takenBackAt = now()
+                saveLedger()
+            }
             do {
                 try store.save(next)
             } catch let saveError {

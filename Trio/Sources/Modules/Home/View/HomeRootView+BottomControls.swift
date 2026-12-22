@@ -697,6 +697,7 @@ extension Home.RootView {
             hasUnacknowledgedReleaseNotes: releaseNotesService.hasUnacknowledgedNotes,
             dosingMode: state.dosingMode,
             trioOnWatch: trioOnWatch.status.showsPill,
+            smbHoldEnd: trioOnWatch.status.smbHoldEnd,
             now: state.timerDate
         )
     }
@@ -789,6 +790,18 @@ extension Home.RootView {
                 tint: .orange
             ) {
                 openMaxIOBSetting()
+            }
+        case let .smbsOnHold(until):
+            panelBanner(
+                systemImage: "applewatch",
+                title: String(localized: "SMBs Are Paused", comment: "Home panel title after taking the pump back from the watch"),
+                subtitle: String(
+                    localized: "Waiting for your watch, until \(until.formatted(date: .omitted, time: .shortened)) at most.",
+                    comment: "Home panel subtitle; the placeholder is a time of day"
+                ),
+                tint: .orange
+            ) {
+                state.isLoopStatusPresented = true
             }
         case .tidepoolLoginRequired:
             panelBanner(

@@ -210,6 +210,7 @@ final class OpenAPS {
         supportedBasalRates: [Decimal],
         shouldSmoothGlucose: Bool,
         clock: Date = Date(),
+        microBolusAllowed: Bool = true,
         simulatedCarbsAmount: Decimal? = nil,
         simulatedBolusAmount: Decimal? = nil,
         simulatedCarbsDate: Date? = nil,
@@ -305,7 +306,7 @@ final class OpenAPS {
             meal: meal,
             preferences: preferences,
             hasSufficientTDD: hasSufficientTdd,
-            microBolusAllowed: true,
+            microBolusAllowed: microBolusAllowed,
             trioCustomOrefVariables: trioCustomOrefVariables,
             currentTime: now(),
             timeZone: TimeZone.current
