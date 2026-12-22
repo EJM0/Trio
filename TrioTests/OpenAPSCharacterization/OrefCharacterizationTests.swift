@@ -38,7 +38,10 @@ import Testing
     }
 
     @Test("SMBs on hold: the same loop gives a temp basal and no SMB") func microBolusesOnHold() async throws {
-        let scenario = OrefCharacterizationScenarios.build("closed-loop-baseline", clock: OrefCharacterizationScenarios.makeClock())
+        let scenario = OrefCharacterizationScenarios.build(
+            "closed-loop-baseline",
+            clock: OrefCharacterizationScenarios.makeClock()
+        )
         func determination(_ allowed: Bool) async throws -> [String: Any] {
             let stages = try await runProductionPath(scenario, microBolusAllowed: allowed)
             let json = try #require(stages.first { $0.0 == "determination" }?.1)

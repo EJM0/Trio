@@ -185,7 +185,10 @@ struct TrioOnWatchSheet: View {
                             if isTakingBack {
                                 HStack(spacing: 8) {
                                     ProgressView()
-                                    Text(String(localized: "Looking for your pump…", comment: "Trio on Watch sheet: before Take Back"))
+                                    Text(String(
+                                        localized: "Looking for your pump…",
+                                        comment: "Trio on Watch sheet: before Take Back"
+                                    ))
                                 }
                             } else {
                                 Text(String(localized: "Take Back Pump", comment: "Trio on Watch sheet button"))

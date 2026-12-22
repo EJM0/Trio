@@ -83,7 +83,7 @@ struct LoanBolusProgressView: View {
                         localized: "\(TrioOnWatchRules.insulin(delivery.delivered)) of \(TrioOnWatchRules.insulin(delivery.units))",
                         comment: "Watch bolus progress: delivered of total, each with its unit"
                     ))
-                    .font(.footnote.monospacedDigit())
+                        .font(.footnote.monospacedDigit())
                 }
 
                 if view.showsCancel {

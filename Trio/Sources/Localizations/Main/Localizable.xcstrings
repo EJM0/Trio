@@ -7974,6 +7974,136 @@
         }
       }
     },
+    "/ 100 · Zone %@" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ 100 · Zóna %@"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ 100 · Sone %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "/ 100 · Zone %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ 100 · 區域 %@"
+          }
+        }
+      }
+    },
     "%" : {
       "comment" : "Percentage symbol",
       "extractionState" : "stale",
@@ -8233,136 +8363,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%.0f%%"
-          }
-        }
-      }
-    },
-    "/ 100 · Zone %@" : {
-      "localizations" : {
-        "bg" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "/ 100 · Zóna %@"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "nb-NO" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "/ 100 · Sone %@"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "/ 100 · Zone %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "/ 100 · 區域 %@"
           }
         }
       }
@@ -13184,6 +13184,17 @@
     },
     "%@ Nothing was saved or given. To go ahead anyway, use your watch." : {
       "comment" : "Refusal of a bolus from iPhone; the value is the low-glucose warning"
+    },
+    "%@ of %@" : {
+      "comment" : "Watch bolus progress: delivered of total, each with its unit",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
     },
     "%@ protein" : {
       "comment" : "Accessibility: treatments face",
@@ -79434,6 +79445,9 @@
         }
       }
     },
+    "Bolus not cancelled" : {
+      "comment" : "Alert title when Apple Watch did not cancel a bolus"
+    },
     "Bolus not confirmed" : {
       "comment" : "Watch bolus state"
     },
@@ -85441,6 +85455,9 @@
           }
         }
       }
+    },
+    "Cannot Find Your Pump" : {
+      "comment" : "Take Back: this iPhone did not find the pump"
     },
     "Cannot Reach Your Pump" : {
       "comment" : "Home banner title"
@@ -175124,28 +175141,6 @@
         }
       }
     },
-    "Glucose %@ %@" : {
-      "comment" : "Watch glucose alarm body",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Glucose %1$@ %2$@"
-          }
-        }
-      }
-    },
-    "Glucose %@ %@, %@%@" : {
-      "comment" : "Watch accessibility: glucose, unit, optional delta, reading age",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Glucose %1$@ %2$@, %3$@%4$@"
-          }
-        }
-      }
-    },
     "Glucose (%@)" : {
       "localizations" : {
         "bg" : {
@@ -175272,6 +175267,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "血糖 (%@)"
+          }
+        }
+      }
+    },
+    "Glucose %@ %@" : {
+      "comment" : "Watch glucose alarm body",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Glucose %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "Glucose %@ %@, %@%@" : {
+      "comment" : "Watch accessibility: glucose, unit, optional delta, reading age",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Glucose %1$@ %2$@, %3$@%4$@"
           }
         }
       }
@@ -202060,10 +202077,6 @@
         }
       }
     },
-    "Insulin Added to History" : {
-      "comment" : "Title of an alert that appears when the user's pod or patch delivered more insulin than the watch recorded.",
-      "isCommentAutoGenerated" : true
-    },
     "Insulin & Looping" : {
       "localizations" : {
         "bg" : {
@@ -202193,6 +202206,10 @@
           }
         }
       }
+    },
+    "Insulin Added to History" : {
+      "comment" : "Title of an alert that appears when the user's pod or patch delivered more insulin than the watch recorded.",
+      "isCommentAutoGenerated" : true
     },
     "Insulin Chart Type" : {
       "localizations" : {
@@ -220998,6 +221015,9 @@
           }
         }
       }
+    },
+    "Looking for your pump…" : {
+      "comment" : "Trio on Watch sheet: before Take Back"
     },
     "Loop" : {
       "comment" : "Watch loop page tile\nWatch loop page: last cycle sheet title\nWatch status row title",
@@ -328577,6 +328597,9 @@
         }
       }
     },
+    "SMB not sent, because the temp basal was not confirmed." : {
+      "comment" : "Watch loop result"
+    },
     "SMB Ratio" : {
       "localizations" : {
         "bg" : {
@@ -328966,6 +328989,9 @@
           }
         }
       }
+    },
+    "SMBs Are Paused" : {
+      "comment" : "Home panel title after taking the pump back from the watch"
     },
     "SMBs Off%@" : {
       "localizations" : {
@@ -348699,6 +348725,9 @@
         }
       }
     },
+    "That bolus is no longer running on Apple Watch. Nothing was done." : {
+      "comment" : "Refusal of a bolus cancel from iPhone during Trio on Watch"
+    },
     "The active Nightscout profile %@ can not be imported: %@" : {
       "localizations" : {
         "bg" : {
@@ -356164,6 +356193,9 @@
     },
     "The pump did not confirm. Check recent doses on your watch before trying again." : {
       "comment" : "Trio on Watch: the pump did not confirm a request from iPhone"
+    },
+    "The pump did not stop the bolus. It may still be running. Check your watch." : {
+      "comment" : "Refusal of a bolus cancel from iPhone during Trio on Watch"
     },
     "The pump didn't confirm the SMB." : {
       "comment" : "Watch loop result"
@@ -371433,6 +371465,266 @@
         }
       }
     },
+    "Time in Ranges" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Čas v jednotlivých rozmezích"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeit im Zielbereich"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps dans les cibles"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tid i målområde"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czas w zakreach"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in Ranges"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各範圍內時間"
+          }
+        }
+      }
+    },
+    "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period." : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Čas v jednotlivých rozmezích vychází z mezinárodně dohodnutých hranic nezávisle na nastavení tvých cílů. Poslední řádek uvádí úzké cílové rozmezí. Bazál se vypočítá odečtením bolusů od průměrné celkové denní dávky inzulinu TDD. Nastavení léčby odpovídá aktuálním plánům, nikoli plánům používaným během celého sledovaného období."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Zeit in den Zielbereichen basiert auf den international anerkannten Grenzwerten, unabhängig von deinen Zielwerten; die letzte Zeile gibt deinen engen Zielbereich an. Die Basalrate entspricht dem Durchschnitt der TDD abzüglich der Bolusse. Bei den Therapieeinstellungen handelt es sich um die aktuellen Zeitpläne, nicht um diejenigen, die während des gesamten Zeitraums verwendet wurden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les temps dans les plages reposent sur les seuils du consensus international, indépendamment de vos cibles ; la dernière ligne correspond à votre plage cible étroite (TITR). Le basal est la dose totale quotidienne (TDD) moyenne moins les bolus. Les réglages de thérapie sont les programmations actuelles, et non celles en vigueur sur l'ensemble de la période."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tid innenfor målområde benytter internasjonale konsensusgrenser, uavhengig av dine egne målverdier; den nederste raden viser ditt snevre målområde. Basal er gjennomsnittlig total døgndose (TDD) minus bolusdoser. Behandlingsinnstillingene er de gjeldende oppsettene, ikke nødvendigvis de som var i bruk gjennom hele perioden."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czas w zakresach opiera się na międzynarodowych progach konsensusu, niezależnie od ustawień docelowych; ostatni wiersz to Twój wąski zakres. Dawka bazowa to średnia DDI pomniejszona o bolusy. Ustawienia terapii to aktualne harmonogramy, a nie te używane w całym okresie."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各範圍內時間採用國際共識門檻，與您的目標設定無關；最後一列是您的較窄範圍。基礎胰島素量為平均總每日劑量扣除注射量。治療設定採用目前的排程，而非整段期間內使用的設定。"
+          }
+        }
+      }
+    },
     "Time in Tight Range (TITR)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -371691,266 +371983,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "緊密範圍時間 (TITR)："
-          }
-        }
-      }
-    },
-    "Time in Ranges" : {
-      "localizations" : {
-        "bg" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Čas v jednotlivých rozmezích"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeit im Zielbereich"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Temps dans les cibles"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "nb-NO" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tid i målområde"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Czas w zakreach"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in Ranges"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "各範圍內時間"
-          }
-        }
-      }
-    },
-    "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period." : {
-      "localizations" : {
-        "bg" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Čas v jednotlivých rozmezích vychází z mezinárodně dohodnutých hranic nezávisle na nastavení tvých cílů. Poslední řádek uvádí úzké cílové rozmezí. Bazál se vypočítá odečtením bolusů od průměrné celkové denní dávky inzulinu TDD. Nastavení léčby odpovídá aktuálním plánům, nikoli plánům používaným během celého sledovaného období."
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Zeit in den Zielbereichen basiert auf den international anerkannten Grenzwerten, unabhängig von deinen Zielwerten; die letzte Zeile gibt deinen engen Zielbereich an. Die Basalrate entspricht dem Durchschnitt der TDD abzüglich der Bolusse. Bei den Therapieeinstellungen handelt es sich um die aktuellen Zeitpläne, nicht um diejenigen, die während des gesamten Zeitraums verwendet wurden."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les temps dans les plages reposent sur les seuils du consensus international, indépendamment de vos cibles ; la dernière ligne correspond à votre plage cible étroite (TITR). Le basal est la dose totale quotidienne (TDD) moyenne moins les bolus. Les réglages de thérapie sont les programmations actuelles, et non celles en vigueur sur l'ensemble de la période."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "nb-NO" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tid innenfor målområde benytter internasjonale konsensusgrenser, uavhengig av dine egne målverdier; den nederste raden viser ditt snevre målområde. Basal er gjennomsnittlig total døgndose (TDD) minus bolusdoser. Behandlingsinnstillingene er de gjeldende oppsettene, ikke nødvendigvis de som var i bruk gjennom hele perioden."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Czas w zakresach opiera się na międzynarodowych progach konsensusu, niezależnie od ustawień docelowych; ostatni wiersz to Twój wąski zakres. Dawka bazowa to średnia DDI pomniejszona o bolusy. Ustawienia terapii to aktualne harmonogramy, a nie te używane w całym okresie."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Time in ranges uses the international consensus thresholds, independent of your target settings; the last row is your tight range. Basal is the average TDD minus boluses. Therapy settings are the current schedules, not the ones in use during the whole period."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "各範圍內時間採用國際共識門檻，與您的目標設定無關；最後一列是您的較窄範圍。基礎胰島素量為平均總每日劑量扣除注射量。治療設定採用目前的排程，而非整段期間內使用的設定。"
           }
         }
       }
@@ -404848,6 +404880,9 @@
     "Waiting for your watch" : {
       "comment" : "Drag-to-watch Start: no confirmation yet"
     },
+    "Waiting for your watch, until %@ at most." : {
+      "comment" : "Home panel subtitle; the placeholder is a time of day"
+    },
     "Waiting for your watch's first sensor reading…" : {
       "comment" : "Watch Start, before the first reading"
     },
@@ -420613,6 +420648,9 @@
     "Your pump keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal." : {
       "comment" : "Trio on Watch sheet: what the pump does while nothing loops"
     },
+    "Your pump really gave this insulin. If you delete it, Trio does not count it anymore and may give you too much insulin." : {
+      "comment" : "Alert message for deleting insulin the pump delivered that Trio on Watch did not record"
+    },
     "Your pump reports %@ finished." : {
       "comment" : "Watch bolus state detail when the pump reports the bolus done"
     },
@@ -421101,6 +421139,15 @@
     },
     "Your watch is not giving insulin. Your pump keeps the last temp basal until it ends, at most 2 hours, then runs your scheduled basal." : {
       "comment" : "Watch: what the pump does while nothing loops"
+    },
+    "Your watch is still in control. Hold this iPhone near your patch, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the patch." : {
+      "comment" : "Take Back: this iPhone did not find the patch"
+    },
+    "Your watch is still in control. Hold this iPhone near your pod, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the pod." : {
+      "comment" : "Take Back: this iPhone did not find the pod"
+    },
+    "Your watch is still in control. Hold this iPhone near your pump, close Trio on your watch and try again. If you take back anyway, nothing adjusts your insulin until this iPhone finds the pump." : {
+      "comment" : "Take Back: this iPhone did not find the pump"
     },
     "Your watch is still running Trio on Watch. Ending it on your watch is safer because your history comes back first. Take back anyway?" : {
       "comment" : "Take Back confirmation while the watch is reachable"

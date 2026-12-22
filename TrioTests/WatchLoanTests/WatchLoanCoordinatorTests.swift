@@ -604,7 +604,9 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(tries() == count, "no try once the phone has the pump")
     }
 
-    @Test("Take Back: a failed read of the delivered total is retried too, also after a relaunch") func takeBackRetriesAfterRelaunch(
+    @Test(
+        "Take Back: a failed read of the delivered total is retried too, also after a relaunch"
+    ) func takeBackRetriesAfterRelaunch(
     ) async throws {
         let rig = try Rig(state: .takingBack(epoch: 2, loan: LoanRecord(epoch: 1)), takeBackRetryWaits: [0.05])
         rig.double.refreshSucceeds = false

@@ -251,7 +251,13 @@ final class WatchLoanRecordStore {
             .map { (tddKey($0), $0.date ?? .distantPast) }
     }
 
-    private static func batch(_ id: UUID, keys: Set<String>, of contents: Contents, epoch: Int64, now: Date) -> WatchLoanRecordBatch {
+    private static func batch(
+        _ id: UUID,
+        keys: Set<String>,
+        of contents: Contents,
+        epoch: Int64,
+        now: Date
+    ) -> WatchLoanRecordBatch {
         WatchLoanRecordBatch(
             version: WatchLoanRecordBatch.currentVersion,
             batchID: id,

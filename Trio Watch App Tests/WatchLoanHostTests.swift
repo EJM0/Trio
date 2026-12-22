@@ -577,7 +577,10 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.reading(160)
         await world.reading(150)
         let queued = world.transport.batches
-        #expect(queued.contains { $0.glucose.contains { $0.sgv == 160 } } && queued.contains { $0.glucose.contains { $0.sgv == 150 } })
+        #expect(
+            queued.contains { $0.glucose.contains { $0.sgv == 160 } } && queued
+                .contains { $0.glucose.contains { $0.sgv == 150 } }
+        )
 
         world.transport.isReachable = true
         let before = world.transport.sent.count
