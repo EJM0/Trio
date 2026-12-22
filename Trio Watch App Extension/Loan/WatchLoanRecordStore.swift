@@ -44,8 +44,8 @@ final class WatchLoanRecordStore {
     static let resendAfter: TimeInterval = 5 * 60
     /// Records per batch. WatchConnectivity refuses a payload over 64 KB, which one batch of a long loan would exceed.
     static let batchSize = 50
-    /// Determinations per batch: each carries its forecasts, Boost log line and devicestatus, several KB.
-    static let determinationsPerBatch = 3
+    /// A determination counts as this many records: one the watch couldn't upload carries its devicestatus, about 20 KB.
+    static let determinationWeight = 30
 
     private let files: WatchLoanFiles
     private let lock = NSLock()
@@ -369,15 +369,15 @@ final class WatchLoanRecordStore {
     /// unsent, for the running temp and the loop status.
     private static func chunks(_ keys: [String]) -> [[String]] {
         var chunks: [[String]] = [[]]
-        var determinations = 0
+        var filled = 0
         for key in keys {
-            let isDetermination = key.hasPrefix(determinationPrefix)
-            if chunks[chunks.count - 1].count >= batchSize || (isDetermination && determinations >= determinationsPerBatch) {
+            let weight = key.hasPrefix(determinationPrefix) ? determinationWeight : 1
+            if filled + weight > batchSize {
                 chunks.append([])
-                determinations = 0
+                filled = 0
             }
             chunks[chunks.count - 1].append(key)
-            if isDetermination { determinations += 1 }
+            filled += weight
         }
         return chunks
     }

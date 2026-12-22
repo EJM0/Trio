@@ -554,7 +554,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         let now = Date()
         let store = WatchLoanRecordStore(files: files)
         try store.reset(epoch: 1, pulseUnits: 0.05)
-        try store.storeGlucose(LoanFixture.readings(now: now, count: 120, value: 140), newestKnown: nil)
+        try store.storeGlucose(LoanFixture.readings(now: now, count: 120, value: 140), known: [])
         try store.storePumpEvents((0 ..< 60).map { index in
             let date = now.addingTimeInterval(Double(-index) * 600)
             let dose = DoseEntry(

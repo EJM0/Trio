@@ -33,9 +33,11 @@ extension OmniPumpManager: SupersedingDeviceControl {
     func isInReach(within limit: TimeInterval) async -> Bool? {
         // the kit keeps these internal, so they come from what it saves
         let saved = rawState
+        // no pod, as after the watch deactivated a faulted one: nothing to find, and an Omnipod 5 controller ID stays
+        guard let pod = saved["podState"] as? [String: Any] else { return nil }
         switch saved["podType"] as? UInt8 {
         case 4:
-            guard let address = (saved["podState"] as? [String: Any])?["address"] as? UInt32 else { return nil }
+            guard let address = pod["address"] as? UInt32 else { return nil }
             return await PumpReachScan.finds(within: limit) { PumpAdvertisement.isDash($0, address: address) }
         case 5:
             guard let controllerID = saved["controllerId"] as? UInt32 else { return nil }

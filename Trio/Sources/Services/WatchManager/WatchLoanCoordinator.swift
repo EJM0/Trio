@@ -271,9 +271,8 @@ actor WatchLoanCoordinator {
 
     /// In `lending`, asks the watch first: if it holds the pump, End on the watch is the safer way.
     /// In `lent`, looks for the pump first unless `force`: a stopped watch and a phone without the pump leave no loop.
-    /// Not after the watch deactivated the faulted pod: a deactivated pod sends nothing to find.
     @discardableResult func takeBack(force: Bool = false) async -> TakeBackResult {
-        if !force, case let .lent(epoch) = state, podDeactivatedInLoan != epoch {
+        if !force, case .lent = state {
             let inReach = await host.pump?.isInReach()
             info(.pump, "Take Back: pump in reach of this phone: \(inReach.map { $0 ? "yes" : "no" } ?? "unknown")")
             // the loan may have ended meanwhile
