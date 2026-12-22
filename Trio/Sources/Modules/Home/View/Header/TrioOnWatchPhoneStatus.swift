@@ -669,6 +669,11 @@ enum TrioOnWatchPhoneStart {
                 localized: "Turn on Read on Apple Watch in your CGM's settings, then try again.",
                 comment: "Drag-to-watch Start refusal: the CGM's Read on Apple Watch setting is off"
             )
+        case .sensorNotPaired:
+            return String(
+                localized: "Pair your watch with your sensor first. A Dexcom G7 needs its code saved in Trio on your iPhone. Then keep Trio open on your watch.",
+                comment: "Drag-to-watch Start refusal: the watch has not paired with the sensor yet"
+            )
         case .pumpScreenOpen:
             return String(localized: "Close the pump screen and try again.", comment: "Drag-to-watch Start refusal")
         case .bolusRunning:

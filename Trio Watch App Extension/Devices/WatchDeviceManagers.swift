@@ -23,6 +23,8 @@ protocol WatchReadableCGM: CGMManager & DeviceConfigurationSharing {
     static func watchLinkIsUp(afterLog message: String) -> Bool?
     /// The next connection pairs, which needs Trio in front.
     var watchNeedsPairing: Bool { get }
+    /// This watch has paired with the sensor, so it can read it without the user.
+    var watchIsPaired: Bool { get }
     /// Lets the kit start a pairing, which Trio on Watch allows only in front; a kit without that gate ignores it.
     func setWatchPairingAllowed(_ allowed: Bool)
     /// Whether two of the phone's exports name the same sensor: only then may the watch keep its manager, and with
@@ -53,7 +55,8 @@ func watchCGMManager(rawValue: [String: Any]) -> (any WatchReadableCGM)? {
 
 extension G7CGMManager: WatchReadableCGM {
     var watchSensorStateText: String? {
-        if needsCodeForSensor != nil { return String(localized: "Sensor code needed") }
+        // without a key or a code the kit never connects, however long Trio stays open
+        if needsCodeForSensor != nil || (!watchIsPaired && rawState["pairingCode"] == nil) { return String(localized: "Sensor code needed") }
         // searching is for a sensor the watch has never connected to; as Loop's sensor page, a passive note only
         if isSearchingForSensor { return String(localized: "Pairing: keep Trio open, accept the request") }
         switch lifecycleState {
@@ -71,6 +74,8 @@ extension G7CGMManager: WatchReadableCGM {
 
     /// No key for this sensor yet.
     var watchNeedsPairing: Bool { localState == nil }
+
+    var watchIsPaired: Bool { localState != nil }
 
     func setWatchPairingAllowed(_ allowed: Bool) { pairingAllowed = allowed }
 
@@ -142,6 +147,8 @@ extension G6CGMManager: WatchReadableCGM {
     }
 
     var watchNeedsPairing: Bool { connectionPhase == .awaitingPairing }
+
+    var watchIsPaired: Bool { isPaired }
 
     func setWatchPairingAllowed(_ allowed: Bool) { pairingAllowed = allowed }
 

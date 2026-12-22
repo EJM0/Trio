@@ -89,6 +89,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     var battery: Float = 1
     var model = "Watch7,1"
     var notificationsAllowed = true
+    var sensorIsPaired = true
     var activity = FakeActivity()
     var requestTimeout = WatchLoan.watchRequestTimeout
     var handBackResend: TimeInterval = 60
@@ -138,6 +139,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             isForeground: { [weak self] in self?.foreground ?? false },
             batteryLevel: { [weak self] in self?.battery },
             notificationsAllowed: { [weak self] in self?.notificationsAllowed ?? false },
+            sensorIsPaired: { [weak self] in self?.sensorIsPaired ?? false },
             modelIdentifier: { [weak self] in self?.model },
             appBuild: "1",
             beginActivity: { [weak self] _ in self?.activity ?? FakeActivity() },
@@ -1708,6 +1710,18 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             Issue.record("a supported watch with alerts allowed starts")
             return
         }
+    }
+
+    @Test("Start is refused until the watch has paired with the sensor, also when the iPhone asks") func startNeedsPairedSensor() async {
+        let world = LoanFixture()
+        world.sensorIsPaired = false
+        await world.host.startTapped()
+        #expect(world.host.state == .idle(epoch: 0))
+        #expect(world.transport.messages.isEmpty)
+        #expect(await world.host.startAskedByPhone() == .sensorNotPaired)
+        #expect(world.host.state == .idle(epoch: 0))
+        world.sensorIsPaired = true
+        #expect(await world.host.startAskedByPhone() == nil)
     }
 
     @Test("A daily summary counts readings, cycles and wakes, and starts over each day") func dailySummary() async throws {

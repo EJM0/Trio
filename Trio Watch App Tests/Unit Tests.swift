@@ -1,3 +1,4 @@
+import LoopKit
 import SwiftUI
 import Testing
 @testable import Trio
@@ -398,5 +399,24 @@ import WatchKit
         updated["sensorID"] = "XYZ789"
         #expect(!g7.sameSensor(built, updated))
         #expect(!g7.sameSensor(built, ["sensorID": "ABC123", "activatedAt": Date(timeIntervalSince1970: 1000)]))
+    }
+
+    @Test("A G7 without a code asks for it; only this watch's key counts as paired") func testG7PairingState() throws {
+        func manager(code: String?, localState: [String: Any]? = nil) throws -> any WatchReadableCGM {
+            var state: [String: Any] = ["sensorID": "ABC123"]
+            state["pairingCode"] = code
+            let shared = SharedDeviceConfiguration(managerIdentifier: "G7CGMManager", asOf: Date(), state: state)
+            return try #require(watchCGMManager(adopting: shared, localState: localState))
+        }
+        let codeNeeded = String(localized: "Sensor code needed")
+        let noCode = try manager(code: nil)
+        #expect(noCode.watchSensorStateText == codeNeeded)
+        #expect(!noCode.watchIsPaired)
+        let unpaired = try manager(code: "1234")
+        #expect(unpaired.watchSensorStateText != codeNeeded)
+        #expect(!unpaired.watchIsPaired)
+        let paired = try manager(code: nil, localState: ["sensorID": "ABC123", "sharedKey": Data(count: 16)])
+        #expect(paired.watchSensorStateText != codeNeeded)
+        #expect(paired.watchIsPaired)
     }
 }

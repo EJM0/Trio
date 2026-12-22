@@ -46,6 +46,8 @@ struct WatchLoanEnvironment {
     var batteryLevel: () -> Float?
     /// Notifications and time-sensitive delivery are both allowed.
     var notificationsAllowed: () async -> Bool
+    /// The watch has paired with the shared sensor.
+    var sensorIsPaired: () -> Bool = { true }
     /// `hw.machine`, for example `Watch6,2`; nil when unknown.
     var modelIdentifier: () -> String?
     var appBuild: String
@@ -316,6 +318,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         if let level = env.batteryLevel(), level < Self.minimumStartBattery { return .watchBatteryLow }
         let notificationsAllowed = await env.notificationsAllowed()
         if !notificationsAllowed { return .notificationsOff }
+        if !env.sensorIsPaired() { return .sensorNotPaired }
         return nil
     }
 
