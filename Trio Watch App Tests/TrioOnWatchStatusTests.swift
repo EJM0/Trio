@@ -259,6 +259,12 @@ import Testing
         #expect(temp.contains("30 min") && !temp.contains("confirm"))
         let unconfirmed = Result.enacted(.init(bolus: 0.3), tempConfirmed: nil, bolusConfirmed: false)
         #expect(unconfirmed.contains("SMB") && unconfirmed.contains("didn't confirm"))
+        let skipped = Result.enacted(
+            .init(tempBasal: .init(unitsPerHour: 0, minutes: 30), bolus: 0.3),
+            tempConfirmed: false,
+            bolusConfirmed: nil
+        )
+        #expect(skipped.contains("SMB not sent"))
         #expect(Result.enacted(.init(heldBack: [.pumpSuspended]), tempConfirmed: nil, bolusConfirmed: nil).contains("suspended"))
         #expect(Result.noPumpStatus(kind: .patch).contains("patch"))
     }

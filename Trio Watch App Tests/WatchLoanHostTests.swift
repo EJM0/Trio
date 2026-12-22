@@ -434,6 +434,25 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A temp basal the pump didn't confirm keeps the SMB planned with it from going out") func noSMBAfterFailedTemp() async throws {
+        let world = LoanFixture()
+        world.smb = true
+        try await world.startLoan(glucose: 180)
+        world.pump?.commandError = .communication(nil)
+        await world.reading(185)
+        let commands = try #require(world.pump?.commands)
+        #expect(commands.contains { $0.hasPrefix("temp") }, "\(commands)")
+        #expect(!commands.contains { $0.contains("SMB") }, "\(commands)")
+        #expect(world.host.cycleInfo.lastResult?.contains("SMB not sent") == true)
+        #expect(world.host.loop.lastConfirmedCycleAt == nil)
+
+        // the pump answers again: temp basal and SMB go out as planned
+        world.pump?.commandError = nil
+        await world.reading(190)
+        #expect(world.pump?.commands.contains { $0.contains("SMB") } == true)
+        #expect(world.violations.isEmpty)
+    }
+
     private func splitGrant(_ world: LoanFixture) async throws
         -> (grant: WatchLoanMessage, payloads: [[String: Any]], snapshot: WatchLoanSnapshot)?
     {

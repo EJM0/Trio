@@ -264,7 +264,12 @@ extension WatchLoanHost {
             tempOutcome = await command(.tempBasal(unitsPerHour: temp.unitsPerHour, minutes: temp.minutes))
             confirmed = tempOutcome == .confirmed && confirmed
         }
-        if let units = plan.bolus {
+        // as on the phone: the SMB was sized with this temp basal, so without it none is sent
+        let tempFailed = tempOutcome.map { $0 != .confirmed } ?? false
+        if plan.bolus != nil, tempFailed {
+            WatchLogger.shared.warning(.loop, "SMB not sent: the temp basal before it wasn't confirmed")
+        }
+        if let units = plan.bolus, !tempFailed {
             bolusOutcome = await command(.bolus(units: units, automatic: true))
             confirmed = bolusOutcome == .confirmed && confirmed
         }

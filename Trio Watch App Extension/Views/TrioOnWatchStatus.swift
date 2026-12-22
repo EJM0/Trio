@@ -1102,7 +1102,12 @@ extension TrioOnWatchStatus {
                     lines.append(String(localized: "The pump didn't confirm the temp basal.", comment: "Watch loop result"))
                 }
             }
-            if let units = plan.bolus {
+            if plan.bolus != nil, tempConfirmed == false, bolusConfirmed == nil {
+                lines.append(String(
+                    localized: "SMB not sent, because the temp basal was not confirmed.",
+                    comment: "Watch loop result"
+                ))
+            } else if let units = plan.bolus {
                 lines.append(String(localized: "SMB \(TrioOnWatchRules.insulin(units)).", comment: "Watch loop result"))
                 if bolusConfirmed == false {
                     lines.append(String(localized: "The pump didn't confirm the SMB.", comment: "Watch loop result"))
