@@ -197,7 +197,8 @@ final class FakeLoanHost: WatchLoanPhoneHost {
             state: PhoneLoanState? = nil,
             ledger: WatchLoanLedger? = nil,
             pumpIdleTimeout: TimeInterval = WatchLoanCoordinator.defaultPumpIdleTimeout,
-            treatmentAnswerTimeout: TimeInterval = WatchLoanCoordinator.defaultTreatmentAnswerTimeout
+            treatmentAnswerTimeout: TimeInterval = WatchLoanCoordinator.defaultTreatmentAnswerTimeout,
+            takeBackRetryWaits: [TimeInterval] = WatchLoanCoordinator.defaultTakeBackRetryWaits
         ) throws {
             host = FakeLoanHost(clock: clock)
             store = WatchLoanStoreTests.temporaryStore()
@@ -211,7 +212,8 @@ final class FakeLoanHost: WatchLoanPhoneHost {
                 ledgerStore: ledgerStore,
                 now: { clock.now },
                 pumpIdleTimeout: pumpIdleTimeout,
-                treatmentAnswerTimeout: treatmentAnswerTimeout
+                treatmentAnswerTimeout: treatmentAnswerTimeout,
+                takeBackRetryWaits: takeBackRetryWaits
             )
         }
 
@@ -571,6 +573,43 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         rig.double.failTempBasal = false
         await rig.coordinator.takeBack()
         #expect(await rig.coordinator.state == .home(epoch: 2, lastLoan: .superseding(epoch: 1, at: rig.clock.now)))
+    }
+
+    @Test("Take Back: a pump out of reach is tried again until it answers, with one alert") func takeBackRetries() async throws {
+        let rig = try Rig(takeBackRetryWaits: [0.05])
+        try await rig.lend()
+        rig.double.failTempBasal = true
+        await rig.coordinator.takeBack()
+        func tries() -> Int { rig.double.commands.filter { $0.hasPrefix("takeControlSuperseding") }.count }
+        for _ in 0 ..< 500 where tries() < 3 { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(await rig.coordinator.state.epoch == 2)
+        #expect(rig.host.returnedHome == 0)
+        #expect(rig.host.alerts.filter { $0 == .takeBackPodUnreachable }.count == 1)
+        #expect(Set(rig.double.commands.filter { $0.hasPrefix("takeControlSuperseding") }).count == 1, "always the same window")
+
+        rig.double.odometer = 11
+        rig.double.failTempBasal = false
+        for _ in 0 ..< 500 where rig.host.returnedHome == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        guard case .home = await rig.coordinator.state else {
+            Issue.record("not home")
+            return
+        }
+        #expect(rig.host.auditAmounts == [1.0], "booked once, not once per try")
+
+        let count = tries()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        #expect(tries() == count, "no try once the phone has the pump")
+    }
+
+    @Test("Take Back: a failed read of the delivered total is retried too, also after a relaunch") func takeBackRetriesAfterRelaunch(
+    ) async throws {
+        let rig = try Rig(state: .takingBack(epoch: 2, loan: LoanRecord(epoch: 1)), takeBackRetryWaits: [0.05])
+        rig.double.refreshSucceeds = false
+        await rig.coordinator.start()
+        #expect(rig.host.returnedHome == 0)
+        rig.double.refreshSucceeds = true
+        for _ in 0 ..< 200 where rig.host.returnedHome == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(rig.host.returnedHome == 1)
     }
 
     @Test("Take Back: the undelivered rest of a bolus under way is counted") func takeBackDuringBolus() async throws {

@@ -105,6 +105,8 @@ enum PhoneLoanEvent: Equatable, Hashable {
     case grantUnconfirmed
     /// `watchAnswer` is the watch's reply to a status query, nil when it didn't answer.
     case takeBackTapped(watchAnswer: WatchLoanState?)
+    /// A take-back that couldn't reach the pump goes again by itself.
+    case takeBackRetry
     /// The user confirmed "Use the pod on this iPhone" after the kit refused another controller's session.
     case usePodOnThisPhoneConfirmed
     /// The user confirmed discarding a pump the take-back can't reach.
@@ -247,6 +249,10 @@ enum WatchLoan {
                     newEpoch: max(1, Int64(context.now.timeIntervalSince1970))
                 )
             }
+
+        case .takeBackRetry:
+            guard case let .takingBack(_, loan) = state else { return (state, []) }
+            return (state, [.takeControl(supersedingUntil: loan.supersededUntil)])
 
         case .usePodOnThisPhoneConfirmed:
             let epoch: Int64

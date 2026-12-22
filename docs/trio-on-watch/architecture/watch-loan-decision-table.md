@@ -89,6 +89,7 @@ Events:
 | P44 | `home(_, W(w))`, clock set back before `takenAt` | `foreignPodSession` | — | podSession(refuse), … (window ended) | `p44` |
 | P45 | `home(e, W(w))`, window open | `usePodOnThisPhoneConfirmed` | `takingBack(e+1, W(w))` | take back to e+1 keeping W(w), alert; the result audits loan w | `p45` |
 | P46 | `takingBack(e, L)` (a plain take the kit keeps refusing, M4E-09) | `usePodOnThisPhoneConfirmed` | `takingBack(e+1, …)` | as P43/P45 with L in place of the last loan | `p46` |
+| P47 | `takingBack(e, L)` | `takeBackRetry` (after 30 s, 1, 2, then every 5 min, while the pump doesn't answer) | — | as P22; every other state: [] | `p47` |
 
 ## Watch
 
