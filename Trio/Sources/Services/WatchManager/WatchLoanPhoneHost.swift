@@ -514,6 +514,10 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
         issue(alertIdentifier: "\(alert)", title: title, body: body)
     }
 
+    func requestNotDone(title: String, body: String) {
+        issue(alertIdentifier: "watchRequestNotDone", title: title, body: body)
+    }
+
     func auditNotice(units: Double, isShortfall: Bool) {
         let number = Decimal(units).formatted(.insulin)
         let amount = "\(number) \(HKUnit.internationalUnit().localizedShortUnitString)"

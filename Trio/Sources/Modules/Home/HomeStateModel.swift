@@ -117,6 +117,7 @@ extension Home {
         /// The manual bolus Apple Watch is giving while it has the pump.
         var watchBolus: WatchLoanBolusProgress?
         var watchBolusCancelFailure: String?
+        var isStoppingWatchBolus = false
         var glucoseFromPersistence: [GlucoseStored] = []
         var latestTwoGlucoseValues: [GlucoseStored] = []
         var carbsFromPersistence: [CarbEntryStored] = []
@@ -871,10 +872,17 @@ extension Home {
 
         /// The phone has no pump while Apple Watch has it: the watch stops its bolus.
         private func cancelWatchBolus(_ bolus: WatchLoanBolusProgress) {
+            isStoppingWatchBolus = true
+            Task { @MainActor in
+                // a lost request must not block another try; a second cancel names the same bolus
+                try? await Task.sleep(for: .seconds(WatchRequest.slowAfter))
+                self.isStoppingWatchBolus = false
+            }
             Task {
                 let result = await resolver?.resolve(WatchLoanCoordinator.self)?
                     .cancelWatchBolus(startedAt: bolus.startedAt) ?? .notSent
                 await MainActor.run {
+                    self.isStoppingWatchBolus = false
                     if result == .answered(.done) {
                         self.watchBolus = nil
                     } else {

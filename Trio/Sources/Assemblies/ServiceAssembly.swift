@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Swinject
+import UIKit
 
 final class ServiceAssembly: Assembly {
     func assemble(container: Container) {
@@ -18,6 +19,17 @@ final class ServiceAssembly: Assembly {
         container.register(UserNotificationsManager.self) { r in BaseUserNotificationsManager(resolver: r) }
         container.register(WatchLoanCoordinator.self) { r in WatchLoanCoordinator(host: BaseWatchLoanPhoneHost(resolver: r)) }
             .inObjectScope(.container)
+        container.register(WatchRequestCenter.self) { r in
+            let coordinator = r.resolve(WatchLoanCoordinator.self)!
+            return WatchRequestCenter(
+                relay: { await coordinator.relay($0, arrived: $1) },
+                onProblem: { request in
+                    guard UIApplication.shared.applicationState != .active, let problem = request.problem else { return }
+                    coordinator.host.requestNotDone(title: request.title, body: problem)
+                }
+            )
+        }
+        .inObjectScope(.container)
         container.register(WatchManager.self) { r in BaseWatchManager(resolver: r) }
         container.register(BolusCalculationManager.self) { r in BaseBolusCalculationManager(resolver: r) }
         container.register(GarminManager.self) { r in BaseGarminManager(resolver: r) }

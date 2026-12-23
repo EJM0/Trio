@@ -231,6 +231,8 @@ extension Adjustments.StateModel {
             let result = try IDs.compactMap { id in
                 try viewContext.existingObject(with: id) as? OverrideStored
             }
+            // saved on another context: this one may not have merged it yet and would still read the old value
+            result.first.map { viewContext.refresh($0, mergeChanges: true) }
             isOverrideEnabled = result.first?.enabled ?? false
             if !isOverrideEnabled {
                 await resetStateVariables()

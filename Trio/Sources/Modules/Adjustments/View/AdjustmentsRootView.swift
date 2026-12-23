@@ -3,7 +3,7 @@ import SwiftUI
 import Swinject
 
 extension Adjustments {
-    struct RootView: BaseView {
+    @MainActor struct RootView: BaseView {
         let resolver: Resolver
         @State var state = StateModel()
         @State var isEditing = false
@@ -26,7 +26,7 @@ extension Adjustments {
         @State var showCancelOverrideConfirmDialog = false
         @State var showCancelTempTargetConfirmDialog = false
         @State var pendingPresetActivation: PendingPresetActivation?
-        @State private var watchResult: String?
+        @State var watchRequests: WatchRequestCenter?
 
         private var shouldDisplayStickyOverrideStopButton: Bool {
             state.isOverrideEnabled && state.activeOverrideName.isNotEmpty
@@ -58,6 +58,9 @@ extension Adjustments {
                         if watchHasPump {
                             TrioOnWatchBlockedNote(message: TrioOnWatchBlockedNote.adjustments)
                         }
+                        if let request = watchRequests?.latest(state.selectedTab == .overrides ? .override : .tempTarget) {
+                            Section { WatchRequestRow(request: request) }.listRowBackground(Color.chart)
+                        }
                         Group {
                             switch state.selectedTab {
                             case .overrides: overrides()
@@ -84,18 +87,13 @@ extension Adjustments {
                 .background(appState.trioBackgroundColor(for: colorScheme))
                 .onAppear(perform: configureView)
                 .onAppear {
+                    watchRequests = resolver.resolve(WatchRequestCenter.self)
                     watchHasPump = resolver.resolve(WatchLoanGate.self)?.phoneMayCommandPump == false
                     #if DEBUG
                         if TrioOnWatchPhoneFixture.showsBlockedNotes { watchHasPump = true }
                     #endif
                 }
                 .navigationBarTitle("Adjustments")
-                .alert(
-                    String(localized: "Apple Watch", comment: "Adjustments during Trio on Watch: title of the watch's answer"),
-                    isPresented: Binding(get: { watchResult != nil }, set: { if !$0 { watchResult = nil } }),
-                    actions: { Button("OK") {} },
-                    message: { Text(watchResult ?? "") }
-                )
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -170,7 +168,7 @@ extension Adjustments {
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
                                 if watchHasPump {
-                                    watchResult = await relayToWatch(.cancelOverride).failureText(for: .cancelOverride)
+                                    await watchRequests?.send(.cancelOverride, presetName: state.activeOverrideName)
                                     return
                                 }
                                 // Save cancelled Override in OverrideRunStored Entity
@@ -189,7 +187,7 @@ extension Adjustments {
                         GlassSheetAction("Stop", role: .destructive) {
                             Task {
                                 if watchHasPump {
-                                    watchResult = await relayToWatch(.cancelTempTarget).failureText(for: .cancelTempTarget)
+                                    await watchRequests?.send(.cancelTempTarget, presetName: state.activeTempTargetName)
                                     return
                                 }
                                 // Save cancelled Temp Targets in TempTargetRunStored Entity
@@ -248,16 +246,21 @@ extension Adjustments {
                         Text("\(state.activeOverrideName) is running")
 
                         Spacer()
-                        Image(systemName: "square.and.pencil")
-                            .foregroundStyle(Color.primary)
-                            .accessibilityHidden(true)
+                        if !watchHasPump {
+                            Image(systemName: "square.and.pencil")
+                                .foregroundStyle(Color.primary)
+                                .accessibilityHidden(true)
+                        }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
                         editActiveOverride()
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityHint(Text(String(localized: "Double tap to edit", comment: "Accessibility hint")))
+                    .accessibilityHint(
+                        watchHasPump ? Text(verbatim: "")
+                            : Text(String(localized: "Double tap to edit", comment: "Accessibility hint"))
+                    )
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { editActiveOverride() }
                 }
@@ -268,16 +271,21 @@ extension Adjustments {
                         Text("\(state.activeTempTargetName) is running")
 
                         Spacer()
-                        Image(systemName: "square.and.pencil")
-                            .foregroundStyle(Color.primary)
-                            .accessibilityHidden(true)
+                        if !watchHasPump {
+                            Image(systemName: "square.and.pencil")
+                                .foregroundStyle(Color.primary)
+                                .accessibilityHidden(true)
+                        }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
                         editActiveTempTarget()
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityHint(Text(String(localized: "Double tap to edit", comment: "Accessibility hint")))
+                    .accessibilityHint(
+                        watchHasPump ? Text(verbatim: "")
+                            : Text(String(localized: "Double tap to edit", comment: "Accessibility hint"))
+                    )
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { editActiveTempTarget() }
                 }
@@ -286,6 +294,8 @@ extension Adjustments {
         }
 
         private func editActiveOverride() {
+            // the watch runs it: an edit here would never reach it
+            guard !watchHasPump else { return }
             Task {
                 /// To avoid editing the Preset when a Preset-Override is running we first duplicate the Preset-Override as a non-Preset Override
                 /// The currentActiveOverride variable in the State will update automatically via MOC notification
@@ -300,6 +310,8 @@ extension Adjustments {
         }
 
         private func editActiveTempTarget() {
+            // the watch runs it: an edit here would never reach it
+            guard !watchHasPump else { return }
             Task {
                 /// To avoid editing the Preset when a Preset-TempTarget is running we first duplicate it as a non-Preset TempTarget
                 await state.duplicateTempTargetPresetAndCancelPreviousTempTarget()
@@ -394,26 +406,39 @@ extension Adjustments.RootView: View {
         }
     }
 
-    func relayToWatch(_ treatment: WatchLoanTreatment) async -> WatchLoanCoordinator.TreatmentRelayResult {
-        await resolver.resolve(WatchLoanCoordinator.self)!.relay(treatment)
+    /// The row shows a spinner until the watch answers, then the same checkmark as without the watch.
+    @MainActor private func startOnWatch(_ kind: WatchLoanAdjustmentChange.Kind, presetID: String?, name: String) async {
+        state.shouldDisplayPresetStartConfirmDialog = false
+        pendingPresetActivation = nil
+        let result = await watchRequests?.send(.startAdjustment(kind, presetID: presetID ?? ""), presetName: name)
+        guard result == .answered(.done) else { return }
+        switch kind {
+        case .override:
+            selectedOverridePresetID = presetID
+            showOverrideCheckmark = true
+        case .tempTarget:
+            selectedTempTargetPresetID = presetID
+            showTempTargetCheckmark = true
+        }
+        try? await Task.sleep(for: .seconds(3))
+        switch kind {
+        case .override: showOverrideCheckmark = false
+        case .tempTarget: showTempTargetCheckmark = false
+        }
     }
 
-    private func startOnWatch(_ kind: WatchLoanAdjustmentChange.Kind, presetID: String?) async {
-        let treatment = WatchLoanTreatment.startAdjustment(kind, presetID: presetID ?? "")
-        let result = await relayToWatch(treatment)
-        await MainActor.run {
-            state.shouldDisplayPresetStartConfirmDialog = false
-            pendingPresetActivation = nil
-            watchResult = result.failureText(for: treatment)
-        }
+    /// The watch was asked to start this preset and hasn't answered yet.
+    func isStartingOnWatch(_ kind: WatchLoanAdjustmentChange.Kind, presetID: String?) -> Bool {
+        guard let presetID, let request = watchRequests?.latest(kind), request.isRunning else { return false }
+        return request.treatment == .startAdjustment(kind, presetID: presetID)
     }
 
     func activatePreset(_ activation: PendingPresetActivation) {
         Task {
             switch activation {
-            case let .override(objectID, presetID, _):
+            case let .override(objectID, presetID, name):
                 if watchHasPump {
-                    return await startOnWatch(.override, presetID: presetID)
+                    return await startOnWatch(.override, presetID: presetID, name: name)
                 }
                 await state.enactOverridePreset(withID: objectID)
 
@@ -429,9 +454,9 @@ extension Adjustments.RootView: View {
                     showOverrideCheckmark = false
                 }
 
-            case let .tempTarget(objectID, presetID, _):
+            case let .tempTarget(objectID, presetID, name):
                 if watchHasPump {
-                    return await startOnWatch(.tempTarget, presetID: presetID)
+                    return await startOnWatch(.tempTarget, presetID: presetID, name: name)
                 }
                 await state.enactTempTargetPreset(withID: objectID)
 

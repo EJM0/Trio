@@ -573,39 +573,38 @@ extension Treatments {
         // MARK: - Trio on Watch
 
         /// The watch checks the bolus again and gives it with the carbs in one step, so no SMB runs in between.
-        private func sendToWatch(reminderArmed: Bool, leadTime: TimeInterval) async {
+        /// Home shows how far it got, so this screen closes as soon as it is sent.
+        @MainActor private func sendToWatch(reminderArmed: Bool, leadTime: TimeInterval) async {
             let units = min(amount, maxBolus)
             let grams = min(carbs, maxCarbs)
-            let treatment: WatchLoanTreatment
+            guard units > 0 || grams > 0, let requests = resolver?.resolve(WatchRequestCenter.self) else { return hideModal() }
+            let treatment: WatchLoanTreatment = units > 0
+                ? .bolus(units: units, carbs: grams)
+                : .carbs(grams: grams, at: date)
+            guard requests.canSend(treatment) else {
+                addButtonPressed = false
+                showDeterminationFailureAlert = true
+                determinationFailureMessage = String(
+                    localized: "Your watch is still working on your last bolus. Nothing new was sent.",
+                    comment: "Treatments during Trio on Watch: a second bolus while the first has no answer"
+                )
+                return
+            }
             if units > 0 {
                 do {
                     guard try await unlockmanager.unlock() else { return hideModal() }
                 } catch {
                     warning(.bolus, "Authentication for bolus failed", error: error)
-                    return await MainActor.run {
-                        self.showDeterminationFailureAlert = true
-                        self.determinationFailureMessage = parseAuthenticationError(from: error)
-                    }
-                }
-                treatment = .bolus(units: units, carbs: grams)
-            } else if grams > 0 {
-                treatment = .carbs(grams: grams, at: date)
-            } else {
-                return hideModal()
-            }
-            await MainActor.run { self.isAwaitingDeterminationResult = true }
-            let result = await resolver?.resolve(WatchLoanCoordinator.self)?.relay(treatment) ?? .notSent
-            guard result == .answered(.done) else {
-                return await MainActor.run {
-                    self.isAwaitingDeterminationResult = false
-                    self.showDeterminationFailureAlert = true
-                    self.determinationFailureMessage = result.text(for: treatment)
+                    showDeterminationFailureAlert = true
+                    determinationFailureMessage = parseAuthenticationError(from: error)
+                    return
                 }
             }
-            if reminderArmed {
-                await mealTimeReminderService.scheduleEatReminder(after: leadTime, carbs: grams, bolusAmount: units)
+            let reminders = mealTimeReminderService
+            Task {
+                guard await requests.send(treatment) == .answered(.done), reminderArmed else { return }
+                await reminders?.scheduleEatReminder(after: leadTime, carbs: grams, bolusAmount: units)
             }
-            await MainActor.run { self.isAwaitingDeterminationResult = false }
             hideModal()
         }
 

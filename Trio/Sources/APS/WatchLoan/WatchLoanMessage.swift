@@ -42,6 +42,8 @@ struct WatchLoanMessage: Codable, Equatable, Hashable {
         case records
         case handBack
         case status(WatchLoanState)
+        /// The request arrived in time and is about to run; the result follows.
+        case treatmentReceived(requestID: UUID)
         case treatmentResult(requestID: UUID, outcome: WatchLoanTreatmentOutcome)
         // Phone to watch
         case grant(requestID: UUID, expiresAt: Date)

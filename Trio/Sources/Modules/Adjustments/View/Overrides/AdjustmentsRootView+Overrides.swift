@@ -225,7 +225,9 @@ extension Adjustments.RootView {
                     }
                 }
                 // show checkmark to indicate if the preset was actually pressed
-                if showOverrideCheckmark && isSelected {
+                if isStartingOnWatch(.override, presetID: preset.id) {
+                    ProgressView()
+                } else if showOverrideCheckmark && isSelected {
                     Image(systemName: "checkmark.circle.fill")
                         .imageScale(.large)
                         .fontWeight(.bold)

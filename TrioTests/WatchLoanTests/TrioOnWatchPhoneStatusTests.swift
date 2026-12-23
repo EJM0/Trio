@@ -206,6 +206,8 @@ import Testing
         let carbs = WatchLoanTreatment.carbs(grams: 10, at: Date())
         #expect(WatchLoanCoordinator.TreatmentRelayResult.noAnswer.text(for: bolus).hasPrefix("Not confirmed"))
         #expect(WatchLoanCoordinator.TreatmentRelayResult.noAnswer.text(for: carbs).hasPrefix("Sent."))
+        // the watch refuses a preset this late, so it must not read as still on its way
+        #expect(WatchLoanCoordinator.TreatmentRelayResult.noAnswer.text(for: .cancelOverride).hasPrefix("Not confirmed"))
         #expect(WatchLoanCoordinator.TreatmentRelayResult.answered(.refused(reason: "Why")).text(for: bolus) == "Why")
     }
 

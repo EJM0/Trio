@@ -37,6 +37,8 @@ extension Home {
         @State var showReleaseNotes: Bool = false
         @State var trioOnWatch = TrioOnWatchPhoneModel()
         @State var showTrioOnWatch = false
+        @State var watchRequests: WatchRequestCenter?
+        @State var showWatchRequestProblem = false
         @State var watchStartDrag = TrioOnWatchStartDrag()
         /// True while a touch holds the glucose; resets on its own when the system cancels the touch.
         @GestureState var glucoseTouched = false
@@ -306,7 +308,13 @@ extension Home {
             }
             .task {
                 trioOnWatch.attach(resolver)
+                watchRequests = resolver.resolve(WatchRequestCenter.self)
                 #if DEBUG
+                    if let fixture = TrioOnWatchPhoneFixture.current, let stage = fixture.requestStage {
+                        let treatment: WatchLoanTreatment = fixture.opens == "adjustments"
+                            ? .startAdjustment(.override, presetID: "") : .bolus(units: 1.5, carbs: 20)
+                        watchRequests?.show(WatchRequest(treatment: treatment, presetName: "Exercise", stage: stage))
+                    }
                     if TrioOnWatchPhoneFixture.current?.opensSheet == true { showTrioOnWatch = true }
                     switch TrioOnWatchPhoneFixture.current?.opens {
                     case "treatments": state.showModal(for: .treatmentView)
@@ -325,6 +333,10 @@ extension Home {
             }
             .onChange(of: trioOnWatch.status.watchBolus, initial: true) { _, bolus in
                 state.watchBolus = bolus
+            }
+            .onChange(of: watchRequests?.shown) {
+                // the bolus bar follows the watch's answer without waiting for the next poll
+                Task { await trioOnWatch.refresh() }
             }
             .alert(
                 String(localized: "Bolus not cancelled", comment: "Alert title when Apple Watch did not cancel a bolus"),
@@ -668,6 +680,20 @@ extension Home {
                         onEnd: { showTrioOnWatch = true }
                     )
                 }
+            }
+            .onChange(of: watchRequests?.requests.last?.id) {
+                // a bolus or carbs just went to the watch: Home shows how far they got
+                if let request = watchRequests?.requests.last, request.isRunning, request.adjustmentKind == nil { selectedTab = 0 }
+            }
+            .onChange(of: watchRequests?.problem?.id) { _, id in showWatchRequestProblem = id != nil }
+            .alert(
+                watchRequests?.problem?.title ?? "",
+                isPresented: $showWatchRequestProblem,
+                presenting: watchRequests?.problem
+            ) { request in
+                Button(String(localized: "OK"), role: .cancel) { watchRequests?.dismiss(request.id) }
+            } message: { request in
+                Text(request.problem ?? "")
             }
             .sheet(isPresented: $showQuickPickTreatmentsPicker) {
                 QuickPickTreatmentsView(

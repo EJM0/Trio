@@ -376,6 +376,7 @@ enum WatchLoan {
              .refused,
              .status,
              .statusQuery,
+             .treatmentReceived,
              .treatmentRequest,
              .treatmentResult:
             return (state, [])
@@ -582,6 +583,7 @@ enum WatchLoan {
              .records,
              .request,
              .status,
+             .treatmentReceived,
              .treatmentRequest,
              .treatmentResult:
             return (state, [])

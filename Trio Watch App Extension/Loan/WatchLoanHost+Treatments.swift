@@ -230,7 +230,12 @@ extension WatchLoanHost {
     }
 
     /// Carbs alone, at `date` or now; the next cycle reads them. False when they couldn't be saved.
-    @discardableResult func addCarbs(_ grams: Decimal, at date: Date? = nil) async -> Bool {
+    /// `decided` hears that before the cycle, which can take a while; so does the phone. Same for the presets below.
+    @discardableResult func addCarbs(
+        _ grams: Decimal,
+        at date: Date? = nil,
+        decided: ((Bool) -> Void)? = nil
+    ) async -> Bool {
         var saved = false
         await serially {
             guard case .holding = self.state, grams > 0 else { return }
@@ -239,11 +244,13 @@ extension WatchLoanHost {
                 try await WatchLoanFiles.io { try records.storeCarbs(entry) }
                 saved = true
                 WatchLogger.shared.info(.treatments, "Carbs entered on the watch: \(grams) g")
+                await self.sendRecordsWhileHolding()
             } catch {
                 WatchLogger.shared.error(.treatments, "Storing carbs failed", error: error)
                 self.alerts.postNotSaved()
             }
         }
+        decided?(saved)
         await runCycle(trigger: .user)
         return saved
     }
@@ -273,7 +280,7 @@ extension WatchLoanHost {
     }
 
     /// False when it couldn't be saved.
-    @discardableResult func cancelOverride() async -> Bool {
+    @discardableResult func cancelOverride(decided: ((Bool) -> Void)? = nil) async -> Bool {
         var saved = false
         await serially {
             guard case .holding = self.state else { return }
@@ -285,13 +292,19 @@ extension WatchLoanHost {
             }
             saved = true
             WatchLogger.shared.info(.treatments, "Override cancelled on the watch")
+            await self.sendRecordsWhileHolding()
         }
+        decided?(saved)
         await runCycle(trigger: .user)
         return saved
     }
 
     /// Starts one of the phone's presets in place of whatever runs; false when it couldn't be saved.
-    func startAdjustmentConfirmed(_ kind: WatchLoanAdjustmentChange.Kind, presetID: String) async -> Bool {
+    @discardableResult func startAdjustmentConfirmed(
+        _ kind: WatchLoanAdjustmentChange.Kind,
+        presetID: String,
+        decided: ((Bool) -> Void)? = nil
+    ) async -> Bool {
         var saved = false
         await serially {
             guard case .holding = self.state, let snapshot = self.snapshot else { return }
@@ -306,17 +319,19 @@ extension WatchLoanHost {
                 try await WatchLoanFiles.io { try records.startAdjustment(kind, presetID: presetID, name: name, at: now) }
                 saved = true
                 WatchLogger.shared.info(.treatments, "\(kind.rawValue) \(name) started on the watch")
+                await self.sendRecordsWhileHolding()
             } catch {
                 WatchLogger.shared.error(.treatments, "Starting the \(kind.rawValue) failed", error: error)
                 self.alerts.postNotSaved()
             }
         }
+        decided?(saved)
         if saved { await runCycle(trigger: .user) }
         return saved
     }
 
     /// False when it couldn't be saved.
-    @discardableResult func cancelTempTarget() async -> Bool {
+    @discardableResult func cancelTempTarget(decided: ((Bool) -> Void)? = nil) async -> Bool {
         var saved = false
         await serially {
             guard case .holding = self.state else { return }
@@ -328,7 +343,9 @@ extension WatchLoanHost {
             }
             saved = true
             WatchLogger.shared.info(.treatments, "Temp target cancelled on the watch")
+            await self.sendRecordsWhileHolding()
         }
+        decided?(saved)
         await runCycle(trigger: .user)
         return saved
     }
@@ -366,6 +383,7 @@ extension WatchLoanHost {
                 comment: "Refusal of a request from iPhone during Trio on Watch"
             )))
         }
+        send(WatchLoanMessage(epoch: epoch, kind: .treatmentReceived(requestID: request.requestID)))
         let notSaved = String(
             localized: "Trio on Watch could not save it. Nothing was done.",
             comment: "Refusal of a request from iPhone during Trio on Watch"
@@ -382,16 +400,17 @@ extension WatchLoanHost {
             let rounded = pump.map { Decimal($0.roundToSupportedBolusVolume(units: units.nearestDouble)) } ?? units
             await requestBolus(units: rounded, carbs: carbs) { answer(self.bolusOutcomeForPhone(carbsSaved: $0)) }
         case let .carbs(grams, at):
-            answer(await addCarbs(grams, at: at) ? .done : .refused(reason: notSaved))
+            await addCarbs(grams, at: at) { answer($0 ? .done : .refused(reason: notSaved)) }
         case let .startAdjustment(kind, presetID):
-            answer(await startAdjustmentConfirmed(kind, presetID: presetID) ? .done : .refused(reason: String(
+            let notStarted = String(
                 localized: "Apple Watch could not start it. Only presets that existed when Trio on Watch started can be used.",
                 comment: "Refusal of a request from iPhone during Trio on Watch"
-            )))
+            )
+            await startAdjustmentConfirmed(kind, presetID: presetID) { answer($0 ? .done : .refused(reason: notStarted)) }
         case .cancelOverride:
-            answer(await cancelOverride() ? .done : .refused(reason: notSaved))
+            await cancelOverride { answer($0 ? .done : .refused(reason: notSaved)) }
         case .cancelTempTarget:
-            answer(await cancelTempTarget() ? .done : .refused(reason: notSaved))
+            await cancelTempTarget { answer($0 ? .done : .refused(reason: notSaved)) }
         case .suspend:
             answer(Self.phoneOutcome(await suspendInsulin()))
         case .resume:

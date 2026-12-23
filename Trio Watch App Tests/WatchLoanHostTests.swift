@@ -1518,6 +1518,26 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A preset from iPhone is confirmed and in the phone's records before the watch loops") func phonePresetAnswersFirst(
+    ) async throws {
+        let world = LoanFixture()
+        world.tempTargetPresets = [WatchLoanSnapshot.TempTargetPreset(id: "walk", name: "Walk", target: 140, duration: 30)]
+        try await world.startLoan()
+        let pump = try #require(world.pump)
+        let commands = pump.commands.count
+        let batches = world.transport.batches.count
+        var commandsWhenAnswered: Int?
+        var changeWhenAnswered: String?
+        await world.host.startAdjustmentConfirmed(.tempTarget, presetID: "walk") { saved in
+            #expect(saved)
+            commandsWhenAnswered = pump.commands.count
+            changeWhenAnswered = world.transport.batches.dropFirst(batches).last?.adjustmentChanges?.last?.presetID
+        }
+        #expect(commandsWhenAnswered == commands, "no pump contact before the answer")
+        #expect(changeWhenAnswered == "walk")
+        #expect(world.violations.isEmpty)
+    }
+
     @Test("The watch's UKF continues the phone's learning and sends what it learned back") func smootherLearning() async throws {
         let world = LoanFixture()
         let grant = UnscentedKalmanFilter.PersistedState(

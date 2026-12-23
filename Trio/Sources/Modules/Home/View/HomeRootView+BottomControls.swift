@@ -219,6 +219,41 @@ extension Home.RootView {
             .accessibilityAction { cancelAction() }
     }
 
+    /// While the watch has the pump it runs the adjustment: stopped only here, it would keep dosing with it.
+    private var watchRunsAdjustments: Bool { resolver.resolve(WatchLoanGate.self)?.phoneMayCommandPump == false }
+
+    func stopOverride(_ objectID: NSManagedObjectID) async {
+        guard watchRunsAdjustments else { return await state.cancelOverride(withID: objectID) }
+        await watchRequests?.send(
+            .cancelOverride,
+            presetName: latestOverride.first?.name ?? String(localized: "Custom Override")
+        )
+    }
+
+    func stopTempTarget(_ objectID: NSManagedObjectID) async {
+        guard watchRunsAdjustments else { return await state.cancelTempTarget(withID: objectID) }
+        await watchRequests?.send(
+            .cancelTempTarget,
+            presetName: latestTempTarget.first?.name ?? String(localized: "Temp Target")
+        )
+    }
+
+    /// A request on its way to the watch, in the slot where its bolus progress or preset shows next.
+    @ViewBuilder func watchRequestView(_ request: WatchRequest) -> some View {
+        WatchRequestRow(request: request)
+            .padding(.horizontal, 18)
+            .frame(height: HomeLayout.bottomPanelHeight)
+            .glassPanel(
+                tint: request.problem == nil ? .insulin : .orange,
+                tintOpacity: 0.18,
+                strokeOpacity: request.problem == nil ? 0.30 : 0.8
+            )
+            .padding(.horizontal, 10)
+            .contentShape(Rectangle())
+            .onTapGesture { showWatchRequestProblem = request.problem != nil }
+            .accessibilityAction { showWatchRequestProblem = request.problem != nil }
+    }
+
     @ViewBuilder func adjustmentsCancelTempTargetView() -> some View {
         Image(systemName: "xmark.app")
             .font(.title)
@@ -229,7 +264,7 @@ extension Home.RootView {
                     GlassSheetAction("Stop", role: .destructive) {
                         Task {
                             guard let objectID = latestTempTarget.first?.objectID else { return }
-                            await state.cancelTempTarget(withID: objectID)
+                            await stopTempTarget(objectID)
                         }
                     }
                 ]
@@ -259,7 +294,7 @@ extension Home.RootView {
                     GlassSheetAction("Stop", role: .destructive) {
                         Task {
                             guard let objectID = latestOverride.first?.objectID else { return }
-                            await state.cancelOverride(withID: objectID)
+                            await stopOverride(objectID)
                         }
                     }
                 ]
@@ -381,23 +416,19 @@ extension Home.RootView {
                         GlassSheetAction("Stop Override", role: .destructive) {
                             Task {
                                 guard let objectID = latestOverride.first?.objectID else { return }
-                                await state.cancelOverride(withID: objectID)
+                                await stopOverride(objectID)
                             }
                         },
                         GlassSheetAction("Stop Temp Target", role: .destructive) {
                             Task {
                                 guard let objectID = latestTempTarget.first?.objectID else { return }
-                                await state.cancelTempTarget(withID: objectID)
+                                await stopTempTarget(objectID)
                             }
                         },
                         GlassSheetAction("Stop All Adjustments", role: .destructive) {
-                            Task {
-                                guard let overrideObjectID = latestOverride.first?.objectID else { return }
-                                await state.cancelOverride(withID: overrideObjectID)
-
-                                guard let tempTargetObjectID = latestTempTarget.first?.objectID else { return }
-                                await state.cancelTempTarget(withID: tempTargetObjectID)
-                            }
+                            // two tasks: on the watch, one must not wait for the other's answer
+                            if let objectID = latestOverride.first?.objectID { Task { await stopOverride(objectID) } }
+                            if let objectID = latestTempTarget.first?.objectID { Task { await stopTempTarget(objectID) } }
                         }
                     ]
                 )
@@ -460,7 +491,9 @@ extension Home.RootView {
                     + bolusTotal.formatted(.insulin)
                     + String(localized: " U", comment: "Insulin unit")
             let isBolusing = watchBolus != nil || state.bolusStatus == .inProgress
-            let bolusLabel = isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
+            let bolusLabel = watchBolus != nil && state.isStoppingWatchBolus
+                ? String(localized: "Your watch is stopping the bolus…", comment: "Home bolus bar while Apple Watch cancels a bolus")
+                : isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
 
             HStack {
                 Image(systemName: watchBolus != nil ? "applewatch" : "cross.vial.fill")
@@ -483,9 +516,12 @@ extension Home.RootView {
 
                 Spacer()
 
-                if isBolusing {
+                if watchBolus != nil, state.isStoppingWatchBolus {
+                    ProgressView()
+                } else if isBolusing {
                     Button {
-                        state.showProgressView()
+                        // only a loop on this phone ends the overlay; for a watch bolus the bar shows the progress
+                        if watchBolus == nil { state.showProgressView() }
                         state.cancelBolus()
                     } label: {
                         Image(systemName: "xmark.app")
@@ -882,12 +918,15 @@ extension Home.RootView {
             Group {
                 if let progress = state.bolusProgress ?? state.watchBolus?.fraction {
                     bolusView(progress)
+                } else if let request = watchRequests?.shown {
+                    watchRequestView(request)
                 } else {
                     adjustmentView()
                 }
             }
             .frame(height: HomeLayout.bottomPanelHeight)
             .animation(.easeInOut(duration: 0.2), value: state.bolusProgress != nil || state.watchBolus != nil)
+            .animation(.easeInOut(duration: 0.2), value: watchRequests?.shown?.id)
 
             multiUsePanel()
                 .frame(height: HomeLayout.statsBannerHeight)
