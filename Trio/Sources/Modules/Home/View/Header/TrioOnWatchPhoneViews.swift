@@ -230,7 +230,10 @@ struct TrioOnWatchSheet: View {
                                     ))
                                 }
                             } else if status.phase == .takingBackStuck {
-                                Text(String(localized: "Try Again", comment: "Trio on Watch sheet button: look for the pump again"))
+                                Text(String(
+                                    localized: "Try Again",
+                                    comment: "Trio on Watch sheet button: look for the pump again"
+                                ))
                             } else {
                                 Text(String(localized: "Take Back Pump", comment: "Trio on Watch sheet button"))
                             }

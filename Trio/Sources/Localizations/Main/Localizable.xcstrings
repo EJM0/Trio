@@ -196926,6 +196926,12 @@
         }
       }
     },
+    "If you removed your patch or it has stopped working, your iPhone cannot take it back. Discard it to start a new one." : {
+      "comment" : "Trio on Watch sheet footer under Discard Patch"
+    },
+    "If you removed your pod or it has stopped working, your iPhone cannot take it back. Discard it to start a new one." : {
+      "comment" : "Trio on Watch sheet footer under Discard Pod"
+    },
     "If your current basal rate is 0.8 U/hr and \"Super Bolus Percentage\" is set to 200%: 0.8 × (200 / 100) = 1.6 units will be added to your bolus recommendation." : {
       "localizations" : {
         "bg" : {
@@ -197192,11 +197198,11 @@
         }
       }
     },
-    "If your patch has stopped working, your iPhone cannot take it back. Discard it to start a new one." : {
-      "comment" : "Trio on Watch sheet footer under Discard Patch"
+    "If your patch is still on your body, it keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal." : {
+      "comment" : "Trio on Watch sheet: the iPhone can't reach the patch"
     },
-    "If your pod has stopped working, your iPhone cannot take it back. Discard it to start a new one." : {
-      "comment" : "Trio on Watch sheet footer under Discard Pod"
+    "If your pod is still on your body, it keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal." : {
+      "comment" : "Trio on Watch sheet: the iPhone can't reach the pod"
     },
     "If your pump has stopped working, your iPhone cannot take it back. Discard it to set it up again." : {
       "comment" : "Trio on Watch sheet footer under Discard Pump"
@@ -288305,6 +288311,9 @@
         }
       }
     },
+    "Pump not working?" : {
+      "comment" : "Trio on Watch sheet header above Discard Pump"
+    },
     "Pump profile" : {
       "comment" : "Debug option view Pump profile",
       "extractionState" : "manual",
@@ -297358,6 +297367,12 @@
           }
         }
       }
+    },
+    "Removed your patch?" : {
+      "comment" : "Trio on Watch sheet header above Discard Patch"
+    },
+    "Removed your pod?" : {
+      "comment" : "Trio on Watch sheet header above Discard Pod"
     },
     "Rename" : {
       "localizations" : {
@@ -386145,6 +386160,9 @@
         }
       }
     },
+    "Trio keeps trying." : {
+      "comment" : "Trio on Watch sheet: the take-back can't reach the pump and tries again by itself"
+    },
     "Trio leaves your basal alone unless your glucose goes low." : {
       "localizations" : {
         "bg" : {
@@ -391056,6 +391074,7 @@
       }
     },
     "Try Again" : {
+      "comment" : "Trio on Watch sheet button: look for the pump again",
       "localizations" : {
         "bg" : {
           "stringUnit" : {
