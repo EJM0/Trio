@@ -44,4 +44,26 @@ import Testing
         #expect(!BoostLoanState.adopt(late, into: phone))
         #expect(phone.string(forKey: "boost_ml_ring_buffer_v12") == "phone again")
     }
+
+    @Test("Workout times, a running target before a workout and meal times go both ways") func workoutAndMealTimes() {
+        let phone = defaults()
+        let watch = defaults()
+        let starts = [1_798_000_000_123.4, 1_798_600_000_000]
+        stamp(phone, 1000, ring: "phone")
+        phone.set(starts, forKey: BoostWorkoutTimes.startsKey)
+        phone.set(Data("running".utf8), forKey: BoostWorkoutTimes.stateKey)
+        phone.set(Data("meals".utf8), forKey: "boost_mealtime_history")
+
+        #expect(BoostLoanState.adopt(BoostLoanState.export(phone), into: watch))
+        #expect(watch.array(forKey: BoostWorkoutTimes.startsKey) as? [Double] == starts)
+        #expect(watch.data(forKey: BoostWorkoutTimes.stateKey) == Data("running".utf8))
+        #expect(watch.data(forKey: "boost_mealtime_history") == Data("meals".utf8))
+
+        // started or changed on the watch, back with its records
+        stamp(watch, 2000, ring: "watch")
+        watch.set(Data("ended".utf8), forKey: BoostWorkoutTimes.stateKey)
+        #expect(BoostLoanState.adopt(BoostLoanState.export(watch), into: phone))
+        #expect(phone.data(forKey: BoostWorkoutTimes.stateKey) == Data("ended".utf8))
+        #expect(phone.array(forKey: BoostWorkoutTimes.startsKey) as? [Double] == starts)
+    }
 }

@@ -381,8 +381,9 @@ public enum PreWorkoutTarget {
         if var state = previous, abs(state.workoutMs - workoutMs) < 2 * 3_600_000 {
             state.workoutMs = workoutMs
             if nowMs - state.startedMs >= maxMin * 60000 { state.ended = true }
-            // read anew each cycle: the meal's bolus can arrive a cycle after its carbs
-            state.mealCovers = lastMealMs > state.lastMealMs && reachesTarget
+            // read anew each cycle: the meal's bolus can arrive a cycle after its carbs. Compared to the second: a meal's
+            // date is rounded on its way between phone and watch, and must not look like a new meal there
+            state.mealCovers = lastMealMs - state.lastMealMs >= 1000 && reachesTarget
             return state
         }
         guard nowMs < workoutMs, glucose < target, !reachesTarget else { return nil }

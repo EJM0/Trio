@@ -285,4 +285,10 @@ final class WorkoutTimeTests: XCTestCase {
         XCTAssertEqual(step(meal, iob: 6, carbs: 60, meal: 2000)?.applies, true, "its bolus takes it back")
         XCTAssertEqual(step(on, carbs: 60)?.applies, true, "no meal since the start")
     }
+
+    func testTheSameMealReadOnTheOtherDeviceIsNoNewOne() {
+        // the loan's JSON rounds dates to milliseconds, up or down
+        XCTAssertEqual(step(step(meal: 1000.3), glucose: 150, meal: 1001)?.applies, true, "phone to watch")
+        XCTAssertEqual(step(step(meal: 1000), glucose: 150, meal: 1000.4)?.applies, true, "watch to phone")
+    }
 }
