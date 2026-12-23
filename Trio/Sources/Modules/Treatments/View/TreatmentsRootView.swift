@@ -845,10 +845,7 @@ extension Treatments {
                     .blur(radius: state.isAwaitingDeterminationResult ? 5 : 0)
 
                 if state.isAwaitingDeterminationResult {
-                    CustomProgressView(
-                        text: state.watchHasPump
-                            ? String(localized: "Waiting for Apple Watch…") : progressText.displayName
-                    )
+                    CustomProgressView(text: progressText.displayName)
                 }
             }
             .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
@@ -862,8 +859,6 @@ extension Treatments {
                     } label: {
                         Text("Close")
                     }
-                    // the watch's answer must be seen: the bolus may need a confirmation or may not have gone
-                    .disabled(waitsForWatch)
                 }
                 if showsFoodSearch {
                     ToolbarItem(placement: .topBarTrailing) { mealListButton }
@@ -918,7 +913,6 @@ extension Treatments {
             .sheet(isPresented: $state.showInfo) {
                 PopupView(state: state)
             }
-            .interactiveDismissDisabled(waitsForWatch)
             .alert("Error while processing Treatment", isPresented: $state.showDeterminationFailureAlert)
             {
                 Button("OK", role: .cancel) {
@@ -997,8 +991,6 @@ extension Treatments {
                 state.refreshInsulinRecommendation(updatingForecasts: true, forceForecasts: true)
             }
         }
-
-        private var waitsForWatch: Bool { state.watchHasPump && state.isAwaitingDeterminationResult }
 
         var progressText: ProgressText {
             switch (state.amount > 0, (state.carbs + state.scannedCarbs) > 0) {

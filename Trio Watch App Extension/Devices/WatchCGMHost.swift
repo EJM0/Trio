@@ -20,6 +20,13 @@ import WatchKit
     /// A pairing's Bluetooth bond never finished (the app was in the background); the kit retracts it on a reading.
     @ObservationIgnored private var pairingUnfinished = false
 
+    /// Trio on Watch may start: the watch can read the sensor without the phone. With Read on Apple Watch off, the phone
+    /// refuses the start itself.
+    var isReadyForLoan: Bool {
+        guard WatchState.shared.watchReadsSensor else { return true }
+        return cgmManager?.watchIsPaired == true && !pairingUnfinished
+    }
+
     /// For the glucose bubble.
     private(set) var isReadingDirectly = false
     /// The watch's link to the sensor is up: the radio waves of the left indicator.

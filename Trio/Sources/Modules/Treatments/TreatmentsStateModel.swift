@@ -652,53 +652,62 @@ extension Treatments {
         // MARK: - Trio on Watch
 
         /// The watch checks the bolus again and gives it with the carbs in one step, so no SMB runs in between.
-        private func sendToWatch(reminderArmed: Bool, leadTime: TimeInterval) async {
+        /// Home shows how far it got, so this screen closes as soon as it is sent.
+        @MainActor private func sendToWatch(reminderArmed: Bool, leadTime: TimeInterval) async {
             let units = min(amount, maxBolus)
             let grams = min(carbs + scannedCarbs, maxCarbs)
-            let fatProtein = (min(fat + effectiveScannedFat, maxFat), min(protein + effectiveScannedProtein, maxProtein))
-            let hasFatProtein = fatProtein.0 > 0 || fatProtein.1 > 0
-            let treatment: WatchLoanTreatment
+            let fatProtein = fatProteinForWatch()
+            guard units > 0 || grams > 0, let requests = resolver?.resolve(WatchRequestCenter.self) else {
+                if let fatProtein { await storeFatProteinForWatch(fatProtein) }
+                return hideModal()
+            }
+            let treatment: WatchLoanTreatment = units > 0
+                ? .bolus(units: units, carbs: grams)
+                : .carbs(grams: grams, at: date)
+            guard requests.canSend(treatment) else {
+                addButtonPressed = false
+                showDeterminationFailureAlert = true
+                determinationFailureMessage = String(
+                    localized: "Your watch is still working on your last bolus. Nothing new was sent.",
+                    comment: "Treatments during Trio on Watch: a second bolus while the first has no answer"
+                )
+                return
+            }
             if units > 0 {
                 do {
                     guard try await unlockmanager.unlock() else { return hideModal() }
                 } catch {
                     warning(.bolus, "Authentication for bolus failed", error: error)
-                    return await MainActor.run {
-                        self.showDeterminationFailureAlert = true
-                        self.determinationFailureMessage = parseAuthenticationError(from: error)
-                    }
-                }
-                treatment = .bolus(units: units, carbs: grams)
-            } else if grams > 0 {
-                treatment = .carbs(grams: grams, at: date)
-            } else {
-                if hasFatProtein { await storeFatProteinForWatch(fat: fatProtein.0, protein: fatProtein.1) }
-                return hideModal()
-            }
-            await MainActor.run { self.isAwaitingDeterminationResult = true }
-            let result = await resolver?.resolve(WatchLoanCoordinator.self)?.relay(treatment) ?? .notSent
-            guard result == .answered(.done) else {
-                return await MainActor.run {
-                    self.isAwaitingDeterminationResult = false
-                    self.showDeterminationFailureAlert = true
-                    self.determinationFailureMessage = result.text(for: treatment)
+                    showDeterminationFailureAlert = true
+                    determinationFailureMessage = parseAuthenticationError(from: error)
+                    return
                 }
             }
-            if hasFatProtein { await storeFatProteinForWatch(fat: fatProtein.0, protein: fatProtein.1) }
-            if reminderArmed {
-                await mealTimeReminderService.scheduleEatReminder(after: leadTime, carbs: grams, bolusAmount: units)
+            let reminders = mealTimeReminderService
+            Task {
+                guard await requests.send(treatment) == .answered(.done) else { return }
+                if let fatProtein { await storeFatProteinForWatch(fatProtein) }
+                guard reminderArmed else { return }
+                await reminders?.scheduleEatReminder(after: leadTime, carbs: grams, bolusAmount: units)
             }
-            await MainActor.run { self.isAwaitingDeterminationResult = false }
             hideModal()
         }
 
+        /// Read before the request is sent, since this screen is gone when the watch answers. Nil without fat or protein.
+        private func fatProteinForWatch() -> CarbsEntry? {
+            let fat = min(self.fat + effectiveScannedFat, maxFat)
+            let protein = min(self.protein + effectiveScannedProtein, maxProtein)
+            guard fat > 0 || protein > 0 else { return nil }
+            return CarbsEntry(
+                id: UUID().uuidString, createdAt: Date(), actualDate: date, carbs: 0, fat: fat, protein: protein,
+                note: note.isEmpty ? nil : note, enteredBy: CarbsEntry.local, isFPU: false, fpuID: UUID().uuidString
+            )
+        }
+
         /// The watch books the carbs; fat and protein are stored here, and their carb equivalents go to the watch loop.
-        private func storeFatProteinForWatch(fat: Decimal, protein: Decimal) async {
+        private func storeFatProteinForWatch(_ entry: CarbsEntry) async {
             do {
-                try await carbsStorage.storeFatProteinForWatch(CarbsEntry(
-                    id: UUID().uuidString, createdAt: Date(), actualDate: date, carbs: 0, fat: fat, protein: protein,
-                    note: note.isEmpty ? nil : note, enteredBy: CarbsEntry.local, isFPU: false, fpuID: UUID().uuidString
-                ))
+                try await carbsStorage.storeFatProteinForWatch(entry)
             } catch {
                 warning(.treatments, "Saving fat and protein failed", error: error)
             }

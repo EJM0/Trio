@@ -29,6 +29,7 @@ import WatchKit
                     let settings = await UNUserNotificationCenter.current().notificationSettings()
                     return settings.authorizationStatus == .authorized && settings.timeSensitiveSetting == .enabled
                 },
+                sensorIsPaired: { WatchCGMHost.shared.isReadyForLoan },
                 modelIdentifier: { WatchLoanRuntime.modelIdentifier },
                 appBuild: WatchLoanSnapshot.appBuild(Bundle.main.infoDictionary),
                 beginActivity: { ExpiringActivity(reason: $0) }

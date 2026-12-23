@@ -15,6 +15,8 @@ enum LoanRefusal: String, Codable, Equatable, Hashable {
     case unsupportedDevice
     /// The CGM can be read on the watch, but its Read on Apple Watch setting is off.
     case cgmNotShared
+    /// The watch has not paired with the sensor, so it would loop on the phone's readings only.
+    case sensorNotPaired
     case pumpScreenOpen
     case indefiniteOverride
     case notClosedLoop
@@ -42,6 +44,8 @@ struct WatchLoanMessage: Codable, Equatable, Hashable {
         case records
         case handBack
         case status(WatchLoanState)
+        /// The request arrived in time and is about to run; the result follows.
+        case treatmentReceived(requestID: UUID)
         case treatmentResult(requestID: UUID, outcome: WatchLoanTreatmentOutcome)
         // Phone to watch
         case grant(requestID: UUID, expiresAt: Date)

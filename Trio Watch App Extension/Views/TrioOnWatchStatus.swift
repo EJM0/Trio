@@ -1012,6 +1012,11 @@ extension TrioOnWatchStatus {
                 localized: "Turn on Read on Apple Watch in your CGM's settings in Trio on your iPhone, then try again.",
                 comment: "Watch refusal: the CGM's Read on Apple Watch setting is off"
             )
+        case .sensorNotPaired:
+            return String(
+                localized: "Pair your watch with your sensor first. A Dexcom G7 needs its code saved in Trio on your iPhone. Then keep Trio open on your watch.",
+                comment: "Watch refusal: the watch has not paired with the sensor yet"
+            )
         case .pumpScreenOpen:
             return String(localized: "Close the pump screen in Trio on your iPhone and try again.", comment: "Watch refusal")
         case .notClosedLoop:

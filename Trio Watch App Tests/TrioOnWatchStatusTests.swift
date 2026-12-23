@@ -407,7 +407,7 @@ import Testing
         let all: [LoanRefusal] = [
             .featureOff, .bolusRunning, .unconfirmedCommand, .deliveryUncertain, .pumpStatusStale, .versionMismatch,
             .watchBatteryLow, .notificationsOff, .unsupportedWatch, .phoneUnreachable, .unsupportedDevice, .cgmNotShared,
-            .pumpScreenOpen,
+            .sensorNotPaired, .pumpScreenOpen,
             .indefiniteOverride, .notClosedLoop, .busy, .releaseRefused, .unknownRequest, .staleEpoch, .grantExpired,
             .snapshotIncomplete,
             .clockOffset, .timeZoneMismatch

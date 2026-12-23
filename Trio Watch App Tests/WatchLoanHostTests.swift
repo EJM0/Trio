@@ -91,6 +91,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     var notificationsAllowed = true
     /// Whether the watch has a fresh own sensor reading (starting without the phone needs one).
     var freshOwnReading = false
+    var sensorIsPaired = true
     var activity = FakeActivity()
     var requestTimeout = WatchLoan.watchRequestTimeout
     var handBackResend: TimeInterval = 60
@@ -140,6 +141,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             isForeground: { [weak self] in self?.foreground ?? false },
             batteryLevel: { [weak self] in self?.battery },
             notificationsAllowed: { [weak self] in self?.notificationsAllowed ?? false },
+            sensorIsPaired: { [weak self] in self?.sensorIsPaired ?? false },
             modelIdentifier: { [weak self] in self?.model },
             appBuild: "1",
             hasFreshOwnReading: { [weak self] in self?.freshOwnReading ?? false },
@@ -1614,6 +1616,26 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A preset from iPhone is confirmed and in the phone's records before the watch loops") func phonePresetAnswersFirst(
+    ) async throws {
+        let world = LoanFixture()
+        world.tempTargetPresets = [WatchLoanSnapshot.TempTargetPreset(id: "walk", name: "Walk", target: 140, duration: 30)]
+        try await world.startLoan()
+        let pump = try #require(world.pump)
+        let commands = pump.commands.count
+        let batches = world.transport.batches.count
+        var commandsWhenAnswered: Int?
+        var changeWhenAnswered: String?
+        await world.host.startAdjustmentConfirmed(.tempTarget, presetID: "walk") { saved in
+            #expect(saved)
+            commandsWhenAnswered = pump.commands.count
+            changeWhenAnswered = world.transport.batches.dropFirst(batches).last?.adjustmentChanges?.last?.presetID
+        }
+        #expect(commandsWhenAnswered == commands, "no pump contact before the answer")
+        #expect(changeWhenAnswered == "walk")
+        #expect(world.violations.isEmpty)
+    }
+
     @Test("The watch's UKF continues the phone's learning and sends what it learned back") func smootherLearning() async throws {
         let world = LoanFixture()
         let grant = UnscentedKalmanFilter.PersistedState(
@@ -1806,6 +1828,18 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             Issue.record("a supported watch with alerts allowed starts")
             return
         }
+    }
+
+    @Test("Start is refused until the watch has paired with the sensor, also when the iPhone asks") func startNeedsPairedSensor() async {
+        let world = LoanFixture()
+        world.sensorIsPaired = false
+        await world.host.startTapped()
+        #expect(world.host.state == .idle(epoch: 0))
+        #expect(world.transport.messages.isEmpty)
+        #expect(await world.host.startAskedByPhone() == .sensorNotPaired)
+        #expect(world.host.state == .idle(epoch: 0))
+        world.sensorIsPaired = true
+        #expect(await world.host.startAskedByPhone() == nil)
     }
 
     @Test("A daily summary counts readings, cycles and wakes, and starts over each day") func dailySummary() async throws {

@@ -265,6 +265,7 @@ struct WatchLoanInbox: Codable, Equatable {
         case .handBack,
              .records,
              .request,
+             .treatmentReceived,
              .treatmentResult:
             return true
         case .grantRejected:

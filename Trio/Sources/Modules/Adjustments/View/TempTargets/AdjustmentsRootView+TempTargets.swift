@@ -200,7 +200,9 @@ extension Adjustments.RootView {
                     onTap?()
                 }
             }
-            if showCheckmark && isSelected {
+            if onTap != nil, isStartingOnWatch(.tempTarget, presetID: tempTarget.id?.uuidString) {
+                ProgressView()
+            } else if showCheckmark && isSelected {
                 Image(systemName: "checkmark.circle.fill")
                     .imageScale(.large)
                     .fontWeight(.bold)

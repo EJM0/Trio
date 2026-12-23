@@ -319,6 +319,27 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(rig.double.commands.isEmpty, "the phone never commands the pump itself")
     }
 
+    @Test("The phone hears that the watch has a request before it hears the result") func relayArrival() async throws {
+        let rig = try Rig(state: .lent(epoch: 3))
+        let arrived = Counter()
+        let relay = Task { await rig.coordinator.relay(.cancelOverride, arrived: { arrived.increment() }) }
+        while Self.requests(rig.transport).isEmpty {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let request = try #require(Self.requests(rig.transport).first)
+        try await rig.receive(F.message(3, .treatmentReceived(requestID: request.requestID)))
+        #expect(arrived.value == 1)
+        try await rig.receive(F.message(3, .treatmentResult(requestID: request.requestID, outcome: .done)))
+        #expect(await relay.value == .answered(.done))
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var value: Int { lock.withLock { count } }
+        func increment() { lock.withLock { count += 1 } }
+    }
+
     @Test("A watch app out of reach still gets every treatment, queued; its lifetime bounds a late bolus") func relayReach(
     ) async throws {
         let rig = try Rig(state: .lent(epoch: 3), treatmentAnswerTimeout: 0.05)
