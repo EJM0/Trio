@@ -126,7 +126,7 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
                 // loaded. That is also what made the mmol settings-parsing test flaky: the manager
                 // clobbered the fixture from an older snapshot.
                 if modifiedPreferences.bolusIncrement != settingsManager.preferences.bolusIncrement {
-                    storage.save(modifiedPreferences, as: OpenAPS.Settings.preferences)
+                    settingsManager.preferences = modifiedPreferences
                 }
 
                 syncDeliveryLimits(to: pumpManager)
@@ -182,7 +182,7 @@ final class BaseDeviceDataManager: DeviceDataManager, Injectable {
                 var modifiedPreferences = settingsManager.preferences
                 modifiedPreferences.bolusIncrement = 0.1
                 if modifiedPreferences.bolusIncrement != settingsManager.preferences.bolusIncrement {
-                    storage.save(modifiedPreferences, as: OpenAPS.Settings.preferences)
+                    settingsManager.preferences = modifiedPreferences
                 }
                 // Remove OpenAPS_Battery entries
                 Task {
