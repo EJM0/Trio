@@ -492,7 +492,10 @@ extension Home.RootView {
                     + String(localized: " U", comment: "Insulin unit")
             let isBolusing = watchBolus != nil || state.bolusStatus == .inProgress
             let bolusLabel = watchBolus != nil && state.isStoppingWatchBolus
-                ? String(localized: "Your watch is stopping the bolus…", comment: "Home bolus bar while Apple Watch cancels a bolus")
+                ? String(
+                    localized: "Your watch is stopping the bolus…",
+                    comment: "Home bolus bar while Apple Watch cancels a bolus"
+                )
                 : isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
 
             HStack {

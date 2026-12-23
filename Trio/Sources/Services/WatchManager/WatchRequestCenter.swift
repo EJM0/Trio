@@ -57,7 +57,10 @@ struct WatchRequest: Identifiable, Equatable {
         case let .bolus(units, carbs):
             let insulin = units.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
             guard carbs > 0 else {
-                return String(localized: "Bolus: \(insulin)", comment: "Request sent to Apple Watch; the value is insulin with unit")
+                return String(
+                    localized: "Bolus: \(insulin)",
+                    comment: "Request sent to Apple Watch; the value is insulin with unit"
+                )
             }
             return String(
                 localized: "Bolus: \(insulin), carbs: \(carbs.formatted()) g",
@@ -88,7 +91,10 @@ struct WatchRequest: Identifiable, Equatable {
             switch treatment {
             case .bolus: return String(localized: "Your watch started the bolus.", comment: "A request to Apple Watch was done")
             case .carbs: return String(localized: "Saved on your watch.", comment: "A request to Apple Watch was done")
-            case .startAdjustment: return String(localized: "Started on your watch.", comment: "A request to Apple Watch was done")
+            case .startAdjustment: return String(
+                    localized: "Started on your watch.",
+                    comment: "A request to Apple Watch was done"
+                )
             case .cancelBolus,
                  .cancelOverride,
                  .cancelTempTarget: return String(
@@ -96,7 +102,10 @@ struct WatchRequest: Identifiable, Equatable {
                     comment: "A request to Apple Watch was done"
                 )
             case .resume,
-                 .suspend: return String(localized: "Done on Apple Watch.", comment: "Trio on Watch: a request from iPhone was done")
+                 .suspend: return String(
+                    localized: "Done on Apple Watch.",
+                    comment: "Trio on Watch: a request from iPhone was done"
+                )
             }
         case .refused:
             return String(localized: "Not done. Tap to see why.", comment: "Step of a request sent to Apple Watch")

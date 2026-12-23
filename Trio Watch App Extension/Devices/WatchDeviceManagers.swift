@@ -56,7 +56,8 @@ func watchCGMManager(rawValue: [String: Any]) -> (any WatchReadableCGM)? {
 extension G7CGMManager: WatchReadableCGM {
     var watchSensorStateText: String? {
         // without a key or a code the kit never connects, however long Trio stays open
-        if needsCodeForSensor != nil || (!watchIsPaired && rawState["pairingCode"] == nil) { return String(localized: "Sensor code needed") }
+        if needsCodeForSensor != nil ||
+            (!watchIsPaired && rawState["pairingCode"] == nil) { return String(localized: "Sensor code needed") }
         // searching is for a sensor the watch has never connected to; as Loop's sensor page, a passive note only
         if isSearchingForSensor { return String(localized: "Pairing: keep Trio open, accept the request") }
         switch lifecycleState {

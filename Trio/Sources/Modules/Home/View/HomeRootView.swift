@@ -683,7 +683,8 @@ extension Home {
             }
             .onChange(of: watchRequests?.requests.last?.id) {
                 // a bolus or carbs just went to the watch: Home shows how far they got
-                if let request = watchRequests?.requests.last, request.isRunning, request.adjustmentKind == nil { selectedTab = 0 }
+                if let request = watchRequests?.requests.last, request.isRunning,
+                   request.adjustmentKind == nil { selectedTab = 0 }
             }
             .onChange(of: watchRequests?.problem?.id) { _, id in showWatchRequestProblem = id != nil }
             .alert(
