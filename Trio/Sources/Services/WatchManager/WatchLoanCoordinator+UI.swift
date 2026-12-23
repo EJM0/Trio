@@ -5,8 +5,14 @@ extension WatchLoanCoordinator {
     /// When the last record batch from Apple Watch arrived during this loan.
     var lastBatchAt: Date? { ledger.lastBatchAt }
 
-    /// The watch's last confirmed loop in this loan.
-    var watchLoopAt: Date? { ledger.watchLoop.flatMap { $0.epoch == state.epoch ? $0.at : nil } }
+    /// The loan the watch's values belong to. A take-back raises the phone's epoch, so its loan has the watch's.
+    var watchEpoch: Int64? { state.loan?.epoch ?? state.epoch }
+
+    /// The watch's last confirmed loop in this loan, also while the phone takes the pump back and after.
+    var watchLoopAt: Date? { ledger.watchLoop.flatMap { $0.epoch == watchEpoch ? $0.at : nil } }
+
+    /// The take-back has tried the pump and got no answer; it keeps trying.
+    var takeBackHasFailed: Bool { takeBackFailures > 0 }
 
     /// When a hold on SMBs ends at the latest; nil without one, and while it is too short to matter.
     func shownSMBHoldEnd(now: Date) -> Date? {
@@ -26,6 +32,6 @@ extension WatchLoanCoordinator {
 
     /// The watch's latest loop and pump readings in this loan.
     var watchLoopStatus: WatchLoanLoopStatus? {
-        ledger.watchLoopStatus.flatMap { $0.epoch == state.epoch ? $0.status : nil }
+        ledger.watchLoopStatus.flatMap { $0.epoch == watchEpoch ? $0.status : nil }
     }
 }

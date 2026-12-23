@@ -165,7 +165,7 @@ actor WatchLoanCoordinator {
     private var grantTimer: Task<Void, Never>?
     private var takeBackRetry: Task<Void, Never>?
     /// Failed tries since the user's last tap: only the first one alerts.
-    private var takeBackFailures = 0
+    private(set) var takeBackFailures = 0
     /// A grant part that didn't reach the watch: the grant goes again while it is valid, then the pump comes back.
     private var grantResend: Task<Void, Never>?
     /// Counts grant sends, so a failure reported for an earlier send doesn't start another.
@@ -481,7 +481,6 @@ actor WatchLoanCoordinator {
             if let refusal = context.startRefusal { info(.watch, "Trio on Watch start refused: \(refusal.rawValue)") }
         }
         let (next, effects) = WatchLoan.decide(state, event, context)
-        if next != state { info(.watch, "Watch loan: \(state.logName) to \(next.logName)") }
         for effect in effects {
             guard await execute(effect, event: event) else { return }
         }
@@ -517,7 +516,7 @@ actor WatchLoanCoordinator {
 
     /// Watch mode as the Live Activity shows it: from asking the watch to start until the phone has the pump back.
     var watchMode: LiveActivityAttributes.WatchMode? {
-        guard state.isLent, let epoch = state.epoch else { return nil }
+        guard state.isLent, let epoch = watchEpoch else { return nil }
         return LiveActivityAttributes.WatchMode(
             since: ledger.audits.last { $0.epoch == epoch }?.start ?? now(),
             lastLoop: ledger.watchLoop.flatMap { $0.epoch == epoch ? $0.at : nil }
@@ -553,6 +552,7 @@ actor WatchLoanCoordinator {
             }
             let previous = state
             state = next
+            if previous != next { info(.watch, "Watch loan: \(previous.logName) to \(next.logName)") }
             if previous.loan?.supersededUntil != nil, next.loan?.supersededUntil == nil, previous.loan?.epoch == next.loan?.epoch,
                let pump = host.pump
             {
@@ -618,7 +618,7 @@ actor WatchLoanCoordinator {
             let take: WatchLoanPumpAdapter.Take = until.map { .superseding(until: $0) }
                 ?? (state.loan.map { $0.epoch == nil } == true ? .liftingRefusal : .plain)
             let succeeded = await pump.take(take)
-            info(.pump, succeeded ? "Pump taken back" : "Taking the pump back failed")
+            info(.pump, succeeded ? "Taking the pump back: connecting to it" : "Taking the pump back failed")
             enqueue(.takeControlResult(epoch: epoch, succeeded: succeeded))
 
         case .adoptControl:

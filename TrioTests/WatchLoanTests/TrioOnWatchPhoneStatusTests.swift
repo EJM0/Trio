@@ -40,6 +40,23 @@ import Testing
         #expect(make(.unreadable).phase == .unreadable)
     }
 
+    @Test("A take-back that got no answer says so at once, and tells what a pump still worn does") func takeBackFailed() {
+        var status = TrioOnWatchPhoneStatus.make(
+            state: .takingBack(epoch: 2, loan: LoanRecord(epoch: 1)),
+            lastBatchAt: nil,
+            since: now,
+            now: now,
+            watchReachable: false,
+            podRefusesSessions: false,
+            takeBackHasFailed: true
+        )
+        status.pumpKind = .patch
+        #expect(status.phase == .takingBackStuck)
+        #expect(status.offersDiscard)
+        #expect(status.failSafeDetail.hasPrefix("If your patch is still on your body"))
+        #expect(status.sheetDetail?.contains("Nothing is giving insulin automatically.") == true)
+    }
+
     @Test("The Live Activity takes the watch's fresh loop: its time, COB and forecast") func liveActivityFromWatch() {
         let mode = LiveActivityAttributes.WatchMode(since: now.addingTimeInterval(-3600), lastLoop: now.addingTimeInterval(-60))
         var status = WatchLoanLoopStatus(at: now.addingTimeInterval(-60), iob: 1.5, cob: 12)
@@ -73,11 +90,12 @@ import Testing
         #expect(status.mirrored(now: now) == nil)
     }
 
-    @Test("The loop status shows the watch's loop only while the watch doses") func loopStatusDate() {
+    @Test("The loop status shows the watch's loop while it doses and until the phone has the pump back") func loopStatusDate() {
         var status = TrioOnWatchPhoneStatus(lastLoop: now.addingTimeInterval(-180))
         for phase in Self.shown {
             status.phase = phase
-            #expect((status.loopStatusDate != nil) == (phase == .inControl || phase == .noUpdates))
+            let shows = [.inControl, .noUpdates, .takingBack, .takingBackStuck].contains(phase)
+            #expect((status.loopStatusDate != nil) == shows, "\(phase)")
         }
     }
 

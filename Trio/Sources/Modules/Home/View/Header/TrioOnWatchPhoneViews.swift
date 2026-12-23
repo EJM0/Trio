@@ -203,23 +203,23 @@ struct TrioOnWatchSheet: View {
 
                 if status.phase == .takingBackStuck || status.phase == .unreadable || status.phase == .noUpdates {
                     Section {
-                        Text(String(
-                            localized: "Your pump keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal.",
-                            comment: "Trio on Watch sheet: what the pump does while nothing loops"
-                        ))
+                        Text(status.failSafeDetail)
                     }
                 }
 
                 if status.offersTakeBack {
                     Section {
-                        if status.watchReachable, status.phase != .startUnconfirmed, status.phase != .starting {
+                        if status.watchReachable, status.phase != .startUnconfirmed, status.phase != .starting,
+                           status.phase != .takingBackStuck
+                        {
                             Text(String(
                                 localized: "End Trio on Watch on your watch to bring everything back.",
                                 comment: "Trio on Watch sheet: the safer way while the watch is reachable"
                             ))
                         }
                         Button {
-                            showingTakeBack = true
+                            // the watch has already let go: nothing to confirm
+                            if status.phase == .takingBackStuck { takeBack() } else { showingTakeBack = true }
                         } label: {
                             if isTakingBack {
                                 HStack(spacing: 8) {
@@ -229,6 +229,8 @@ struct TrioOnWatchSheet: View {
                                         comment: "Trio on Watch sheet: before Take Back"
                                     ))
                                 }
+                            } else if status.phase == .takingBackStuck {
+                                Text(String(localized: "Try Again", comment: "Trio on Watch sheet button: look for the pump again"))
                             } else {
                                 Text(String(localized: "Take Back Pump", comment: "Trio on Watch sheet button"))
                             }
@@ -245,11 +247,7 @@ struct TrioOnWatchSheet: View {
                                 role: context == .watchReachable ? .destructive : nil
                             ) {
                                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                isTakingBack = true
-                                Task {
-                                    showingNotInReach = await model.takeBack() == .pumpNotInReach
-                                    isTakingBack = false
-                                }
+                                takeBack()
                             }
                             Button(String(localized: "Cancel"), role: .cancel) {}
                         } message: {
@@ -369,14 +367,26 @@ struct TrioOnWatchSheet: View {
                                 )
                             ))
                         }
+                    } header: {
+                        Text(status.pumpKind.text(
+                            pod: String(localized: "Removed your pod?", comment: "Trio on Watch sheet header above Discard Pod"),
+                            patch: String(
+                                localized: "Removed your patch?",
+                                comment: "Trio on Watch sheet header above Discard Patch"
+                            ),
+                            pump: String(
+                                localized: "Pump not working?",
+                                comment: "Trio on Watch sheet header above Discard Pump"
+                            )
+                        ))
                     } footer: {
                         Text(status.pumpKind.text(
                             pod: String(
-                                localized: "If your pod has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
+                                localized: "If you removed your pod or it has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
                                 comment: "Trio on Watch sheet footer under Discard Pod"
                             ),
                             patch: String(
-                                localized: "If your patch has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
+                                localized: "If you removed your patch or it has stopped working, your iPhone cannot take it back. Discard it to start a new one.",
                                 comment: "Trio on Watch sheet footer under Discard Patch"
                             ),
                             pump: String(
@@ -394,6 +404,10 @@ struct TrioOnWatchSheet: View {
                     Button(String(localized: "Done")) { dismiss() }
                 }
             }
+            // the phone has the pump back, or it was discarded: nothing left to show
+            .onChange(of: status.phase) { _, phase in
+                if phase == .home { dismiss() }
+            }
             .onAppear {
                 switch presents {
                 case .takeBack: showingTakeBack = true
@@ -401,6 +415,14 @@ struct TrioOnWatchSheet: View {
                 case nil: break
                 }
             }
+        }
+    }
+
+    private func takeBack() {
+        isTakingBack = true
+        Task {
+            showingNotInReach = await model.takeBack() == .pumpNotInReach
+            isTakingBack = false
         }
     }
 

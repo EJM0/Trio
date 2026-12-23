@@ -234,7 +234,7 @@ extension Home.RootView {
                     .onTapGesture { showTrioOnWatch = true }
                     .accessibilityAction { showTrioOnWatch = true }
             } else if trioOnWatch.status.replacesLoopRing {
-                // the watch's last loop; before its first, this phone's last loop before the hand-off
+                // the watch's last loop, also while this phone takes the pump back; before its first, this phone's
                 LoopView(
                     dosingMode: state.dosingMode,
                     timerDate: state.timerDate,
@@ -257,7 +257,8 @@ extension Home.RootView {
                     dosingMode: state.dosingMode,
                     timerDate: state.timerDate,
                     isLooping: state.isLooping,
-                    lastLoopDate: state.lastLoopDate,
+                    // the watch's last loop until this phone loops again
+                    lastLoopDate: max(trioOnWatch.status.lastLoop ?? .distantPast, state.lastLoopDate),
                     manualTempBasal: state.manualTempBasal,
                     lastGlucoseDate: state.lastGlucoseDate,
                     lastPumpCommsDate: state.lastPumpCommsDate,

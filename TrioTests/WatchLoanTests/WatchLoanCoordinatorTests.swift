@@ -1164,6 +1164,34 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(await rig.coordinator.watchLoopStatus == status)
     }
 
+    @Test("The watch's last loop and pump readings stay on Home until the phone has the pump back") func watchValuesDuringTakeBack(
+    ) async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        let status = WatchLoanLoopStatus(at: F.now.addingTimeInterval(-300), iob: 1.5, reservoir: 8.1)
+        var batch = WatchLoanRecordBatch(
+            version: WatchLoanRecordBatch.currentVersion, batchID: UUID(), epoch: 1, sentAt: F.now, pumpEvents: [],
+            runningTemp: nil, carbs: [], deletedCarbIDs: [], glucose: []
+        )
+        batch.lastLoopAt = status.at
+        batch.loopStatus = status
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.takeBackHasFailed == false)
+
+        rig.double.failTempBasal = true
+        await rig.coordinator.takeBack()
+        #expect(await rig.coordinator.state.epoch == 2)
+        #expect(await rig.coordinator.takeBackHasFailed)
+        #expect(await rig.coordinator.watchLoopStatus == status)
+        #expect(await rig.coordinator.watchLoopAt == status.at)
+        #expect(await rig.coordinator.watchMode?.lastLoop == status.at)
+
+        rig.double.failTempBasal = false
+        await rig.coordinator.takeBack()
+        #expect(await rig.coordinator.takeBackHasFailed == false)
+        #expect(await rig.coordinator.watchLoopAt == status.at)
+    }
+
     @Test("A batch carries the watch's running bolus for Home; the newest wins, a confirmed cancel hides it") func watchBolus(
     ) async throws {
         let rig = try Rig(state: .lent(epoch: 2))

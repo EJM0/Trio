@@ -48,8 +48,21 @@ struct TrioOnWatchPhoneStatus: Equatable {
     /// SMBs wait for the watch's last doses after a take-back, until then at the latest.
     var smbHoldEnd: Date?
 
-    /// The loop status's date: the watch's last loop while it doses; none while it starts, hands back or is unknown.
-    var loopStatusDate: Date? { phase == .inControl || phase == .noUpdates ? lastLoop : nil }
+    /// The loop status's date: the watch's last loop while it doses and until the phone has the pump back; none while
+    /// it starts or is unknown.
+    var loopStatusDate: Date? {
+        switch phase {
+        case .inControl,
+             .noUpdates,
+             .takingBack,
+             .takingBackStuck: return lastLoop
+        case .home,
+             .podRefused,
+             .starting,
+             .startUnconfirmed,
+             .unreadable: return nil
+        }
+    }
 
     /// The watch's values for Home while it has the pump; nil when they're older than `mirrorMaxAge`.
     func mirrored(now: Date) -> WatchLoanLoopStatus? {
@@ -75,7 +88,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
         since: Date,
         now: Date,
         watchReachable: Bool,
-        podRefusesSessions: Bool
+        podRefusesSessions: Bool,
+        takeBackHasFailed: Bool = false
     ) -> TrioOnWatchPhoneStatus {
         var status = TrioOnWatchPhoneStatus(
             lastUpdate: lastBatchAt,
@@ -91,7 +105,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         case .lent:
             status.phase = now.timeIntervalSince(lastBatchAt ?? since) >= noUpdatesAfter ? .noUpdates : .inControl
         case .takingBack:
-            status.phase = podRefusesSessions || now.timeIntervalSince(since) >= takeBackStuckAfter
+            status.phase = podRefusesSessions || takeBackHasFailed || now.timeIntervalSince(since) >= takeBackStuckAfter
                 ? .takingBackStuck : .takingBack
         case .unreadable:
             status.phase = .unreadable
@@ -371,9 +385,13 @@ struct TrioOnWatchPhoneStatus: Equatable {
     var sheetDetail: String? {
         switch phase {
         case .starting,
-             .takingBack,
-             .takingBackStuck:
+             .takingBack:
             return banner(now: Date()).subtitle
+        case .takingBackStuck:
+            return banner(now: Date()).subtitle + " " + String(
+                localized: "Trio keeps trying.",
+                comment: "Trio on Watch sheet: the take-back can't reach the pump and tries again by itself"
+            )
         case .startUnconfirmed:
             return String(
                 localized: "Your iPhone may already have released your pump, and Apple Watch didn't confirm it has it. Nothing may be giving insulin automatically.",
@@ -390,6 +408,26 @@ struct TrioOnWatchPhoneStatus: Equatable {
              .podRefused:
             return nil
         }
+    }
+
+    /// What the pump does while nothing loops.
+    var failSafeDetail: String {
+        let general = String(
+            localized: "Your pump keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal.",
+            comment: "Trio on Watch sheet: what the pump does while nothing loops"
+        )
+        guard phase == .takingBackStuck else { return general }
+        return pumpKind.text(
+            pod: String(
+                localized: "If your pod is still on your body, it keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal.",
+                comment: "Trio on Watch sheet: the iPhone can't reach the pod"
+            ),
+            patch: String(
+                localized: "If your patch is still on your body, it keeps running the last temp basal until it ends (at most 2 hours), then your scheduled basal.",
+                comment: "Trio on Watch sheet: the iPhone can't reach the patch"
+            ),
+            pump: general
+        )
     }
 
     // MARK: Take Back dialog (P3)
@@ -486,6 +524,7 @@ struct TrioOnWatchPhoneStatus: Equatable {
         let lastLoopAt = await coordinator.watchLoopAt
         let watchLoopStatus = await coordinator.watchLoopStatus
         let watchBolus = await coordinator.runningWatchBolus(now: now)
+        let takeBackHasFailed = await coordinator.takeBackHasFailed
         if !Self.sameCase(next, state) { since = now }
         state = next
         let pump = resolver?.resolve(DeviceDataManager.self).flatMap { WatchLoanPumpAdapter($0.pumpManager) }
@@ -501,7 +540,8 @@ struct TrioOnWatchPhoneStatus: Equatable {
             since: since,
             now: now,
             watchReachable: session?.activationState == .activated && session?.isReachable == true,
-            podRefusesSessions: refuses
+            podRefusesSessions: refuses,
+            takeBackHasFailed: takeBackHasFailed
         )
         var withPump = updated
         withPump.pumpKind = WatchLoanPumpKind(pluginIdentifier: pump?.pluginIdentifier)
