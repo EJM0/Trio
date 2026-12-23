@@ -97,6 +97,16 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         case uncertain
     }
 
+    /// The last bolus that was refused, waits for a confirmation, finished, was cancelled or could not be stopped. `at`
+    /// tells the same outcome twice in a row apart.
+    struct BolusAnswer: Equatable {
+        var units: Decimal
+        var carbsSaved = false
+        /// The pump didn't take the cancel; the bolus may still run.
+        var stopFailed = false
+        var at: Date
+    }
+
     struct LoopStatus: Equatable {
         var lastCycleAt: Date?
         var lastConfirmedCycleAt: Date?
@@ -125,6 +135,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     var bolus: BolusProgress = .idle
     /// The manual bolus the pump is giving, for the phone and the progress screen.
     var bolusDelivery: WatchLoanBolusProgress?
+    var bolusAnswer: BolusAnswer?
     /// The bolus waiting for `confirmBolus()` while `bolus` is `.needsConfirmation`.
     @ObservationIgnored var pendingBolus: (units: Decimal, checks: Set<BolusSafetyCheck>, issuedAt: Date)?
     var isCycleRunning = false

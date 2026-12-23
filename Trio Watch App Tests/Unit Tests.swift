@@ -112,6 +112,24 @@ import WatchKit
         #expect(watchState.showAcknowledgmentBanner)
     }
 
+    @Test("Only an answer to a bolus goes under the bubble") func testBolusAnswer() throws {
+        watchState.session = nil
+
+        watchState.sendBolusRequest(3)
+        #expect(watchState.bolusAnswer?.short == WatchState.phoneUnreachableMessage)
+        #expect(watchState.bolusAnswer?.isError == true)
+
+        watchState.bolusAnswer = nil
+        watchState.handleAcknowledgment(success: true, message: "Carbs logged", answersLastRequest: false)
+        #expect(watchState.bolusAnswer == nil)
+        watchState.handleAcknowledgment(success: true, message: "Bolus given")
+        #expect(watchState.bolusAnswer?.isError == false)
+
+        watchState.bolusAnswer = nil
+        watchState.sendCancelOverrideRequest()
+        #expect(watchState.bolusAnswer == nil)
+    }
+
     @Test("Other treatment requests with the phone unreachable say nothing was sent") func testUnreachableTreatments() throws {
         watchState.session = nil
         let requests: [() -> Void] = [

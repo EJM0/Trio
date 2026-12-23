@@ -55,6 +55,8 @@ extension WatchLoanHost {
         status.bolus = bolus
         status.bolusInProgress = bolusWindow()
         status.bolusDelivery = bolusDelivery
+        if case let .inProgress(dose) = pump?.status.bolusState { status.bolusInProgressUnits = Decimal(dose.programmedUnits) }
+        status.bolusAnswer = bolusAnswer
         status.lastAlert = lastAlert
         status.podAlerts = podAlerts
             .filter { $0.value.firesAt <= env.now() }

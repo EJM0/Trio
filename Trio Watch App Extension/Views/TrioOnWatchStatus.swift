@@ -98,7 +98,10 @@ struct TrioOnWatchStatus: Equatable {
     /// A bolus the pump is giving right now, manual or an SMB: its start/end window, nil when none runs. Drives the
     /// Cancel Bolus button on the status page while the watch is in control.
     var bolusInProgress: DateInterval?
+    /// Its amount; nil when only the pod knows of it (started by the phone before this loan).
+    var bolusInProgressUnits: Decimal?
     var bolusDelivery: WatchLoanBolusProgress?
+    var bolusAnswer: WatchLoanHost.BolusAnswer?
     var lastAlert: LoanAlert?
     /// When the phone made the copy Start Without iPhone would use; nil when there is no usable one.
     var copyMadeAt: Date?
@@ -1050,6 +1053,118 @@ extension TrioOnWatchStatus {
                 comment: "Watch refusal"
             )
         }
+    }
+}
+
+// MARK: - The bolus line under the bubble
+
+/// A bolus being delivered, by the watch's pump or the phone's.
+struct RunningBolus: Equatable {
+    /// Nil when the amount isn't known.
+    var units: Decimal?
+    /// As the pump reports it; nil goes by the clock over `window`.
+    var delivered: Decimal?
+    var window: DateInterval?
+
+    /// "1.15 U of 2.5 U". Nil once its time is over and nothing is reported.
+    func text(at now: Date) -> String? {
+        guard delivered != nil || (window.map { now < $0.end } ?? false) else { return nil }
+        guard let units else { return String(localized: "Bolusing", comment: "Watch bolus state") }
+        let byClock = window.map { max(0, now.timeIntervalSince($0.start)) / max($0.duration, 1) } ?? 0
+        let given = delivered?.nearestDouble ?? units.nearestDouble * byClock
+        // in steps of 0.05 U, as pumps give it
+        let shown = min(units, Decimal((given * 20).rounded()) / 20)
+        return String(
+            localized: "\(TrioOnWatchRules.insulin(shown)) of \(TrioOnWatchRules.insulin(units))",
+            comment: "Watch bolus progress: delivered of total, each with its unit"
+        )
+    }
+}
+
+/// What became of a bolus, shown for a few seconds.
+struct BolusNotice: Equatable {
+    var title: String
+    var detail: String
+    /// Shown alone where title and detail don't fit.
+    var short: String
+    var tint: Color
+    var isError: Bool
+    var at: Date
+    /// The watch's own bolus has a page that says more.
+    var hasDetails: Bool
+
+    var spokenText: String { title.isEmpty ? detail : "\(title). \(detail)" }
+
+    /// One sentence: the phone's answer to a bolus or its stop, or why nothing was sent.
+    static func message(_ message: String, success: Bool, at date: Date = Date()) -> BolusNotice {
+        BolusNotice(
+            title: "",
+            detail: message,
+            short: message,
+            tint: success ? .loopGreen : .loopRed,
+            isError: !success,
+            at: date,
+            hasDetails: false
+        )
+    }
+}
+
+extension TrioOnWatchStatus {
+    var runningBolus: RunningBolus? {
+        guard bolusInProgress != nil || bolusDelivery != nil else { return nil }
+        return RunningBolus(
+            units: bolusDelivery?.units ?? bolusInProgressUnits,
+            delivered: bolusDelivery?.delivered,
+            window: bolusInProgress
+        )
+    }
+
+    /// Nil while a bolus runs or waits for a confirmation, except for a stop that failed.
+    var bolusNotice: BolusNotice? {
+        guard let answer = bolusAnswer else { return nil }
+        if answer.stopFailed {
+            return .message(
+                String(
+                    localized: "The pump didn't stop the bolus. It may still be running.",
+                    comment: "Watch: stopping a bolus failed"
+                ),
+                success: false,
+                at: answer.at
+            )
+        }
+        let view = bolusView(units: answer.units, carbsSaved: answer.carbsSaved)
+        var short = view.title
+        var isError = true
+        switch bolus {
+        case .accepted,
+             .delivering,
+             .idle,
+             .needsConfirmation,
+             .requested:
+            return nil
+        case let .failed(message):
+            // saved carbs matter more than the reason: entered again, they would count twice
+            short = answer.carbsSaved
+                ? String(
+                    localized: "Carbs saved, no insulin given.",
+                    comment: "Watch: a meal bolus failed after its carbs were saved"
+                )
+                : message
+        case .uncertain:
+            break
+        case .cancelled,
+             .done:
+            isError = false
+        }
+        return BolusNotice(
+            title: view.title,
+            detail: view.detail,
+            short: short,
+            tint: view.tint,
+            isError: isError,
+            at: answer.at,
+            hasDetails: true
+        )
     }
 }
 

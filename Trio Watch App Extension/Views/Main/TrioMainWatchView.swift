@@ -1,3 +1,4 @@
+import Accessibility
 import Charts
 import SwiftUI
 import WatchKit
@@ -26,8 +27,10 @@ struct TrioMainWatchView: View {
 
     // treatments
     @State private var selectedTreatment: TreatmentOption?
-    /// A failed or unconfirmed bolus to show as a message (there is no separate progress page any more).
-    @State private var bolusError: LoanBolusRequest?
+    /// What the line under the bubble says about the last bolus; BolusMessages sets and clears it.
+    @State private var bolusNotice: BolusNotice?
+    /// The page over the main view for a bolus that needs a confirmation, or for more about the last one.
+    @State private var bolusPage: LoanBolusRequest?
 
     /// Trio on Watch; nil in builds without it, so the tethered remote stays as it is.
     private var loanStatus: TrioOnWatchStatus? { TrioOnWatchSource.status }
@@ -107,6 +110,12 @@ struct TrioMainWatchView: View {
         return isAdjustmentActive(for: state.overridePresets) { $0.isEnabled }
     }
 
+    /// The line under the bubble can be read: its page is open, nothing covers it and the wrist is up.
+    private var isBubbleVisible: Bool {
+        scenePhase == .active && currentPage == 0 && navigationPath.isEmpty && bolusPage == nil &&
+            !showingTreatmentMenuSheet && !showingOverrideSheet && !showingTempTargetSheet
+    }
+
     private func insulinText(_ value: String) -> String {
         value == "--" ? value : value + String(localized: " U", comment: "Insulin unit")
     }
@@ -148,7 +157,16 @@ struct TrioMainWatchView: View {
                         isPhoneStateDated: isPhoneStateDated,
                         now: now,
                         loan: loan,
-                        onControlLineTap: { currentPage = 3 }
+                        runningBolus: loan?.runningBolus ?? state.phoneRunningBolus,
+                        bolusNotice: bolusNotice,
+                        onControlLineTap: { currentPage = 3 },
+                        onBolusNoticeTap: {
+                            bolusPage = LoanBolusRequest(
+                                units: loan?.bolusAnswer?.units ?? 0,
+                                withCarbs: false,
+                                requestedAt: Date()
+                            )
+                        }
                     )
 
                     if let linkIndicator {
@@ -243,23 +261,22 @@ struct TrioMainWatchView: View {
                 guard !scrubbing else { return }
                 DispatchQueue.main.async { pagesFocused = true }
             }
-            // No separate bolus progress page: show a message only when a bolus fails or is unconfirmed (G-3).
-            .onChange(of: loan?.bolus) { _, newBolus in
-                switch newBolus {
-                case .failed,
-                     .uncertain:
-                    bolusError = LoanBolusRequest(units: 0, withCarbs: false, requestedAt: Date())
-                default:
-                    break
-                }
-            }
-            .fullScreenCover(item: $bolusError) { request in
+            .modifier(BolusMessages(
+                loan: loan,
+                state: state,
+                isBubbleVisible: isBubbleVisible,
+                notice: $bolusNotice,
+                page: $bolusPage,
+                currentPage: $currentPage,
+                navigationPath: $navigationPath
+            ))
+            .fullScreenCover(item: $bolusPage) { request in
                 NavigationStack {
                     LoanBolusProgressView(
                         navigationPath: .constant(NavigationPath()),
                         request: request,
                         actions: loanActions,
-                        onClose: { bolusError = nil }
+                        onClose: { bolusPage = nil }
                     )
                 }
             }
@@ -459,19 +476,11 @@ struct TrioMainWatchView: View {
                     )
                 }
             }
-            .navigationDestination(for: LoanBolusRequest.self) { request in
-                LoanBolusProgressView(navigationPath: $navigationPath, request: request, actions: loanActions)
-            }
             .navigationDestination(for: LoanCarbsSaved.self) { saved in
                 LoanCarbsSavedView(navigationPath: $navigationPath, saved: saved)
             }
             .navigationDestination(for: TrioOnWatchHistoryView.Filter.self) { filter in
                 TrioOnWatchHistoryView(status: TrioOnWatchSource.status ?? TrioOnWatchStatus(), now: Date(), filter: filter)
-            }
-            .onChange(of: loanStatus?.bolusDelivery?.startedAt, initial: true) { _, startedAt in
-                // a bolus from iPhone gets the same screen as one from here
-                guard startedAt != nil, navigationPath.isEmpty, let delivery = loanStatus?.bolusDelivery else { return }
-                navigationPath.append(LoanBolusRequest(units: delivery.units, withCarbs: false, requestedAt: delivery.startedAt))
             }
             .onChange(of: navigationPath) { _, newPath in
                 if newPath.isEmpty {
@@ -640,6 +649,70 @@ struct ChartScrubEnd: ViewModifier {
     private func stop() {
         withAnimation { isScrubbing = false }
         scrubSteps = 0
+    }
+}
+
+/// Puts what became of a bolus into the line under the bubble for 5 seconds. Only a bolus over a limit opens a page, as
+/// it waits for the crown.
+struct BolusMessages: ViewModifier {
+    let loan: TrioOnWatchStatus?
+    let state: WatchState
+    let isBubbleVisible: Bool
+    @Binding var notice: BolusNotice?
+    @Binding var page: LoanBolusRequest?
+    @Binding var currentPage: Int
+    @Binding var navigationPath: NavigationPath
+
+    static let duration: TimeInterval = 5
+
+    private struct Countdown: Equatable {
+        var notice: BolusNotice?
+        var isBubbleVisible: Bool
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: loan?.bolusAnswer) { _, answer in
+                guard let loan, let answer else { return }
+                if case .needsConfirmation = loan.bolus, !answer.stopFailed {
+                    page = LoanBolusRequest(units: answer.units, withCarbs: false, requestedAt: answer.at)
+                } else {
+                    page = nil
+                    show(loan.bolusNotice)
+                }
+            }
+            .onChange(of: state.bolusAnswer) { _, answer in show(answer) }
+            .onChange(of: loan?.bolusDelivery?.startedAt) { _, startedAt in
+                // an error of the bolus before that nobody has seen yet
+                if startedAt != nil { notice = nil }
+            }
+            .onChange(of: state.pendingBolusOverride) { _, question in
+                // the page that waits for the phone closes with the first answer, a meal's carbs for one
+                guard question != nil, navigationPath.isEmpty else { return }
+                navigationPath.append(NavigationDestinations.acknowledgmentPending)
+            }
+            .onChange(of: notice) { _, notice in
+                guard let notice else { return }
+                if notice.isError { currentPage = 0 }
+                WKInterfaceDevice.current().play(notice.isError ? .failure : .success)
+                AccessibilityNotification.Announcement(notice.spokenText).post()
+            }
+            // an error's 5 seconds start once it can be seen, so one that came with the wrist down isn't missed
+            .task(id: Countdown(notice: notice, isBubbleVisible: isBubbleVisible)) {
+                guard let notice, isBubbleVisible || !notice.isError else { return }
+                try? await Task.sleep(for: .seconds(notice.isError ? Self.duration : max(0, timeLeft(notice))))
+                if !Task.isCancelled { self.notice = nil }
+            }
+    }
+
+    private func timeLeft(_ notice: BolusNotice) -> TimeInterval {
+        Self.duration - Date().timeIntervalSince(notice.at)
+    }
+
+    /// Except for a message from while the watch slept: only an error is worth showing late.
+    private func show(_ newNotice: BolusNotice?) {
+        guard let newNotice, newNotice.isError || timeLeft(newNotice) > 0 else { return }
+        notice = newNotice
     }
 }
 

@@ -7,6 +7,8 @@ extension WatchState {
     /// Sends the entry confirmed with the crown: its carbs, if any, then the bolus.
     /// Refuses an entry older than `entryLifetime` and clears it instead.
     func sendConfirmedEntry(bolusAmount amount: Decimal, at now: Date = Date()) {
+        lastRequestIsBolus = true
+        bolusAnswer = nil
         guard refuseIfExpired(at: now) == false else { return }
 
         let carbs = carbsAmount
@@ -19,6 +21,7 @@ extension WatchState {
 
     /// Sends a carbs-only entry ("Log Carbs"). Refuses an entry older than `entryLifetime` and clears it instead.
     func sendCarbsEntry(_ amount: Int, at now: Date = Date()) {
+        lastRequestIsBolus = false
         guard refuseIfExpired(at: now) == false else { return }
 
         clearEntry()
@@ -159,6 +162,7 @@ extension WatchState {
         _ category: WatchLogEntry.Category,
         action: String
     ) -> Bool {
+        lastRequestIsBolus = category == .bolus
         guard watchUsageMode[keyPath: permission] else {
             WatchLogger.shared.warning(category, "\(action) not sent, not allowed in watch usage mode \(watchUsageMode.rawValue)")
             handleRequestNotSent(WatchUsageMode.notAllowedMessage)
@@ -169,6 +173,7 @@ extension WatchState {
 
     /// The session when the phone can take a request; otherwise tells the user nothing was sent
     private func reachableSession(_ category: WatchLogEntry.Category, notSentLog: String) -> WCSession? {
+        lastRequestIsBolus = category == .bolus
         guard let session = session, session.isReachable else {
             WatchLogger.shared.warning(category, notSentLog)
             handleRequestNotSent(Self.phoneUnreachableMessage)

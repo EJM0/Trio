@@ -144,7 +144,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             .sink { [weak self] progress in
                 guard let session = self?.session, session.isReachable else { return }
                 let value = progress.map { NSDecimalNumber(decimal: $0).doubleValue } ?? -1
-                session.sendMessage([WatchMessageKeys.bolusProgress: value], replyHandler: nil) { error in
+                var message: [String: Any] = [WatchMessageKeys.bolusProgress: value]
+                if progress != nil, case let .inProgress(dose) = self?.apsManager.pumpManager?.status.bolusState {
+                    message[WatchMessageKeys.activeBolusAmount] = dose.programmedUnits
+                }
+                session.sendMessage(message, replyHandler: nil) { error in
                     debug(.watch, "Sending bolus progress failed: \(error.localizedDescription)")
                 }
             }

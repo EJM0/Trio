@@ -37,25 +37,30 @@ struct LoanCarbsSaved: Hashable {
     var requestedAt = Date()
 }
 
-/// W7: what the pump is doing with this bolus. Failed, cancelled and unconfirmed results stay until OK (G-4).
+/// W7: asks to confirm a bolus over a limit, and tells what became of one after a tap on its message under the bubble.
 struct LoanBolusProgressView: View {
     @Binding var navigationPath: NavigationPath
     let request: LoanBolusRequest
     let actions: TrioOnWatchActions
-    /// When shown as a cover (bolus failed), closing dismisses the cover instead of popping the stack.
+    /// When shown as a cover, closing dismisses the cover instead of popping the stack.
     var onClose: (() -> Void)?
 
     @State private var showingDoses = false
 
     var body: some View {
         let status = TrioOnWatchSource.status ?? TrioOnWatchStatus()
-        let carbsSaved = request.withCarbs && TrioOnWatchSource.carbsSaved(since: request.requestedAt)
+        let carbsSaved = status.bolusAnswer?.carbsSaved == true ||
+            request.withCarbs && TrioOnWatchSource.carbsSaved(since: request.requestedAt)
         let view = status.bolusView(units: request.units, carbsSaved: carbsSaved)
         if case let .needsConfirmation(reason) = status.bolus {
             BolusOverrideConfirmationView(
                 amount: request.units,
                 reason: TrioOnWatchStatus.confirmationText(reason, carbsSaved: carbsSaved),
-                confirm: { Task { await actions.confirmBolus() } },
+                confirm: {
+                    Task { await actions.confirmBolus() }
+                    // the line under the bubble shows the rest
+                    onClose?()
+                },
                 cancel: close
             )
             .navigationBarBackButtonHidden(true)
@@ -285,5 +290,44 @@ struct ControlLineView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(line.accessibilityLabel))
         .accessibilityHint(Text(String(localized: "Opens Trio on Watch status", comment: "Watch accessibility hint")))
+    }
+}
+
+/// The running bolus in the control line's place.
+struct BolusProgressLine: View {
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(text).monospacedDigit()
+        } icon: {
+            Image(systemName: "cross.vial.fill")
+        }
+        .font(.footnote)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .foregroundStyle(Color.insulin)
+    }
+}
+
+/// A bolus error or message in the control line's place: in full where it fits, else its short text.
+struct BolusNoticeLine: View {
+    let notice: BolusNotice
+    let fontSize: CGFloat
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            if !notice.title.isEmpty {
+                Text(notice.title).bold() + Text(verbatim: " ") + Text(notice.detail)
+            }
+            Text(notice.short)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+        .font(.system(size: fontSize))
+        .multilineTextAlignment(.center)
+        .foregroundStyle(notice.tint)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(notice.spokenText))
     }
 }

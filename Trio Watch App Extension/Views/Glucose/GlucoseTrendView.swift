@@ -12,7 +12,12 @@ struct GlucoseTrendView: View {
     let now: Date
     /// Trio on Watch; nil keeps the tethered remote as it is.
     var loan: TrioOnWatchStatus?
+    /// Takes the line under the bubble while the bolus is delivered.
+    var runningBolus: RunningBolus?
+    /// A bolus error or message, for as long as it is shown; an error goes before the running bolus.
+    var bolusNotice: BolusNotice?
     var onControlLineTap: () -> Void = {}
+    var onBolusNoticeTap: () -> Void = {}
 
     /// While a loan runs, the watch's own values replace the phone's snapshot.
     private var loanValues: TrioOnWatchStatus.MainValues? {
@@ -231,38 +236,58 @@ struct GlucoseTrendView: View {
 
             Spacer()
 
-            if let controlLine {
-                if let sensorProblemText {
-                    // A sensor problem outranks the control line: it needs the user's eye, and the one line under the
-                    // bubble can't show both. The control line returns once the sensor is fine again.
-                    Text(sensorProblemText)
-                        .font(.system(size: minutesAgoFontSize))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                        .foregroundStyle(WatchCGMHost.shared.sensorHasEnded ? Color.loopRed : .yellow)
-                        .onTapGesture { onControlLineTap() }
-                } else {
-                    ControlLineView(line: controlLine, action: onControlLineTap)
+            if let bolusNotice, bolusNotice.isError || runningBolus == nil {
+                BolusNoticeLine(notice: bolusNotice, fontSize: minutesAgoFontSize)
+                    // or the spacers take the room its second line needs
+                    .layoutPriority(1)
+                    .onTapGesture { if bolusNotice.hasDetails { onBolusNoticeTap() } }
+            } else if let runningBolus {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if let text = runningBolus.text(at: context.date) {
+                        BolusProgressLine(text: text)
+                    } else {
+                        statusLine
+                    }
                 }
-            } else if isReadingDirectly {
-                directReadingStatus
             } else {
-                Text(
-                    isWatchStateDated ?
-                        String(localized: "STALE DATA", comment: "Information displayed when watch app data outdated or stale.") :
-                        state
-                        .lastLoopTime ?? "--"
-                )
-                .font(.system(size: minutesAgoFontSize))
-                .fontWidth(isWatchStateDated ? .expanded : .standard)
-                // with Trio on Watch built in, the line opens its status, as its control line does during a loan
-                .onTapGesture { if loan != nil { onControlLineTap() } }
+                statusLine
             }
 
             Spacer()
 
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The line under the bubble while there is nothing to say about a bolus.
+    @ViewBuilder private var statusLine: some View {
+        if let controlLine {
+            if let sensorProblemText {
+                // A sensor problem outranks the control line: it needs the user's eye, and the one line under the
+                // bubble can't show both. The control line returns once the sensor is fine again.
+                Text(sensorProblemText)
+                    .font(.system(size: minutesAgoFontSize))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(WatchCGMHost.shared.sensorHasEnded ? Color.loopRed : .yellow)
+                    .onTapGesture { onControlLineTap() }
+            } else {
+                ControlLineView(line: controlLine, action: onControlLineTap)
+            }
+        } else if isReadingDirectly {
+            directReadingStatus
+        } else {
+            Text(
+                isWatchStateDated ?
+                    String(localized: "STALE DATA", comment: "Information displayed when watch app data outdated or stale.") :
+                    state
+                    .lastLoopTime ?? "--"
+            )
+            .font(.system(size: minutesAgoFontSize))
+            .fontWidth(isWatchStateDated ? .expanded : .standard)
+            // with Trio on Watch built in, the line opens its status, as its control line does during a loan
+            .onTapGesture { if loan != nil { onControlLineTap() } }
+        }
     }
 
     /// Reading directly, one line: the reading's age, with the loop's only once it is late and otherwise the sensor's

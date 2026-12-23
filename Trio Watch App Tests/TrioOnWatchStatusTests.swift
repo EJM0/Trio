@@ -464,6 +464,59 @@ import Testing
         #expect(away != uncertain.bolusView(units: 1, carbsSaved: true).detail)
     }
 
+    @Test("Running bolus: delivered of total as reported, else by the clock; none once its time is over") func runningBolus() {
+        func progress(_ delivered: Decimal, of units: Decimal) -> String {
+            "\(TrioOnWatchRules.insulin(delivered)) of \(TrioOnWatchRules.insulin(units))"
+        }
+        var watch = status(.inControl)
+        #expect(watch.runningBolus == nil)
+
+        // an SMB: only the pump's window and amount
+        watch.bolusInProgress = DateInterval(start: ago(0.5), duration: 60)
+        watch.bolusInProgressUnits = 1
+        #expect(watch.runningBolus?.text(at: now) == progress(0.5, of: 1))
+        #expect(watch.runningBolus?.text(at: now.addingTimeInterval(31)) == nil)
+        watch.bolusInProgressUnits = nil
+        #expect(watch.runningBolus?.text(at: now) == "Bolusing")
+
+        // a manual one: what the pump reports, also past the window
+        watch.bolusDelivery = WatchLoanBolusProgress(units: 2.5, delivered: 1.15, startedAt: ago(0.5))
+        #expect(watch.runningBolus?.text(at: now) == progress(1.15, of: 2.5))
+        #expect(watch.runningBolus?.text(at: now.addingTimeInterval(31)) == progress(1.15, of: 2.5))
+    }
+
+    @Test("Bolus notice: what became of the last bolus, none while it runs or waits") func bolusNotice() throws {
+        var watch = status(.inControl)
+        watch.bolus = .failed("Refused.")
+        #expect(watch.bolusNotice == nil)
+
+        watch.bolusAnswer = .init(units: 1, at: now)
+        var notice = try #require(watch.bolusNotice)
+        #expect(notice.isError)
+        #expect(notice.short == "Refused.")
+        #expect(notice.spokenText == "Bolus not given. Refused.")
+
+        watch.bolusAnswer?.carbsSaved = true
+        #expect(watch.bolusNotice?.short == "Carbs saved, no insulin given.")
+
+        watch.bolus = .uncertain
+        #expect(watch.bolusNotice?.isError == true)
+        for state in [WatchLoanHost.BolusProgress.done, .cancelled] {
+            watch.bolus = state
+            #expect(watch.bolusNotice?.isError == false)
+        }
+        for state in [WatchLoanHost.BolusProgress.idle, .requested, .accepted, .delivering, .needsConfirmation("Over max IOB.")] {
+            watch.bolus = state
+            #expect(watch.bolusNotice == nil)
+        }
+
+        watch.bolus = .delivering
+        watch.bolusAnswer = .init(units: 1, stopFailed: true, at: now)
+        notice = try #require(watch.bolusNotice)
+        #expect(notice.isError)
+        #expect(!notice.hasDetails)
+    }
+
     @Test("The max IOB question says when the carbs are already saved") func confirmationText() {
         #expect(TrioOnWatchStatus.confirmationText("Over max IOB.", carbsSaved: false) == "Over max IOB.")
         #expect(TrioOnWatchStatus.confirmationText("Over max IOB.", carbsSaved: true) == "Over max IOB. Your carbs were saved.")

@@ -141,6 +141,18 @@ import WidgetKit
 
     /// The phone's running bolus, 0...1, while the phone delivers one.
     var phoneBolusProgress: Double?
+    /// Its amount, once the phone sent it.
+    var phoneBolusUnits: Decimal?
+    /// The phone's last answer to a bolus or its stop, or why nothing was sent: for the line under the bubble.
+    var bolusAnswer: BolusNotice?
+    /// Whether the phone's next plain yes or no is about a bolus.
+    @ObservationIgnored var lastRequestIsBolus = false
+
+    var phoneRunningBolus: RunningBolus? {
+        phoneBolusProgress.map { progress in
+            RunningBolus(units: phoneBolusUnits, delivered: (phoneBolusUnits ?? 0) * Decimal(progress))
+        }
+    }
 
     /// Set by the "Meal & Bolus" complication or App Intent; the main view opens the flow and clears it.
     var isMealBolusShortcutPending: Bool = false
@@ -367,7 +379,8 @@ import WidgetKit
         handleAcknowledgment(success: false, message: message)
     }
 
-    func handleAcknowledgment(success: Bool, message: String, isFinal: Bool = true) {
+    /// - Parameter answersLastRequest: false for an answer about something else, such as a meal bolus's carbs.
+    func handleAcknowledgment(success: Bool, message: String, isFinal: Bool = true, answersLastRequest: Bool = true) {
         acknowledgmentTimeoutWorkItem?.cancel()
         acknowledgmentTimeoutWorkItem = nil
 
@@ -386,6 +399,10 @@ import WidgetKit
             }
             acknowledgementStatus = .failure
             acknowledgmentMessage = "\(message)"
+        }
+
+        if isFinal, answersLastRequest, lastRequestIsBolus {
+            bolusAnswer = .message(message, success: success)
         }
 
         if isFinal {
@@ -486,6 +503,11 @@ import WidgetKit
         if let progress = message[WatchMessageKeys.bolusProgress] as? Double {
             DispatchQueue.main.async {
                 self.phoneBolusProgress = progress >= 0 ? progress : nil
+                if progress < 0 {
+                    self.phoneBolusUnits = nil
+                } else if let units = message[WatchMessageKeys.activeBolusAmount] as? Double {
+                    self.phoneBolusUnits = Decimal(units)
+                }
             }
             return
         }
@@ -613,7 +635,10 @@ import WidgetKit
     func handleReachabilityChange(isReachable: Bool) {
         self.isReachable = isReachable
         // the bolus's end may not have reached the watch; the next progress message brings a running one back
-        if !isReachable { phoneBolusProgress = nil }
+        if !isReachable {
+            phoneBolusProgress = nil
+            phoneBolusUnits = nil
+        }
         if WatchLogger.shared.shouldLog("reachability", state: "\(isReachable)") {
             WatchLogger.shared.debug(.connectivity, "Phone reachable: \(isReachable)")
         }
@@ -717,9 +742,19 @@ import WidgetKit
                     } else {
                         self.handleAcknowledgment(success: false, message: ackMessage, isFinal: true)
                     }
-                default:
+                case .genericFailure,
+                     .genericSuccess:
                     self.isMealBolusCombo = false
                     self.handleAcknowledgment(success: acknowledged, message: ackMessage, isFinal: true)
+                default:
+                    // carbs, overrides and temp targets
+                    self.isMealBolusCombo = false
+                    self.handleAcknowledgment(
+                        success: acknowledged,
+                        message: ackMessage,
+                        isFinal: true,
+                        answersLastRequest: false
+                    )
                 }
             }
 

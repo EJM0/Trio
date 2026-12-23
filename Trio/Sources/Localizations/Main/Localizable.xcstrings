@@ -96387,6 +96387,9 @@
     "Carbs saved on your watch." : {
       "comment" : "Watch carbs saved while in control"
     },
+    "Carbs saved, no insulin given." : {
+      "comment" : "Watch: a meal bolus failed after its carbs were saved"
+    },
     "Carbs were logged, but the bolus could not be authenticated and was not enacted." : {
       "comment" : "Alert body when carbs saved but bolus authentication failed",
       "localizations" : {
@@ -376057,6 +376060,9 @@
     },
     "The pump didn't confirm the temp basal." : {
       "comment" : "Watch loop result"
+    },
+    "The pump didn't stop the bolus. It may still be running." : {
+      "comment" : "Watch: stopping a bolus failed"
     },
     "The pump didn't take the bolus. Nothing was given." : {
       "comment" : "Watch bolus failure"

@@ -75,6 +75,7 @@ extension WatchLoanHost {
         decided?(carbsSaved)
         if let accepted {
             await followDelivery(accepted, units: units)
+            if bolus == .done { bolusAnswer = .init(units: units, carbsSaved: carbsSaved, at: env.now()) }
             if cycleSkippedForBolus, accepted.status.bolusState == .noBolus {
                 await runCycle(trigger: .bolusFinished)
                 return
@@ -82,6 +83,7 @@ extension WatchLoanHost {
             // the phone shows the bolus until it hears it ended
             return await serially { await self.sendRecordsWhileHolding() }
         }
+        bolusAnswer = .init(units: units, carbsSaved: carbsSaved, at: env.now())
         await serially { await self.sendRecordsIfReachable() }
     }
 
@@ -235,9 +237,11 @@ extension WatchLoanHost {
         do {
             _ = try await pump.cancelBolus()
             bolus = .cancelled
+            bolusAnswer = .init(units: bolusDelivery?.units ?? 0, at: env.now())
             WatchLogger.shared.info(.bolus, "Watch bolus cancelled")
             return true
         } catch {
+            bolusAnswer = .init(units: bolusDelivery?.units ?? 0, stopFailed: true, at: env.now())
             WatchLogger.shared.warning(.bolus, "Cancelling the bolus failed", error: error)
             return false
         }

@@ -69,6 +69,11 @@ struct AcknowledgementPendingView: View {
                 navigationPath.removeLast(navigationPath.count)
             }
         }
+        // the answer to a bolus shows under the bubble instead
+        .onChange(of: state.bolusAnswer) { _, answer in
+            guard answer != nil, state.pendingBolusOverride == nil else { return }
+            navigationPath.removeLast(navigationPath.count)
+        }
         .onDisappear {
             state.shouldNavigateToRoot = true
             state.pendingBolusOverride = nil
