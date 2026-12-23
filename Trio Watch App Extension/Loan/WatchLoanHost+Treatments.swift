@@ -59,18 +59,32 @@ extension WatchLoanHost {
     /// A manual bolus, with optional carbs recorded first. Checked against max bolus and max IOB (recomputed now),
     /// as on the phone's bolus screen, then written down before it is sent. An unconfirmed bolus is never retried.
     /// - Parameter overriding: checks the user dialed the crown to bolus through; max bolus always runs.
+    /// - Parameter refusedWhileBolusing: for a bolus from the phone, which may not show the watch's bolus yet: called
+    ///   instead of giving it while a manual bolus runs. An SMB is still waited out.
     /// - Parameter decided: runs once `bolus` says whether the pump took it, before the delivery is followed; true when
     ///   the carbs were saved.
     func requestBolus(
         units: Decimal,
         carbs: Decimal = 0,
         overriding: Set<BolusSafetyCheck> = [],
+        refusedWhileBolusing: (() -> Void)? = nil,
         decided: ((Bool) -> Void)? = nil
     ) async {
         var accepted: LoanPump?
         var carbsSaved = false
+        var refused = false
         await serially {
+            // `bolus` belongs to the running bolus: a refusal must not touch it
+            if refusedWhileBolusing != nil, self.isGivingManualBolus {
+                refused = true
+                return
+            }
             accepted = await self.bolusNow(units: units, carbs: carbs, overriding: overriding, carbsSaved: &carbsSaved)
+        }
+        if refused {
+            WatchLogger.shared.info(.bolus, "Bolus of \(units) U from the iPhone refused: a manual bolus is running")
+            refusedWhileBolusing?()
+            return
         }
         decided?(carbsSaved)
         if let accepted {
@@ -203,26 +217,37 @@ extension WatchLoanHost {
         return nil
     }
 
+    private var isGivingManualBolus: Bool { bolusDelivery != nil || bolus == .accepted || bolus == .delivering }
+
     /// Accepted, then delivering until the pump reports no bolus running. The phone hears of it at the start, and every
-    /// few seconds while it can be reached.
+    /// second while it can be reached.
     private func followDelivery(_ pump: LoanPump, units: Decimal) async {
         bolus = .delivering
         bolusDelivery = WatchLoanBolusProgress(units: units, delivered: 0, startedAt: env.now())
         await sendRecordsWhileHolding()
         let reporter = pump.createBolusProgressReporter(reportingOn: .main)
-        for second in 0 ..< 600 {
+        for _ in 0 ..< 600 {
             guard pump.status.bolusState != .noBolus, bolus != .cancelled else { break }
             if let delivered = reporter?.progress.deliveredUnits {
                 bolusDelivery?.delivered = Decimal(delivered)
             }
-            if second > 0, second % 5 == 0 { await sendRecordsIfReachable() }
+            sendBolusReport()
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
         bolusDelivery = nil
+        // now, not with the next batch: a cycle skipped for the bolus runs before that one
+        sendBolusReport()
         if bolus == .delivering {
             bolus = .done
             WatchLogger.shared.info(.bolus, "Watch bolus delivered")
         }
+    }
+
+    private func sendBolusReport() {
+        guard case let .holding(epoch) = state else { return }
+        let report = WatchLoanBolusReport(epoch: epoch, sentAt: env.now(), progress: bolusDelivery)
+        guard let data = try? JSONEncoder().encode(report) else { return }
+        env.transport.sendLive([WatchLoanWireKey.bolusReport: data], reply: nil)
     }
 
     func sendRecordsWhileHolding() async {
@@ -416,7 +441,17 @@ extension WatchLoanHost {
             }
             // typed on the phone, not dialed in the pump's steps
             let rounded = pump.map { Decimal($0.roundToSupportedBolusVolume(units: units.nearestDouble)) } ?? units
-            await requestBolus(units: rounded, carbs: carbs) { answer(self.bolusOutcomeForPhone(carbsSaved: $0)) }
+            await requestBolus(
+                units: rounded,
+                carbs: carbs,
+                refusedWhileBolusing: {
+                    answer(.refused(reason: String(
+                        localized: "Your watch is still giving a bolus. Nothing was saved or given. Try again when it has finished.",
+                        comment: "Refusal of a bolus from iPhone during Trio on Watch"
+                    )))
+                },
+                decided: { answer(self.bolusOutcomeForPhone(carbsSaved: $0)) }
+            )
         case let .carbs(grams, at):
             await addCarbs(grams, at: at) { answer($0 ? .done : .refused(reason: notSaved)) }
         case let .startAdjustment(kind, presetID):

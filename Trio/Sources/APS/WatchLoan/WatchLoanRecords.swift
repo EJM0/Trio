@@ -40,6 +40,14 @@ struct WatchLoanBolusProgress: Codable, Equatable {
     func isSame(startedAt other: Date) -> Bool { abs(startedAt.timeIntervalSince(other)) < 1 }
 }
 
+/// A manual bolus's progress, sent live every second while it runs. Never queued: a late one is worthless.
+struct WatchLoanBolusReport: Codable, Equatable {
+    var epoch: Int64
+    var sentAt: Date
+    /// Nil once the bolus ended.
+    var progress: WatchLoanBolusProgress?
+}
+
 /// Records the watch sends while it holds the pump, and after. Merged by sync identifier.
 /// What the watch's latest cycle computed and read from the pump. Shown on the phone, never stored.
 struct WatchLoanLoopStatus: Codable, Equatable {
@@ -218,9 +226,12 @@ enum WatchLoanWireKey {
     static let standingCopy = "watchLoanStandingCopy"
     /// `WatchLoanPhoneReadings`: the phone's own sensor readings, for the ones the watch misses.
     static let phoneReadings = "watchLoanPhoneReadings"
+    /// `WatchLoanBolusReport`, watch to phone, live only.
+    static let bolusReport = "watchLoanBolusReport"
 
     static let all = [
-        message, snapshot, snapshotPartHeader, snapshotPart, records, recordsAck, phoneReadings, phoneChanges, standingCopy
+        message, snapshot, snapshotPartHeader, snapshotPart, records, recordsAck, phoneReadings, phoneChanges, standingCopy,
+        bolusReport
     ]
 
     /// Loan payloads go to the loan coordinator; every other watch message keeps its existing path.

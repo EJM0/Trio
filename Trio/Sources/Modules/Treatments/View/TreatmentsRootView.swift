@@ -913,6 +913,7 @@ extension Treatments {
             .sheet(isPresented: $state.showInfo) {
                 PopupView(state: state)
             }
+            .modifier(WatchBolusUpdates(state: state))
             .alert("Error while processing Treatment", isPresented: $state.showDeterminationFailureAlert)
             {
                 Button("OK", role: .cancel) {
@@ -1097,8 +1098,9 @@ extension Treatments {
         /// insulin-tinted background, cross.vial.fill icon, "Bolusing" + "X of Y U" text,
         /// xmark.app cancel. The progress is the row background, see `bolusInProgressBackground`.
         @ViewBuilder private var bolusInProgressView: some View {
-            let progress = state.bolusProgress ?? 0
-            let bolusTotal = state.lastPumpBolus?.bolus?.amount as Decimal?
+            let watchBolus = state.watchBolus
+            let progress = shownBolusProgress
+            let bolusTotal = watchBolus?.units ?? state.lastPumpBolus?.bolus?.amount as Decimal?
             let bolusFraction = (bolusTotal ?? 0) * progress
             let bolusString: String = {
                 guard let bolusTotal = bolusTotal else { return String(localized: "Bolus In Progress...") }
@@ -1107,10 +1109,11 @@ extension Treatments {
                     + bolusTotal.formatted(.insulin)
                     + String(localized: " U", comment: "Insulin unit")
             }()
-            let bolusLabel = state.bolusStatus == .inProgress ? String(localized: "Bolusing") : String(localized: "Initiating…")
+            let isBolusing = watchBolus != nil || state.bolusStatus == .inProgress
+            let bolusLabel = isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
 
             HStack {
-                Image(systemName: "cross.vial.fill")
+                Image(systemName: watchBolus != nil ? "applewatch" : "cross.vial.fill")
                     .font(.system(size: 20))
 
                 Spacer()
@@ -1125,7 +1128,9 @@ extension Treatments {
 
                 Spacer()
 
-                if state.bolusStatus == .inProgress {
+                if watchBolus != nil, state.isStoppingWatchBolus {
+                    ProgressView()
+                } else if isBolusing {
                     Button { state.cancelBolus() } label: {
                         Image(systemName: "xmark.app")
                             .font(.system(size: 20))
@@ -1139,13 +1144,15 @@ extension Treatments {
             .frame(height: TreatmentCardMetrics.height)
         }
 
+        private var shownBolusProgress: Decimal { state.watchBolus?.fraction ?? state.bolusProgress ?? 0 }
+
         /// The row background has the button's full shape, so the progress drawn in it fills the whole button.
         private var bolusInProgressBackground: some View {
             ZStack {
                 colorScheme == .dark
                     ? Color(red: 0.03921568627, green: 0.133333333, blue: 0.2156862745)
                     : Color.insulin.opacity(0.2)
-                PanelProgressShade(progress: state.bolusProgress ?? 0, tint: Color.insulin)
+                PanelProgressShade(progress: shownBolusProgress, tint: Color.insulin)
             }
         }
 
@@ -1224,13 +1231,43 @@ extension Treatments {
 
         private var bolusInProgressForEntry: Bool {
             // .initiating covers pumps that take a few seconds before reporting progress
-            (state.bolusProgress != nil || state.bolusStatus == .initiating) &&
+            (state.bolusProgress != nil || state.bolusStatus == .initiating || state.watchBolus != nil) &&
                 state.amount > 0 && !state.externalInsulin
         }
 
         private var disableTaskButton: Bool {
             bolusInProgressForEntry || state.addButtonPressed || limitExceeded
                 || state.isBolusUpdatePending
+        }
+    }
+
+    /// Keeps the watch's running bolus current, and says when it couldn't be cancelled.
+    private struct WatchBolusUpdates: ViewModifier {
+        let state: StateModel
+
+        func body(content: Content) -> some View {
+            content
+                .task {
+                    // the polling clears a bolus whose end report never came
+                    while !Task.isCancelled {
+                        await state.refreshWatchBolus()
+                        try? await Task.sleep(for: .seconds(5))
+                    }
+                }
+                .onReceive(Foundation.NotificationCenter.default.publisher(for: .trioOnWatchBolusDidChange)) { _ in
+                    Task { await state.refreshWatchBolus() }
+                }
+                .alert(
+                    String(localized: "Bolus not cancelled", comment: "Alert title when Apple Watch did not cancel a bolus"),
+                    isPresented: Binding(
+                        get: { state.watchBolusCancelFailure != nil },
+                        set: { if !$0 { state.watchBolusCancelFailure = nil } }
+                    )
+                ) {
+                    Button(String(localized: "OK"), role: .cancel) {}
+                } message: {
+                    Text(state.watchBolusCancelFailure ?? "")
+                }
         }
     }
 

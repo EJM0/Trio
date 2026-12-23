@@ -1330,6 +1330,31 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(rig.double.commands.isEmpty, "the phone never commands the pump itself")
     }
 
+    @Test(
+        "A live bolus report shows at once; its end wins within the same second and a late one changes nothing"
+    ) func liveWatchBolus(
+    ) async throws {
+        let rig = try Rig(state: .lent(epoch: 2))
+        func report(_ delivered: Decimal?, at offset: TimeInterval, epoch: Int64 = 2) async throws {
+            let progress = delivered.map { WatchLoanBolusProgress(units: 2, delivered: $0, startedAt: F.now) }
+            let data = try JSONEncoder().encode(
+                WatchLoanBolusReport(epoch: epoch, sentAt: F.now.addingTimeInterval(offset), progress: progress)
+            )
+            await rig.coordinator.receive([WatchLoanWireKey.bolusReport: data])
+        }
+        #expect(WatchLoanWireKey.isLoanPayload([WatchLoanWireKey.bolusReport: Data()]))
+        try await report(1, at: 1, epoch: 1)
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == nil, "from an earlier loan")
+        try await report(0.5, at: 1)
+        try await report(0.6, at: 10)
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now)?.delivered == 0.6)
+        try await report(0.5, at: 9)
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now)?.delivered == 0.6)
+        try await report(nil, at: 10)
+        try await report(0.6, at: 10)
+        #expect(await rig.coordinator.runningWatchBolus(now: F.now) == nil)
+    }
+
     // MARK: The pump double
 
     @Test("A whole loan never commands the pump while the phone doesn't hold it") func noCommandWhileReleased() async throws {

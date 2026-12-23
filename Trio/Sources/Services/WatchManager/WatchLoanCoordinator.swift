@@ -347,8 +347,30 @@ actor WatchLoanCoordinator {
         info(.watch, "Bolus cancel sent to Apple Watch: \(result)")
         if result == .answered(.done), let report = watchBolus {
             watchBolus = (nil, report.epoch, now())
+            announceWatchBolus()
         }
         return result
+    }
+
+    /// From a live report or a record batch, whichever is newer. A batch's clock drops sub-seconds, so within one second
+    /// the end wins, and otherwise the further progress.
+    private func noteWatchBolus(_ progress: WatchLoanBolusProgress?, epoch: Int64, sentAt: Date) {
+        guard case let .lent(current) = state, current == epoch else { return }
+        if let last = watchBolus, last.epoch == epoch {
+            let (new, old) = (sentAt.timeIntervalSince1970.rounded(.down), last.sentAt.timeIntervalSince1970.rounded(.down))
+            guard new >= old else { return }
+            if new == old, let progress {
+                guard let shown = last.progress, progress.delivered >= shown.delivered else { return }
+            }
+        }
+        watchBolus = (progress, epoch, sentAt)
+        announceWatchBolus()
+    }
+
+    private func announceWatchBolus() {
+        Task { @MainActor in
+            Foundation.NotificationCenter.default.post(name: .trioOnWatchBolusDidChange, object: nil)
+        }
     }
 
     private func answerTreatment(_ requestID: UUID, with outcome: WatchLoanTreatmentOutcome?) {
@@ -364,6 +386,11 @@ actor WatchLoanCoordinator {
     // MARK: - Transport in
 
     func receive(_ payload: [String: Any]) async {
+        if let data = payload[WatchLoanWireKey.bolusReport] as? Data,
+           let report = try? JSONDecoder().decode(WatchLoanBolusReport.self, from: data)
+        {
+            noteWatchBolus(report.progress, epoch: report.epoch, sentAt: report.sentAt)
+        }
         if let data = payload[WatchLoanWireKey.records] as? Data {
             await receiveRecords(data)
         }
@@ -445,9 +472,7 @@ actor WatchLoanCoordinator {
                 )
         }
         if case let .lent(epoch) = state, epoch == batch.epoch {
-            if watchBolus.map({ $0.epoch != epoch || $0.sentAt < batch.sentAt }) ?? true {
-                watchBolus = (batch.bolus, epoch, batch.sentAt)
-            }
+            noteWatchBolus(batch.bolus, epoch: epoch, sentAt: batch.sentAt)
             ledger.lastBatchAt = now()
         }
         if let at = batch.lastLoopAt, ledger.watchLoop.map({ ($0.epoch, $0.at) < (batch.epoch, at) }) ?? true {
@@ -1192,6 +1217,8 @@ extension PhoneLoanState {
 extension Notification.Name {
     /// `userInfo["mode"]` is the `LiveActivityAttributes.WatchMode?` now shown.
     static let trioOnWatchModeDidChange = Notification.Name("trioOnWatchModeDidChange")
+    /// The watch's manual bolus started, progressed or ended.
+    static let trioOnWatchBolusDidChange = Notification.Name("trioOnWatchBolusDidChange")
 }
 
 extension PhoneLoanState {

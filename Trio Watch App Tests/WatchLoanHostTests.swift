@@ -1540,6 +1540,39 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A bolus from the iPhone while a manual one runs is refused, and the running one goes on") func secondPhoneBolusRefused(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 160)
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        pump.bolusDuration = 30
+        let bolus = Task { await world.host.requestBolus(units: 1) }
+        while world.host.bolusDelivery == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let running = try #require(world.host.bolusDelivery)
+        let commands = pump.commands
+
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 10)))
+        #expect(world.phoneResults.count == 1)
+        guard case .refused = world.phoneResults.first else {
+            Issue.record("the second bolus was not refused: \(world.phoneResults)")
+            return
+        }
+        #expect(pump.commands == commands, "nothing sent to the pump")
+        #expect(world.host.records.snapshot.carbs.isEmpty)
+        #expect(world.host.bolusDelivery?.isSame(startedAt: running.startedAt) == true)
+
+        await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt)))
+        await bolus.value
+        let reports = try world.transport.sent.compactMap { $0[WatchLoanWireKey.bolusReport] as? Data }
+            .map { try JSONDecoder().decode(WatchLoanBolusReport.self, from: $0) }
+        #expect(reports.first?.progress?.units == 1)
+        #expect(reports.last?.progress == nil, "the phone hears at once that it ended")
+        #expect(world.violations.isEmpty)
+    }
+
     @Test("A request from iPhone that is too late or for another loan does nothing and says so") func phoneRequestRefused(
     ) async throws {
         let world = LoanFixture()

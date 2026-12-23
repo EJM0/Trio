@@ -152,6 +152,10 @@ extension Treatments {
         var externalInsulin: Bool = false
         /// Trio on Watch runs: the watch holds the pump, so a bolus or carbs go to it.
         var watchHasPump = false
+        /// The manual bolus the watch is giving; nil when none is.
+        var watchBolus: WatchLoanBolusProgress?
+        var isStoppingWatchBolus = false
+        var watchBolusCancelFailure: String?
         var showInfo: Bool = false
         var glucoseFromPersistence: [GlucoseStored] = []
         /// Most recent reading. This model fetches glucose sorted `ascending: false`, so the
@@ -338,7 +342,36 @@ extension Treatments {
                 .store(in: &lifetime)
         }
 
+        @MainActor func refreshWatchBolus() async {
+            watchBolus = await resolver?.resolve(WatchLoanCoordinator.self)?.runningWatchBolus(now: Date())
+        }
+
+        /// The phone has no pump while Apple Watch has it: the watch stops its bolus.
+        private func cancelWatchBolus(_ bolus: WatchLoanBolusProgress) {
+            isStoppingWatchBolus = true
+            Task { @MainActor in
+                // a lost request must not block another try; a second cancel names the same bolus
+                try? await Task.sleep(for: .seconds(WatchRequest.slowAfter))
+                self.isStoppingWatchBolus = false
+            }
+            Task { @MainActor in
+                let result = await resolver?.resolve(WatchLoanCoordinator.self)?
+                    .cancelWatchBolus(startedAt: bolus.startedAt) ?? .notSent
+                self.isStoppingWatchBolus = false
+                if result == .answered(.done) {
+                    // as for a bolus from this phone: the reminder was for the full amount
+                    await mealTimeReminderService.cancelPendingReminders()
+                } else {
+                    self.watchBolusCancelFailure = result.text(for: .cancelBolus(startedAt: bolus.startedAt))
+                }
+                await self.refreshWatchBolus()
+            }
+        }
+
         func cancelBolus() {
+            if let watchBolus {
+                return cancelWatchBolus(watchBolus)
+            }
             Task {
                 await apsManager.cancelBolus(nil)
                 try? await apsManager.determineBasalSync()
@@ -680,6 +713,17 @@ extension Treatments {
                     warning(.bolus, "Authentication for bolus failed", error: error)
                     showDeterminationFailureAlert = true
                     determinationFailureMessage = parseAuthenticationError(from: error)
+                    return
+                }
+                // one may have started since this screen was drawn; the watch refuses it too
+                await refreshWatchBolus()
+                guard watchBolus == nil else {
+                    addButtonPressed = false
+                    showDeterminationFailureAlert = true
+                    determinationFailureMessage = String(
+                        localized: "Your watch is still giving a bolus. Nothing new was sent.",
+                        comment: "Treatments during Trio on Watch: a second bolus while the watch gives one"
+                    )
                     return
                 }
             }

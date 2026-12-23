@@ -326,6 +326,9 @@ extension Home {
             .onChange(of: trioOnWatch.status.watchBolus, initial: true) { _, bolus in
                 state.watchBolus = bolus
             }
+            .onReceive(Foundation.NotificationCenter.default.publisher(for: .trioOnWatchBolusDidChange)) { _ in
+                Task { await trioOnWatch.refresh() }
+            }
             .onChange(of: watchRequests?.shown) {
                 // the bolus bar follows the watch's answer without waiting for the next poll
                 Task { await trioOnWatch.refresh() }
