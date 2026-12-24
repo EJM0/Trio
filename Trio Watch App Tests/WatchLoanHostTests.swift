@@ -1778,11 +1778,18 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
 
         // the watch misses the next one: after the wait the phone's is stored, counted and looped on
         world.clock = world.clock.addingTimeInterval(4 * 60)
+        world.activity = FakeActivity()
         await world.host.receivePhoneReadings(LoanFixture.readings(now: world.clock, count: 1, value: 140, newestAgo: 10))
         #expect(world.host.cycleInfo.phoneReadings == nil)
-        world.clock = world.clock.addingTimeInterval(60)
+        #expect(!world.activity.ended, "background time is held during the wait")
+        world.clock = world.clock.addingTimeInterval(15)
         await world.host.usePhoneReadings()
         #expect(world.host.cycleInfo.phoneReadings == 1)
+        #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
+        #expect(world.activity.ended)
+
+        // the watch's own copy coming in after that is dropped: no second loop
+        await world.host.receiveReadings(LoanFixture.readings(now: world.clock, count: 1, value: 141, newestAgo: 25))
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
     }
 
