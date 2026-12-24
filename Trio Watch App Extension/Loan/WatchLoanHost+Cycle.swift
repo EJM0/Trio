@@ -62,10 +62,7 @@ extension WatchLoanHost {
 
         guard let next = pendingPhoneReadings.map(\.dateString).min() else { return }
         let wait = max(1, next.addingTimeInterval(Self.phoneReadingWait).timeIntervalSince(now))
-        // without it the watch app is suspended during the wait, and the reading is used only at the next wake
-        let held = env.beginActivity("Trio phone reading")
         phoneReadingTimer = Task { [weak self] in
-            defer { held.end() }
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard !Task.isCancelled else { return }
             await self?.usePhoneReadings()

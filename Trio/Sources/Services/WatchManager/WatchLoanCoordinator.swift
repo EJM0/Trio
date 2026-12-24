@@ -177,6 +177,7 @@ actor WatchLoanCoordinator {
     private var isCheckingForeignSession = false
     /// The newest reading sent to the watch, so each goes once.
     private var lastForwardedReading: Date?
+    private var lastWatchWake: Date?
     /// Record batches are merged one at a time: each checks what is stored before storing, so batches that arrive
     /// together would otherwise each store the readings and carbs the others are about to store.
     private var recordsChain: Task<Void, Never>?
@@ -490,6 +491,16 @@ actor WatchLoanCoordinator {
 
     // MARK: - Readings for the watch
 
+    /// watchOS can stop waking the watch app for plain transfers. From two missed loops until the critical alarm, a
+    /// reading goes the way that wakes it, spaced out: the system allows about 50 a day, and treatments need them too.
+    private func wakesSilentWatch() -> Bool {
+        guard let silenceArmedAt, (12 * 60 ..< 2 * 60 * 60).contains(now().timeIntervalSince(silenceArmedAt)),
+              now().timeIntervalSince(lastWatchWake ?? .distantPast) >= 9 * 60
+        else { return false }
+        lastWatchWake = now()
+        return true
+    }
+
     /// Sends the watch the phone's readings it hasn't sent yet. The watch uses one only when its own sensor missed it.
     func forwardReadings() async {
         guard case let .lent(epoch) = state else {
@@ -502,7 +513,13 @@ actor WatchLoanCoordinator {
               let data = try? WatchLoanPhoneReadings(epoch: epoch, readings: readings).encoded()
         else { return }
         lastForwardedReading = newest
-        host.transport?.send([WatchLoanWireKey.phoneReadings: data])
+        let payload = [WatchLoanWireKey.phoneReadings: data]
+        if wakesSilentWatch() {
+            info(.watch, "No update from Apple Watch for a while, waking it with this reading")
+            host.transport?.sendUrgent(payload)
+        } else {
+            host.transport?.send(payload)
+        }
         debug(.watch, "Sent the watch \(readings.count) phone readings, newest \(newest)")
     }
 

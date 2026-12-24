@@ -222,6 +222,8 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
     static let shared = WatchBackgroundTasks()
     static let bluetoothHold: TimeInterval = 25
     static let connectivityLimit: TimeInterval = 8
+    /// watchOS ends the app past 2 s of CPU in this wake, and a loop counts toward it. What is left comes with the next wake.
+    static let connectivityLimitInControl: TimeInterval = 1
 
     private var held: [(task: WKRefreshBackgroundTask, since: Date)] = []
 
@@ -247,8 +249,17 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
                 continue
             }
             if task is WKWatchConnectivityRefreshBackgroundTask {
-                // its budget is short: done once the session has delivered, at the latest after 8 s
-                completeWhenDelivered(task, deadline: Date().addingTimeInterval(Self.connectivityLimit))
+                // its budget is short: done once the session has delivered, or at the limit
+                var limit = Self.connectivityLimit
+                if case .holding = host.state { limit = Self.connectivityLimitInControl }
+                held.append((task, Date()))
+                task.expirationHandler = { [weak self, weak task] in
+                    DispatchQueue.main.async {
+                        guard let task else { return }
+                        self?.complete(task, reason: "expired")
+                    }
+                }
+                completeWhenDelivered(task, deadline: Date().addingTimeInterval(limit))
                 continue
             }
             guard task is WKBluetoothAlertRefreshBackgroundTask else {
@@ -273,8 +284,9 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
     }
 
     private func completeWhenDelivered(_ task: WKRefreshBackgroundTask, deadline: Date) {
-        guard WCSession.default.hasContentPending, Date() < deadline else {
-            task.setTaskCompletedWithSnapshot(false)
+        let isPending = WCSession.default.hasContentPending
+        guard isPending, Date() < deadline else {
+            complete(task, reason: isPending ? "content still pending" : "delivered")
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -283,7 +295,7 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
     }
 
     func cycleFinished() {
-        for entry in held {
+        for entry in held where entry.task is WKBluetoothAlertRefreshBackgroundTask {
             complete(entry.task, reason: "cycle finished")
         }
     }
@@ -292,15 +304,14 @@ final class UserNotificationLoanNotifier: WatchLoanNotifier {
         if let index = held.firstIndex(where: { $0.task === task }) {
             let seconds = Date().timeIntervalSince(held[index].since)
             held.remove(at: index)
-            let line = "Bluetooth wake completed (\(reason)) after \(String(format: "%.1f", seconds)) s"
+            let kind = task is WKBluetoothAlertRefreshBackgroundTask ? "Bluetooth" : "Phone message"
+            let line = "\(kind) wake completed (\(reason)) after \(String(format: "%.1f", seconds)) s"
             // only a hold the system cut short is a warning
             if reason == "expired", seconds >= 1 {
                 WatchLogger.shared.warning(.lifecycle, line)
             } else {
                 WatchLogger.shared.info(.lifecycle, line)
             }
-            task.setTaskCompletedWithSnapshot(false)
-        } else if !(task is WKBluetoothAlertRefreshBackgroundTask) {
             task.setTaskCompletedWithSnapshot(false)
         }
     }

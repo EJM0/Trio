@@ -46,7 +46,10 @@ final class FakeLoanTransport: WatchLoanTransport {
         if isReachable { live.append(payload) } else { queued.append(payload) }
     }
 
+    private(set) var urgent = 0
+
     func sendUrgent(_ payload: [String: Any]) {
+        urgent += 1
         if isReachable { live.append(payload) } else { queued.append(payload) }
     }
 
@@ -406,6 +409,22 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(sent.count == 1)
         let decoded = try WatchLoanPhoneReadings.decode(try #require(sent.first))
         #expect(decoded.epoch == 1 && decoded.readings.map(\.dateString) == [reading.dateString])
+    }
+
+    @Test("A silent watch is woken with a reading, spaced out, until the critical alarm") func wakesSilentWatch() async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        rig.transport.isReachable = false
+        let lent = rig.clock.now
+        var wokenAt: [Int] = []
+        for minutes in stride(from: 5, through: 150, by: 5) {
+            rig.clock.now = lent.addingTimeInterval(Double(minutes) * 60)
+            rig.host.phoneGlucose = [WatchLoanPhoneIntegrationTests.reading(rig.clock.now, 120)]
+            let before = rig.transport.urgent
+            await rig.coordinator.forwardReadings()
+            if rig.transport.urgent > before { wokenAt.append(minutes) }
+        }
+        #expect(wokenAt == Array(stride(from: 15, through: 115, by: 10)))
     }
 
     @Test("Status query: the phone answers the watch with its epoch") func statusAnswer() async throws {
