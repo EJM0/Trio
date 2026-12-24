@@ -56,7 +56,9 @@ extension WatchLoanHost {
                 // one behind the newest only fills a gap: no alarm on it
                 if latest.dateString > known.max() ?? .distantPast { evaluateGlucoseAlarms(latest: latest, now: now) }
                 // an old one only fills the gap: the glucose check would stop a cycle on it
-                if now.timeIntervalSince(latest.dateString) < 6 * 60 {
+                if await !ownReadingFollows(latest.dateString),
+                   env.now().timeIntervalSince(latest.dateString) < 6 * 60
+                {
                     await runCycle(trigger: .phoneReading)
                 }
             }
@@ -67,8 +69,28 @@ extension WatchLoanHost {
         phoneReadingTimer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard !Task.isCancelled else { return }
+            // no longer the timer: `usePhoneReadings` would cancel this task, and every wait in its loop with it
+            self?.phoneReadingTimer = nil
             await self?.usePhoneReadings()
         }
+    }
+
+    /// True once the watch has a reading newer than `date`, which gets its own loop. In the background a phone reading
+    /// is mostly used a wake late, seconds before the watch's next own one: that came within 3.4 s in 7 of 12 cases
+    /// (21 to 25 December 2026), after a loop on the old one had started. A wait in vain is the last until the sensor
+    /// is back, so a silent sensor delays one loop at most.
+    private func ownReadingFollows(_ date: Date) async -> Bool {
+        func hasNewer() -> Bool { records.snapshot.glucose.contains { $0.dateString > date } }
+        guard !hasNewer() else { return true }
+        guard waitsForOwnReading, !env.isForeground(), env.now().timeIntervalSince(date) > 4.5 * 60 else { return false }
+        waitsForOwnReading = false // until `receiveReadings`
+        let held = env.beginActivity("Trio phone reading")
+        defer { held.end() }
+        for _ in 0 ..< Int(env.ownReadingWait * 10) where !hasNewer() {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        WatchLogger.shared.info(.loop, "The watch's own next reading \(hasNewer() ? "came" : "didn't come") in time")
+        return hasNewer()
     }
 
     /// The CGM manager's new readings: store, check glucose alarms, then loop once.
@@ -96,6 +118,7 @@ extension WatchLoanHost {
         // only a new newest reading is live: alarms and the loop don't run on a gap filled behind it
         guard let latest = kept.max(by: { $0.dateString < $1.dateString }),
               latest.dateString > previous ?? .distantPast else { return }
+        waitsForOwnReading = true
         let now = env.now()
         noteSummary { summary in
             summary.readings += kept.count

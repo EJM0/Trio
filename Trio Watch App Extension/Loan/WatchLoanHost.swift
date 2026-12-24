@@ -64,6 +64,8 @@ struct WatchLoanEnvironment {
     /// How long End keeps asking the phone before it says the phone didn't answer.
     var phoneAnswerWindow: TimeInterval = 25
     var grantPartsWait: TimeInterval = 5
+    /// How long a phone reading used a wake late waits for the watch's own next one.
+    var ownReadingWait: TimeInterval = 6
     /// Sends the watch's log to the phone once a loan ends, so an export after End has all of it.
     var shipLogs: () -> Void = { WatchLogger.shared.shipAfterLoan() }
 }
@@ -224,6 +226,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     /// The phone's readings, kept until the watch's own sensor had its chance (`phoneReadingWait`).
     @ObservationIgnored var pendingPhoneReadings: [BloodGlucose] = []
     @ObservationIgnored var phoneReadingTimer: Task<Void, Never>?
+    /// The watch's sensor delivered since the last wait for it (`ownReadingFollows`).
+    @ObservationIgnored var waitsForOwnReading = true
     @ObservationIgnored var inbox = WatchLoanInbox()
     @ObservationIgnored private var snapshotParts = WatchLoanSnapshotAssembler()
     /// The standing copy's pieces, apart from a grant's. In memory: the next loop's copy replaces one cut off by a relaunch.
