@@ -448,7 +448,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
-    @Test("An SMB after a temp goes in a pod link of its own in the background; a weak or long one is kept", arguments: [
+    @Test("Status read, temp and SMB each get a pod link of their own in the background; a weak or long one is kept", arguments: [
         (foreground: false, signal: -70, ran: 4.0, drops: true),
         (foreground: false, signal: -70, ran: 6.0, drops: false),
         (foreground: false, signal: -90, ran: 4.0, drops: false),
@@ -459,14 +459,18 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         world.foreground = foreground
         try await world.startLoan(glucose: 180)
         let pump = try #require(world.pump)
+        // the link the status read left up
         pump.podLink = (pod: UUID().uuidString, since: world.clock.addingTimeInterval(300 - ran), signal: signal)
+        pump.commandLink = pump.podLink
         pump.busyReleases = 2
+        let before = pump.commands.count
         await world.reading(185)
 
         let commands = pump.commands
         let temp = try #require(commands.lastIndex { $0.hasPrefix("temp") }, "\(commands)")
         let smb = try #require(commands.lastIndex { $0.contains("SMB") }, "\(commands)")
         #expect(temp < smb)
+        #expect(commands[before ..< temp].contains("drop link") == drops, "\(commands)")
         #expect(commands[temp ..< smb].contains("drop link") == drops, "\(commands)")
         #expect(world.violations.isEmpty)
     }

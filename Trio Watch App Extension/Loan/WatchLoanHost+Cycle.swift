@@ -215,6 +215,8 @@ extension WatchLoanHost {
             finish(start: start, confirmed: false, result: TrioOnWatchStatus.CycleResult.copyUnchecked)
             return
         }
+        // a status read this cycle left its link up: oref's time and the commands on top would run it past 5 s
+        await dropPodLink(pump, for: "commands")
 
         let glucoseDates = (snapshot.oref.glucose + records.snapshot.glucose).map(\.dateString)
         if let failure = LoopGlucoseGuard.check(
@@ -315,7 +317,7 @@ extension WatchLoanHost {
             WatchLogger.shared.warning(.loop, "SMB not sent: the temp basal before it wasn't confirmed")
         }
         if let units = plan.bolus, !tempFailed {
-            if tempOutcome == .confirmed { await dropPodLinkBeforeMicroBolus(pump) }
+            if tempOutcome == .confirmed { await dropPodLink(pump, for: "SMB") }
             bolusOutcome = await command(.bolus(units: units, automatic: true))
             confirmed = bolusOutcome == .confirmed && confirmed
         }
@@ -434,19 +436,19 @@ extension WatchLoanHost {
         pump.releaseLink()
     }
 
-    /// An SMB after a temp basal goes in a pod connection of its own. watchOS counts the packets sent more than about
-    /// 5 s into a background connection and cuts the app's links near 200; on one link the temp is done after about
-    /// 4.3 s and the SMB after 5.7 s. The kit keeps a link whose session is still ending, so ask until it is down. A
-    /// weak link stays: the new connect may fail. So does one that already ran too long: a new link would count from
-    /// its start, login included.
-    private func dropPodLinkBeforeMicroBolus(_ pump: LoanPump) async {
+    /// A status read, a temp basal and an SMB each go in a pod connection of their own. watchOS counts the packets sent
+    /// more than about 5 s into a background connection and cuts the app's links near 200; on one link the temp is done
+    /// after about 4.3 s and the SMB after 5.7 s, and a status read first adds about 2 s to both. The kit keeps a link
+    /// whose session is still ending, so ask until it is down. A weak link stays: the new connect may fail. So does one
+    /// that already ran too long: a new link would count from its start, login included.
+    private func dropPodLink(_ pump: LoanPump, for next: String) async {
         guard !env.isForeground(), activity?.isExpired != true, let link = pump.podLink else { return }
         guard let signal = link.signal, signal > WatchLoopPolicy.weakPodSignal else {
-            WatchLogger.shared.info(.loop, "Pod link kept for the SMB: signal \(link.signal.map { "\($0) dBm" } ?? "unknown")")
+            WatchLogger.shared.info(.loop, "Pod link kept for the \(next): signal \(link.signal.map { "\($0) dBm" } ?? "unknown")")
             return
         }
         guard podLinkCost(link) == 0 else {
-            WatchLogger.shared.info(.loop, "Pod link kept for the SMB: it already counts toward the watchOS limit")
+            WatchLogger.shared.info(.loop, "Pod link kept for the \(next): it already counts toward the watchOS limit")
             return
         }
         for _ in 0 ..< 20 where pump.podLink?.since == link.since {
@@ -454,10 +456,10 @@ extension WatchLoanHost {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         guard pump.podLink?.since != link.since else {
-            WatchLogger.shared.warning(.loop, "Pod link still up after 2 s; the SMB goes on it")
+            WatchLogger.shared.warning(.loop, "Pod link still up after 2 s; the \(next) on it too")
             return
         }
-        WatchLogger.shared.info(.loop, "Pod link dropped for the SMB, \(signal) dBm")
+        WatchLogger.shared.info(.loop, "Pod link dropped for the \(next), \(signal) dBm")
     }
 
     /// What a background pod link has added to the estimate of watchOS's count by now.

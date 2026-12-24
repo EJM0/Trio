@@ -60,6 +60,7 @@ final class LoanPumpDouble: LoanPump {
     private var holdsPod: Bool { pod.holder == .watch(ObjectIdentifier(self)) }
 
     private func check(_ command: String) -> PumpManagerError? {
+        podLink = podLink ?? commandLink
         commands.append(command)
         if !hostMayCommand(command) {
             violations.append("\(command) while the host doesn't hold the pump")
@@ -117,6 +118,8 @@ final class LoanPumpDouble: LoanPump {
     /// The kit's link. It ignores `releaseLink` while a session is still ending: `busyReleases` times.
     var podLink: (pod: String, since: Date, signal: Int?)?
     var busyReleases = 0
+    /// The link a command brings up when none is.
+    var commandLink: (pod: String, since: Date, signal: Int?)?
 
     func releaseLink() {
         guard podLink != nil else { return }
