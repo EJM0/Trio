@@ -281,6 +281,7 @@ extension TrioOnWatchStatus {
 
     /// The most serious pump condition, or nil when the pump delivers as the loop asks.
     var pumpCondition: PumpCondition? {
+        guard phase != .stopped(.superseded) else { return nil }
         if podFaulted {
             return PumpCondition(
                 text: pumpKind.text(
@@ -510,6 +511,11 @@ extension TrioOnWatchStatus {
                     localized: "Bring your iPhone close to end. Your watch stays in control until then.",
                     comment: "Watch status footer in control, phone away"
                 )
+        case .stopped(.superseded):
+            return Self.stopReason(.superseded, kind: pumpKind) + " " + String(
+                localized: "Check Trio on your iPhone, then tap Done.",
+                comment: "Watch stopped footer: the iPhone took the pump back"
+            )
         case let .stopped(reason):
             return [
                 Self.stopReason(reason, kind: pumpKind),
@@ -555,7 +561,8 @@ extension TrioOnWatchStatus {
     }
 
     /// The tiles on top of the status page show loop, sensor, pump and temp basal: from watch mode's start to its end.
-    var showsTiles: Bool { phase != .phone && phase != .starting }
+    /// Once the phone took the pump back, what the watch last knew of it no longer holds.
+    var showsTiles: Bool { phase != .phone && phase != .starting && phase != .stopped(.superseded) }
 
     /// The pump tile's reservoir. An Omnipod above the 50 U it reports exactly shows 50+, as on the phone.
     var reservoirText: String {
