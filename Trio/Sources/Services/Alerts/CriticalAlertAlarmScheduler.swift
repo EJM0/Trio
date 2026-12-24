@@ -63,7 +63,17 @@ final class CriticalAlertAlarmScheduler {
     /// date schedules silently and never fires, so nudge it a couple seconds ahead.
     private static let immediateFireDelay: TimeInterval = 2
 
-    /// Schedule an (effectively immediate) AlarmKit alarm for the alert.
+    /// Alarms handed to the system for later. The in-app timer must not ring these again.
+    private var delayed: [Alert.Identifier: UUID] = [:]
+
+    func isScheduledForLater(_ identifier: Alert.Identifier) -> Bool { delayed[identifier] != nil }
+
+    static func fireDate(for trigger: Alert.Trigger, now: Date) -> Date {
+        guard case let .delayed(interval) = trigger else { return now.addingTimeInterval(immediateFireDelay) }
+        return now.addingTimeInterval(max(interval, immediateFireDelay))
+    }
+
+    /// Schedule an AlarmKit alarm for the alert: at its delay, otherwise effectively at once.
     /// Returns true if AlarmKit will handle it, so the caller skips the audio
     /// fallback. `onScheduleFailure` runs if the async schedule throws, so the
     /// caller can still play the fallback rather than leaving the alert silent.
@@ -71,6 +81,12 @@ final class CriticalAlertAlarmScheduler {
         guard #available(iOS 26, *), isAuthorizedAndAvailable else { return false }
         #if canImport(AlarmKit)
             cancelAlarm(for: alert.identifier)
+            let fireDate = Self.fireDate(for: alert.trigger, now: Date())
+            var token: UUID?
+            if case .delayed = alert.trigger {
+                token = UUID()
+                delayed[alert.identifier] = token
+            }
 
             let stopButton = AlarmButton(
                 text: LocalizedStringResource(stringLiteral: String(localized: "Stop")),
@@ -92,7 +108,7 @@ final class CriticalAlertAlarmScheduler {
             let sound: AlertConfiguration.AlertSound = alert.sound?.filename
                 .map { .named($0) } ?? .default
             let configuration = AlarmManager.AlarmConfiguration<EmptyAlarmMetadata>.alarm(
-                schedule: .fixed(Date().addingTimeInterval(Self.immediateFireDelay)),
+                schedule: .fixed(fireDate),
                 attributes: attributes,
                 stopIntent: StopCriticalAlertIntent(identifier: alert.identifier),
                 sound: sound
@@ -105,13 +121,23 @@ final class CriticalAlertAlarmScheduler {
             // stops on Trio's next wake (the next CGM reading at the latest).
             let burst = alert.sound?.filename
                 .map(CriticalAlertAudioPlayer.burstDuration(forSoundNamed:)) ?? CriticalAlertAudioPlayer.minBurstDuration
-            Task {
+            Task { [token] in
                 do {
                     _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
-                    info(.alerts, "AlarmKit alarm scheduled for \(identifier.value)")
-                    try? await Task.sleep(for: .seconds(Self.immediateFireDelay + burst))
+                    // retracted or re-armed while the system was scheduling it
+                    if let token, delayed[identifier] != token {
+                        if delayed[identifier] == nil { try? AlarmManager.shared.cancel(id: id) }
+                        return
+                    }
+                    info(.alerts, "AlarmKit alarm scheduled for \(identifier.value), rings at \(fireDate)")
+                    try? await Task.sleep(for: .seconds(fireDate.timeIntervalSinceNow + burst))
+                    guard token == nil || delayed[identifier] == token else { return }
                     stopIfAlerting(id: id, identifier: identifier)
                 } catch let scheduleError {
+                    if let token {
+                        guard delayed[identifier] == token else { return }
+                        delayed[identifier] = nil
+                    }
                     warning(
                         .alerts,
                         "Scheduling AlarmKit alarm for \(identifier.value) failed, falling back to audio",
@@ -140,6 +166,7 @@ final class CriticalAlertAlarmScheduler {
     func cancelAlarm(for identifier: Alert.Identifier) {
         guard #available(iOS 26, *) else { return }
         #if canImport(AlarmKit)
+            delayed[identifier] = nil
             let id = Self.alarmID(for: identifier)
             do {
                 guard let alarm = try AlarmManager.shared.alarms.first(where: { $0.id == id }) else { return }
