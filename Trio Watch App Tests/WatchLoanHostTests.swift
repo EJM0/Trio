@@ -388,6 +388,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         alerts.postBluetoothBudget()
         _ = alerts.postBattery(level: 0.05, previousNotice: 0)
         alerts.postPodUnreachable(phoneReachable: false)
+        alerts.postPodLinksCut()
         alerts.postNotSaved()
         alerts.postBookedIntent()
         #expect(notifier.posted.count > 15)
@@ -447,17 +448,18 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
-    @Test("An SMB after a temp goes in a pod link of its own in the background; a weak link is kept", arguments: [
-        (foreground: false, signal: -70, drops: true),
-        (foreground: false, signal: -90, drops: false),
-        (foreground: true, signal: -70, drops: false)
-    ]) func microBolusLink(foreground: Bool, signal: Int, drops: Bool) async throws {
+    @Test("An SMB after a temp goes in a pod link of its own in the background; a weak or long one is kept", arguments: [
+        (foreground: false, signal: -70, ran: 4.0, drops: true),
+        (foreground: false, signal: -70, ran: 6.0, drops: false),
+        (foreground: false, signal: -90, ran: 4.0, drops: false),
+        (foreground: true, signal: -70, ran: 4.0, drops: false)
+    ]) func microBolusLink(foreground: Bool, signal: Int, ran: TimeInterval, drops: Bool) async throws {
         let world = LoanFixture()
         world.smb = true
         world.foreground = foreground
         try await world.startLoan(glucose: 180)
         let pump = try #require(world.pump)
-        pump.podLink = (pod: UUID().uuidString, since: world.clock.addingTimeInterval(300), signal: signal)
+        pump.podLink = (pod: UUID().uuidString, since: world.clock.addingTimeInterval(300 - ran), signal: signal)
         pump.busyReleases = 2
         await world.reading(185)
 
@@ -467,6 +469,31 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(temp < smb)
         #expect(commands[temp ..< smb].contains("drop link") == drops, "\(commands)")
         #expect(world.violations.isEmpty)
+    }
+
+    @Test("Three background pod links cut in a row tell the user once; a good one starts the run over") func podLinksCut() async throws {
+        let world = LoanFixture()
+        world.foreground = false
+        try await world.startLoan()
+        let cut = "[disconnect] ours: no reason recorded, 0.404s after connect, during setup, setup not run"
+        let good = "[disconnect] ours: released, 4.062s after connect, during idle, setup ok"
+        let lost = "[disconnect] CBErrorDomain 7, 0.104s after connect, during setup, setup not run"
+        func alerts() -> Int { world.notifier.posted.filter { $0 == "trio.loan.podLinkLimit" }.count }
+
+        for event in [cut, cut, good, cut, lost, cut] { world.host.podLinkEnded(event) }
+        #expect(alerts() == 0)
+        world.host.podLinkEnded(cut)
+        #expect(alerts() == 1)
+        for event in [lost, cut, cut] { world.host.podLinkEnded(event) }
+        #expect(alerts() == 1)
+
+        // Trio in front: the link works there, and nothing is counted
+        world.foreground = true
+        for event in [good, cut, cut, cut] { world.host.podLinkEnded(event) }
+        #expect(alerts() == 1)
+        world.foreground = false
+        for event in [cut, cut, cut] { world.host.podLinkEnded(event) }
+        #expect(alerts() == 2)
     }
 
     @Test("A temp the pod already runs isn't sent again, and the cycle still counts as confirmed") func runningTempKept() async throws {

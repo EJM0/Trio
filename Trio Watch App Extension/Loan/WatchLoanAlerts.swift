@@ -248,6 +248,25 @@ final class WatchLoanAlerts {
         )
     }
 
+    /// Replaces "Restart Your Watch Soon" when that is still showing.
+    func postPodLinksCut() {
+        notifier.post(
+            id: "trio.loan.podLinkLimit",
+            title: String(
+                localized: "Restart Your Watch",
+                comment: "Watch alert title once watchOS blocks the pod connection"
+            ),
+            body: String(
+                localized: "watchOS is blocking Trio's connection to your pod. Keep Trio open on your watch, take the pump back on your iPhone, then restart your watch.",
+                comment: "Watch alert body once watchOS blocks the pod connection"
+            ),
+            at: nil,
+            timeSensitive: true,
+            category: nil
+        )
+        WatchLogger.shared.warning(.loop, "watchOS cut \(WatchLoopPolicy.podLinksCutNotice) pod links in a row; user told")
+    }
+
     static func isBluetoothBudgetError(_ error: Error) -> Bool {
         var current: NSError? = error as NSError
         while let error = current {

@@ -174,6 +174,9 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
     ) {
         WatchLogger.shared.debug(.pump, "Pump \(type): \(message)")
         if type == .connection { linkEvents.note("Pump", category: .pump) }
+        if type == .connection, message.hasPrefix("[disconnect]") {
+            Task { @MainActor [weak host] in host?.podLinkEnded(message) }
+        }
         completion?(nil)
     }
 

@@ -322,7 +322,7 @@ extension WatchLoanHost {
         if plan.tempBasal == nil, plan.bolus == nil {
             await readPodAheadOfNextWake(pump)
         }
-        if let link = pump.podLink { notePodLink(link.pod, ran: env.now().timeIntervalSince(link.since)) }
+        if let link = pump.podLink { notePodLink(link) }
         releasePodLinkInBackground(pump)
 
         updateLoopStatus(outputs, pump: pump)
@@ -437,14 +437,18 @@ extension WatchLoanHost {
     /// An SMB after a temp basal goes in a pod connection of its own. watchOS counts the packets sent more than about
     /// 5 s into a background connection and cuts the app's links near 200; on one link the temp is done after about
     /// 4.3 s and the SMB after 5.7 s. The kit keeps a link whose session is still ending, so ask until it is down. A
-    /// weak link stays: the new connect may fail.
+    /// weak link stays: the new connect may fail. So does one that already ran too long: a new link would count from
+    /// its start, login included.
     private func dropPodLinkBeforeMicroBolus(_ pump: LoanPump) async {
         guard !env.isForeground(), activity?.isExpired != true, let link = pump.podLink else { return }
         guard let signal = link.signal, signal > WatchLoopPolicy.weakPodSignal else {
             WatchLogger.shared.info(.loop, "Pod link kept for the SMB: signal \(link.signal.map { "\($0) dBm" } ?? "unknown")")
             return
         }
-        let ran = env.now().timeIntervalSince(link.since)
+        guard podLinkCost(link) == 0 else {
+            WatchLogger.shared.info(.loop, "Pod link kept for the SMB: it already counts toward the watchOS limit")
+            return
+        }
         for _ in 0 ..< 20 where pump.podLink?.since == link.since {
             pump.releaseLink()
             try? await Task.sleep(nanoseconds: 100_000_000)
@@ -453,16 +457,28 @@ extension WatchLoanHost {
             WatchLogger.shared.warning(.loop, "Pod link still up after 2 s; the SMB goes on it")
             return
         }
-        notePodLink(link.pod, ran: ran)
         WatchLogger.shared.info(.loop, "Pod link dropped for the SMB, \(signal) dBm")
     }
 
+    /// What a background pod link has added to the estimate of watchOS's count by now.
+    private func podLinkCost(_ link: (pod: String, since: Date, signal: Int?)) -> Int {
+        PodLinkCount.added(
+            linkRan: env.now().timeIntervalSince(link.since),
+            afterLongLink: podLinkRanLongAt.map {
+                (0 ..< PodLinkCount.sameWake).contains(link.since.timeIntervalSince($0))
+            } ?? false
+        )
+    }
+
     /// Estimates watchOS's count from how long a background pod link ran until its last command, and warns once.
-    private func notePodLink(_ pod: String, ran: TimeInterval) {
+    private func notePodLink(_ link: (pod: String, since: Date, signal: Int?)) {
         guard !env.isForeground() else { return }
-        let added = PodLinkCount.added(linkRan: ran)
+        let added = podLinkCost(link)
         guard added > 0 else { return }
-        let before = PodLinkCount.load(pod: pod, bootedAt: PodLinkCount.systemBootedAt)
+        let now = env.now()
+        let ran = now.timeIntervalSince(link.since)
+        podLinkRanLongAt = now
+        let before = PodLinkCount.load(pod: link.pod, bootedAt: PodLinkCount.systemBootedAt)
         var after = before
         after.total += added
         after.save()
@@ -471,6 +487,19 @@ extension WatchLoanHost {
             "Pod link ran \(String(format: "%.1f", ran)) s: about \(added) more toward the watchOS limit, about \(after.total) of 200"
         )
         if before.total < PodLinkCount.warnAt, after.total >= PodLinkCount.warnAt { alerts.postPodLinkLimitNear() }
+    }
+
+    /// Past its limit watchOS cuts every background pod link within half a second, and the kit has no reason to log.
+    /// None of 337 disconnects before the first such night (25 December 2026) looked like that. A link that worked, in
+    /// front too, starts the run over, so the next run tells the user again.
+    /// ponytail: reads the kit's log line; let OmnipodKit report the cut if that wording ever changes.
+    func podLinkEnded(_ event: String) {
+        guard event.contains("no reason recorded"), !env.isForeground() else {
+            if event.contains("setup ok") { podLinksCut = 0 }
+            return
+        }
+        podLinksCut += 1
+        if podLinksCut == WatchLoopPolicy.podLinksCutNotice { alerts.postPodLinksCut() }
     }
 
     private func finish(start: Date, confirmed: Bool, result: String) {

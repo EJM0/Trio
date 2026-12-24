@@ -148,6 +148,10 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     /// After the adopt, until the watch's own first CGM reading: the first G7 bond needs Trio in front, so the
     /// watch doesn't report itself in control before then.
     var awaitingFirstReading = false
+    /// When a background pod link last ran into watchOS's count (`PodLinkCount`).
+    @ObservationIgnored var podLinkRanLongAt: Date?
+    /// Background pod links in a row that watchOS cut.
+    @ObservationIgnored var podLinksCut = 0
     var isInControl: Bool { state.mayCommandPump && !awaitingFirstReading }
     /// The last loan notice, so the screens can keep a refusal on screen until the user dismisses it.
     var lastAlert: LoanAlert?

@@ -29,6 +29,8 @@ enum WatchLoopPolicy {
     static let recordsRetention: TimeInterval = 48 * 60 * 60
     /// Without a confirmed cycle this long, and two cycles in a row without the pod, the user is told.
     static let podLinkNoticeDelay: TimeInterval = 5 * 60
+    /// This many background pod links cut in a row mean watchOS's limit: the user is told to restart the watch.
+    static let podLinksCutNotice = 3
 
     /// Background Bluetooth alerts need a Series 6 or later or an SE (2nd generation): `Watch6,x` and up.
     /// Older models (Series 4/5, SE 1st generation: `Watch5,x`) would accept a loan and never wake.
@@ -175,21 +177,25 @@ enum WatchDosingGate {
 
 /// An estimate of watchOS's count for one pod: packets sent more than about 5 s into a background connection. Near 200
 /// watchOS cuts the app's links, and only a restart of the watch clears it. Trio can't read the real count.
-/// Fitted to one night (15 December 2026, Ultra): 88 against the real 90 over 114 connections.
+/// Fitted to one night (15 December 2026, Ultra): 88 against the real 90 over 114 connections. After a link that ran
+/// too long, the next one counts from its start until the app is suspended: 16 in 3.0 s (16 December).
 struct PodLinkCount: Codable, Equatable {
     static let startsAfter: TimeInterval = 5.2
     static let perSecond = 6.0
     /// One connection adds at most this; the most in that night was 13.
     static let mostPerLink = 20
+    /// A link up this soon after one that ran too long is taken to be in the same wake.
+    static let sameWake: TimeInterval = 10
     static let warnAt = 120
 
     var pod: String
     var bootedAt: Date
     var total = 0
 
-    static func added(linkRan seconds: TimeInterval) -> Int {
-        guard seconds > startsAfter else { return 0 }
-        return Int(min((seconds - startsAfter) * perSecond, Double(mostPerLink)).rounded(.up))
+    static func added(linkRan seconds: TimeInterval, afterLongLink: Bool = false) -> Int {
+        let counted = seconds - (afterLongLink ? 0 : startsAfter)
+        guard counted > 0 else { return 0 }
+        return Int(min(counted * perSecond, Double(mostPerLink)).rounded(.up))
     }
 
     /// This count for the same pod since the same start of the watch, else a new one. The kernel's boot time moves a
