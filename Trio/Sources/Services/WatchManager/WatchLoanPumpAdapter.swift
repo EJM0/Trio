@@ -16,6 +16,8 @@ protocol SupersedingDeviceControl: ExclusiveDeviceControl {
     var deliveryEndsAt: Date? { get }
     /// A faulted pump delivers nothing more; its delivered total is its last.
     var deliveredUnitsAreFinal: Bool { get }
+    /// Whether a temp basal's last part of a pulse is lost when it ends, rather than carried over.
+    var dropsPartialPulses: Bool { get }
     /// Forgets a pump a take-back can't reach (dead or removed), with its hand-off, so a new one can start.
     func forgetUnreachableDevice() async
     /// Whether this phone hears the pump, without connecting to it. Nil when it cannot tell.
@@ -27,6 +29,7 @@ typealias LoanablePump = PumpDeliveryOdometer & PumpManagerUI & SupersedingDevic
 extension OmniPumpManager: SupersedingDeviceControl {
     var deliveryStartedAt: Date? { state.podState?.activatedAt }
     var deliveryEndsAt: Date? { state.podState?.expiresAt }
+    var dropsPartialPulses: Bool { true }
 
     func forgetUnreachableDevice() async { await forgetDeviceUnreachable() }
 
@@ -47,6 +50,8 @@ extension OmniPumpManager: SupersedingDeviceControl {
 }
 
 extension MedtrumPumpManager: SupersedingDeviceControl {
+    var dropsPartialPulses: Bool { false }
+
     func forgetUnreachableDevice() async { await MainActor.run { forceDeactivatePatch() } }
 
     func isInReach(within limit: TimeInterval) async -> Bool? {
@@ -91,6 +96,7 @@ final class WatchLoanPumpAdapter {
     var foreignSessionDetectedAt: Date? { manager.foreignSessionDetectedAt }
     var deliveredUnits: (units: Double, at: Date)? { manager.deliveredUnits }
     var pulse: Double { manager.deliveryPulseUnits }
+    var dropsPartialPulses: Bool { manager.dropsPartialPulses }
     var startedAt: Date? { manager.deliveryStartedAt }
     var endsAt: Date? { manager.deliveryEndsAt }
     var isFaulted: Bool { manager.deliveredUnitsAreFinal }

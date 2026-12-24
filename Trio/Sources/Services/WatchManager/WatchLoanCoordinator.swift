@@ -64,6 +64,8 @@ struct WatchLoanLedger: Codable, Equatable {
         var basalProfile: [BasalProfileEntry]
         var timeZoneIdentifier: String
         var pulse: Double
+        /// Nil in an audit saved before this was recorded: the current pump's is used.
+        var dropsPartialPulses: Bool?
         var end: Date?
         var endUnits: Double?
         var bolusRemainder: Double = 0
@@ -593,7 +595,8 @@ actor WatchLoanCoordinator {
                     startUnits: reading.units,
                     basalProfile: await host.basalProfile(),
                     timeZoneIdentifier: pump.status.timeZone.identifier,
-                    pulse: pump.pulse
+                    pulse: pump.pulse,
+                    dropsPartialPulses: pump.dropsPartialPulses
                 ))
                 saveLedger()
             }
@@ -881,7 +884,8 @@ actor WatchLoanCoordinator {
                 startUnits: 0,
                 basalProfile: basalProfile,
                 timeZoneIdentifier: pump.status.timeZone.identifier,
-                pulse: pump.pulse
+                pulse: pump.pulse,
+                dropsPartialPulses: pump.dropsPartialPulses
             )
         } else {
             warning(.watch, "Delivered-total audit unavailable: no release reading and no pod activation time")
@@ -948,6 +952,7 @@ actor WatchLoanCoordinator {
             basalProfile: entry.basalProfile,
             timeZone: timeZone,
             pulse: entry.pulse,
+            dropsPartialPulses: entry.dropsPartialPulses ?? host.pump?.dropsPartialPulses ?? true,
             events: events,
             ownBolusID: entry.bolusID
         )

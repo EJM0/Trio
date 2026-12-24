@@ -148,6 +148,7 @@ final class LoanPumpDouble: PumpManagerUI, SupersedingDeviceControl, PumpDeliver
     // MARK: PumpDeliveryOdometer
 
     var deliveryPulseUnits: Double { 0.05 }
+    var dropsPartialPulses = true
 
     func refreshDeliveredUnits() async -> Bool {
         record("refreshDeliveredUnits")
