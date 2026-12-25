@@ -153,7 +153,6 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             phoneAnswerTimeout: 0.2,
             phoneAnswerWindow: 1.5,
             grantPartsWait: 0.3,
-            ownReadingWait: 0.5,
             shipLogs: { [weak self] in self?.logShipments += 1 }
         ))
         return created
@@ -2028,69 +2027,13 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.host.receivePhoneReadings(LoanFixture.readings(now: world.clock, count: 1, value: 140, newestAgo: 10))
         #expect(world.host.cycleInfo.phoneReadings == nil)
         world.clock = world.clock.addingTimeInterval(15)
-        let reads = world.pump?.aheadReads ?? 0
         await world.host.usePhoneReadings()
         #expect(world.host.cycleInfo.phoneReadings == 1)
-        // the pod is read first: its connection gives the loop a wake with enough time
-        #expect(world.pump?.aheadReads == reads + 1)
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
 
         // the watch's own copy coming in after that is dropped: no second loop
         await world.host.receiveReadings(LoanFixture.readings(now: world.clock, count: 1, value: 141, newestAgo: 25))
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
-    }
-
-    @Test("A background loop on a phone reading stops when the pod doesn't answer: nothing is sent") func phoneReadingWithoutPod(
-    ) async throws {
-        let world = LoanFixture()
-        try await world.startLoan()
-        await world.reading(160)
-        let pump = try #require(world.pump)
-        let confirmed = world.host.cycleInfo.summary.confirmed
-        // its status is still fresh enough for a loop in a wake with time
-        pump.statusIsFresh = false
-        world.clock = world.clock.addingTimeInterval(5 * 60)
-        let sent = pump.commands
-        await world.host.receivePhoneReadings(LoanFixture.readings(now: world.clock, count: 1, value: 150, newestAgo: 30))
-        #expect(world.host.cycleInfo.phoneReadings == 1)
-        #expect(pump.commands == sent + ["readStatusIfOlder"])
-        #expect(world.host.cycleInfo.summary.confirmed == confirmed)
-    }
-
-    @Test(
-        "A phone reading used a wake late: one loop on the watch's own next reading, or on the phone's without it"
-    ) func lateReading(
-    ) async throws {
-        let world = LoanFixture()
-        try await world.startLoan()
-        await world.reading(160)
-        let cycles = world.host.cycleInfo.summary.cycles
-        func missedThenNextWake() async {
-            world.clock = world.clock.addingTimeInterval(5 * 60)
-            await world.host.receivePhoneReadings(LoanFixture.readings(now: world.clock, count: 1, value: 150, newestAgo: 5))
-            world.clock = world.clock.addingTimeInterval(5 * 60)
-        }
-
-        // the watch's own next reading comes during the wait: the phone's only fills the gap
-        await missedThenNextWake()
-        let late = Task { await world.host.usePhoneReadings() }
-        try await Task.sleep(nanoseconds: 200_000_000)
-        await world.host.receiveReadings(LoanFixture.readings(now: world.clock, count: 1, value: 140, newestAgo: 3))
-        await late.value
-        #expect(world.host.cycleInfo.phoneReadings == 1)
-        #expect(world.host.cycleInfo.summary.cycles == cycles + 1)
-
-        // the sensor stays silent: the loop runs on the phone's, and the next one doesn't wait again
-        await missedThenNextWake()
-        await world.host.usePhoneReadings()
-        #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
-        #expect(!world.host.waitsForOwnReading)
-        await missedThenNextWake()
-        await world.host.usePhoneReadings()
-        #expect(world.host.cycleInfo.summary.cycles == cycles + 3)
-
-        await world.reading(150)
-        #expect(world.host.waitsForOwnReading)
     }
 
     @Test("A backfilled reading fills its gap, without a loop on it") func backfill() async throws {

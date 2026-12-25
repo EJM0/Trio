@@ -58,10 +58,7 @@ final class FakeLoanTransport: WatchLoanTransport {
         queued.removeAll()
     }
 
-    func sendNewest(_ payloads: [[String: Any]], key: String) {
-        queued.removeAll { $0[key] != nil }
-        queued += payloads
-    }
+    func sendNewest(_ payloads: [[String: Any]], key _: String) { queued += payloads }
 
     private var all: [[String: Any]] { live + queued }
 
@@ -99,8 +96,6 @@ final class FakeLoanHost: WatchLoanPhoneHost {
     var snapshotFails = false
     var snapshotPadding = 0
     var phoneGlucose: [BloodGlucose] = []
-    /// Runs while the coordinator waits before it sends a backup reading.
-    var duringWait: (TimeInterval) async -> Void = { _ in }
     /// Scheduled basal 0, so the audit numbers are only boluses and temps.
     var profile = [BasalProfileEntry(start: "00:00", minutes: 0, rate: 0)]
 
@@ -125,7 +120,6 @@ final class FakeLoanHost: WatchLoanPhoneHost {
     var standingCopyAllowed = false
 
     func recentGlucose() async -> [BloodGlucose] { phoneGlucose }
-    func wait(_ seconds: TimeInterval) async { await duringWait(seconds) }
 
     func startRefusal() async -> LoanRefusal? { refusal }
     func awaitPumpIdle() async { await idle() }
@@ -275,7 +269,6 @@ final class FakeLoanHost: WatchLoanPhoneHost {
             epoch: Int64,
             id: UUID = UUID(),
             doses: [(minutesFromNow: Double, units: Double)],
-            glucose: [BloodGlucose] = [],
             lastLoopAt: Date? = nil
         ) throws -> [String: Any] {
             let batch = WatchLoanRecordBatch(
@@ -298,7 +291,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
                 runningTemp: nil,
                 carbs: [],
                 deletedCarbIDs: [],
-                glucose: glucose,
+                glucose: [],
                 lastLoopAt: lastLoopAt
             )
             return [WatchLoanWireKey.records: try batch.encoded()]
@@ -441,50 +434,6 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(sent.count == 1)
         let decoded = try WatchLoanPhoneReadings.decode(try #require(sent.first))
         #expect(decoded.epoch == 1 && decoded.readings.map(\.dateString) == [reading.dateString])
-    }
-
-    @Test("A phone reading waits for the watch's own: one the watch reports meanwhile isn't sent") func backupReading() async throws {
-        let rig = try Rig()
-        try await rig.lend()
-        func sent() -> Int { rig.transport.live.filter { $0[WatchLoanWireKey.phoneReadings] != nil }.count }
-        var waits: [TimeInterval] = []
-        let first = WatchLoanPhoneIntegrationTests.reading(rig.clock.now.addingTimeInterval(-6), 120)
-        rig.host.phoneGlucose = [first]
-        let report = try rig.batch(
-            epoch: 1,
-            doses: [],
-            glucose: [WatchLoanPhoneIntegrationTests.reading(first.dateString.addingTimeInterval(2), 121)]
-        )
-        rig.host.duringWait = { seconds in
-            waits.append(seconds)
-            await rig.coordinator.receive(report)
-        }
-        await rig.coordinator.forwardReadings()
-        #expect(waits == [20] && sent() == 0)
-
-        // the watch missed the next one: only that one goes
-        rig.host.duringWait = { waits.append($0) }
-        rig.clock.advance(5 * 60)
-        let second = WatchLoanPhoneIntegrationTests.reading(rig.clock.now.addingTimeInterval(-6), 130)
-        rig.host.phoneGlucose = [first, second]
-        await rig.coordinator.forwardReadings()
-        #expect(waits == [20, 20] && sent() == 1)
-        let data = try #require(rig.transport.live.compactMap { $0[WatchLoanWireKey.phoneReadings] as? Data }.last)
-        #expect(try WatchLoanPhoneReadings.decode(data).readings.map(\.dateString) == [second.dateString])
-    }
-
-    @Test("A watch out of reach has one backup message queued, with every reading it may miss") func backupQueue() async throws {
-        let rig = try Rig()
-        try await rig.lend()
-        rig.transport.isReachable = false
-        for _ in 0 ..< 4 {
-            rig.clock.advance(5 * 60)
-            rig.host.phoneGlucose.append(WatchLoanPhoneIntegrationTests.reading(rig.clock.now, 120))
-            await rig.coordinator.forwardReadings()
-        }
-        let queued = rig.transport.queued.compactMap { $0[WatchLoanWireKey.phoneReadings] as? Data }
-        #expect(queued.count == 1)
-        #expect(try WatchLoanPhoneReadings.decode(try #require(queued.first)).readings.count == 4)
     }
 
     @Test("A silent watch is woken with a reading, spaced out, until the critical alarm") func wakesSilentWatch() async throws {

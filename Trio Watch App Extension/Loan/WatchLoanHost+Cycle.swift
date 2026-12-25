@@ -30,10 +30,9 @@ extension WatchLoanHost {
         }
         let now = env.now()
         let known = (snapshot.oref.glucose + records.snapshot.glucose).map(\.dateString)
-        // the watch's own reading already covers these
-        pendingPhoneReadings.removeAll { reading in
-            known.contains { abs($0.timeIntervalSince(reading.dateString)) < WatchLoopPolicy.glucoseFilterTime }
-        }
+        let newest = known.max() ?? .distantPast
+        // the watch's own reading, or a newer one, already covers these
+        pendingPhoneReadings.removeAll { $0.dateString.addingTimeInterval(-WatchLoopPolicy.glucoseFilterTime) <= newest }
         let due = pendingPhoneReadings.filter { now.timeIntervalSince($0.dateString) >= Self.phoneReadingWait }
         pendingPhoneReadings.removeAll { reading in due.contains { $0.dateString == reading.dateString } }
 
@@ -54,12 +53,9 @@ extension WatchLoanHost {
                     .loop,
                     "The watch's sensor missed the reading at \(times): used the phone's (\(cycleInfo.phoneReadings ?? 0) in this loan)"
                 )
-                // one behind the newest only fills a gap: no alarm on it
-                if latest.dateString > known.max() ?? .distantPast { evaluateGlucoseAlarms(latest: latest, now: now) }
+                evaluateGlucoseAlarms(latest: latest, now: now)
                 // an old one only fills the gap: the glucose check would stop a cycle on it
-                if await !ownReadingFollows(latest.dateString),
-                   env.now().timeIntervalSince(latest.dateString) < 6 * 60
-                {
+                if now.timeIntervalSince(latest.dateString) < 6 * 60 {
                     await runCycle(trigger: .phoneReading)
                 }
             }
@@ -74,24 +70,6 @@ extension WatchLoanHost {
             self?.phoneReadingTimer = nil
             await self?.usePhoneReadings()
         }
-    }
-
-    /// True once the watch has a reading newer than `date`, which gets its own loop. In the background a phone reading
-    /// is mostly used a wake late, seconds before the watch's next own one: that came within 3.4 s in 7 of 12 cases
-    /// (21 to 25 December 2026), after a loop on the old one had started. A wait in vain is the last until the sensor
-    /// is back, so a silent sensor delays one loop at most.
-    private func ownReadingFollows(_ date: Date) async -> Bool {
-        func hasNewer() -> Bool { records.snapshot.glucose.contains { $0.dateString > date } }
-        guard !hasNewer() else { return true }
-        guard waitsForOwnReading, !env.isForeground(), env.now().timeIntervalSince(date) > 4.5 * 60 else { return false }
-        waitsForOwnReading = false // until `receiveReadings`
-        let held = env.beginActivity("Trio phone reading")
-        defer { held.end() }
-        for _ in 0 ..< Int(env.ownReadingWait * 10) where !hasNewer() {
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-        WatchLogger.shared.info(.loop, "The watch's own next reading \(hasNewer() ? "came" : "didn't come") in time")
-        return hasNewer()
     }
 
     /// The CGM manager's new readings: store, check glucose alarms, then loop once.
@@ -119,7 +97,6 @@ extension WatchLoanHost {
         // only a new newest reading is live: alarms and the loop don't run on a gap filled behind it
         guard let latest = kept.max(by: { $0.dateString < $1.dateString }),
               latest.dateString > previous ?? .distantPast else { return }
-        waitsForOwnReading = true
         let now = env.now()
         noteSummary { summary in
             summary.readings += kept.count
@@ -201,14 +178,9 @@ extension WatchLoanHost {
             return
         }
 
-        // watchOS ends the app past 2 s of CPU in a phone message's wake. The pod's connection brings a Bluetooth wake with
-        // more time, so the loop goes on only once the pod has answered in this one
-        let needsPodWake = trigger == .phoneReading && !env.isForeground()
-        let lastSync = needsPodWake ? await readStatus(pump, olderThan: 0) : await pump.ensureCurrentPumpData()
-        // the kit connects but reads nothing new within 2 min of the pod's last answer
-        let maxAge = needsPodWake ? WatchLoopPolicy.quietWakeStatusAge : WatchLoopPolicy.pumpStatusMaxAge
+        let lastSync = await pump.ensureCurrentPumpData()
         let statusRead = env.now()
-        guard let lastSync, statusRead.timeIntervalSince(lastSync) <= maxAge else {
+        guard let lastSync, statusRead.timeIntervalSince(lastSync) <= WatchLoopPolicy.pumpStatusMaxAge else {
             WatchLogger.shared.warning(.loop, "Cycle stopped: no fresh pump status")
             noPodContact(now: statusRead)
             finish(
@@ -451,14 +423,11 @@ extension WatchLoanHost {
               !pump.refusesSessions, pump.foreignSessionDetectedAt == nil
         else { return }
         let before = pump.lastSync
-        if await readStatus(pump, olderThan: WatchLoopPolicy.quietWakeStatusAge) != before {
-            WatchLogger.shared.info(.loop, "Quiet wake: pod status read ahead of the next wake")
+        let synced = await withCheckedContinuation { (continuation: CheckedContinuation<Date?, Never>) in
+            pump.readStatusIfOlder(than: WatchLoopPolicy.quietWakeStatusAge) { continuation.resume(returning: $0) }
         }
-    }
-
-    private func readStatus(_ pump: LoanPump, olderThan age: TimeInterval) async -> Date? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Date?, Never>) in
-            pump.readStatusIfOlder(than: age) { continuation.resume(returning: $0) }
+        if synced != before {
+            WatchLogger.shared.info(.loop, "Quiet wake: pod status read ahead of the next wake")
         }
     }
 

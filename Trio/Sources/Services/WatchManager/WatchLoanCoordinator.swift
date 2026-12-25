@@ -50,19 +50,17 @@ protocol WatchLoanPhoneHost: AnyObject {
     func onForeignPodSession(_ action: @escaping () -> Void)
     /// What the watch's Start screen shows before the user confirms.
     func startFacts() async -> WatchLoanStartFacts
-    /// Called after the phone stores glucose, its own sensor's or the watch's. The app stays awake until `action` is done.
-    func onGlucoseStored(_ action: @escaping () async -> Void)
+    /// Called after the phone stores glucose, its own sensor's or the watch's.
+    func onGlucoseStored(_ action: @escaping () -> Void)
     /// The phone's readings of the last 20 minutes, unsmoothed.
     func recentGlucose() async -> [BloodGlucose]
-    func wait(_ seconds: TimeInterval) async
 }
 
 extension WatchLoanPhoneHost {
     func requestNotDone(title _: String, body _: String) {}
     func startFacts() async -> WatchLoanStartFacts { WatchLoanStartFacts() }
-    func onGlucoseStored(_: @escaping () async -> Void) {}
+    func onGlucoseStored(_: @escaping () -> Void) {}
     func recentGlucose() async -> [BloodGlucose] { [] }
-    func wait(_ seconds: TimeInterval) async { try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000)) }
 }
 
 /// What the phone keeps besides its loan state: release readings and audits, seen message ids, the last record batch.
@@ -202,10 +200,8 @@ actor WatchLoanCoordinator {
     /// Audits run one at a time: each reads its ledger entry, awaits the stores and writes the entry back.
     private var auditChain: Task<Void, Never>?
     private var isCheckingForeignSession = false
-    /// The newest reading handled as the watch's backup, so each goes once at most.
+    /// The newest reading sent to the watch, so each goes once.
     private var lastForwardedReading: Date?
-    /// The newest readings the watch has, from its record batches: they need no backup.
-    private var watchReadings: [Date] = []
     private var lastWatchWake: Date?
     /// Record batches are merged one at a time: each checks what is stored before storing, so batches that arrive
     /// together would otherwise each store the readings and carbs the others are about to store.
@@ -244,7 +240,7 @@ actor WatchLoanCoordinator {
             Task { await self?.checkForeignSession() }
         }
         host.onGlucoseStored { [weak self] in
-            await self?.forwardReadings()
+            Task { await self?.forwardReadings() }
         }
         await handle(.relaunched)
         announceWatchMode()
@@ -479,8 +475,6 @@ actor WatchLoanCoordinator {
         if batch.podDeactivatedAt != nil { podDeactivatedInLoan = batch.epoch }
         let replaced = Set(ledger.replacedBookings ?? [])
         batch.pumpEvents.removeAll { $0.newPumpEvent.dose?.syncIdentifier.map(replaced.contains) ?? false }
-        // before the merge: storing them calls `forwardReadings`
-        watchReadings = Array((watchReadings + batch.glucose.map(\.dateString)).sorted().suffix(20))
         do {
             try await host.merge(batch)
         } catch {
@@ -579,31 +573,18 @@ actor WatchLoanCoordinator {
         return true
     }
 
-    /// The watch uses a phone reading from this age on (`WatchLoanHost.phoneReadingWait`, 25 s). One that came earlier
-    /// waited there, and the wake it brought was over before.
-    static let backupReadingAge: TimeInterval = 26
-
-    /// The phone's readings are the watch's backup: a new one goes once the watch's own sensor had its chance, and only
-    /// if the watch hasn't reported it by then.
+    /// Sends the watch the phone's readings it hasn't sent yet. The watch uses one only when its own sensor missed it.
     func forwardReadings() async {
-        guard case .lent = state else {
+        guard case let .lent(epoch) = state else {
             lastForwardedReading = nil
             return
         }
-        guard let newest = await host.recentGlucose().map(\.dateString).max(),
-              newest > lastForwardedReading ?? .distantPast
-        else { return }
-        lastForwardedReading = newest
-        let wait = newest.addingTimeInterval(Self.backupReadingAge).timeIntervalSince(now())
-        if wait > 0 { await host.wait(min(wait, Self.backupReadingAge)) }
-
-        guard case let .lent(epoch) = state, !watchHasReading(at: newest) else { return }
-        let readings = await host.recentGlucose().filter { !watchHasReading(at: $0.dateString) }
-        guard !readings.isEmpty,
+        let readings = await host.recentGlucose()
+            .filter { $0.dateString > lastForwardedReading ?? .distantPast }
+        guard let newest = readings.map(\.dateString).max(),
               let data = try? WatchLoanPhoneReadings(epoch: epoch, readings: readings).encoded()
         else { return }
-        // each message has all the watch may need, so for a watch out of reach only the newest stays queued
-        host.transport?.sendNewest([], key: WatchLoanWireKey.phoneReadings)
+        lastForwardedReading = newest
         let payload = [WatchLoanWireKey.phoneReadings: data]
         if wakesSilentWatch() {
             info(.watch, "No update from Apple Watch for a while, waking it with this reading")
@@ -612,10 +593,6 @@ actor WatchLoanCoordinator {
             host.transport?.send(payload)
         }
         debug(.watch, "Sent the watch \(readings.count) phone readings, newest \(newest)")
-    }
-
-    private func watchHasReading(at date: Date) -> Bool {
-        watchReadings.contains { abs($0.timeIntervalSince(date)) < WatchLoopPolicy.glucoseFilterTime }
     }
 
     /// The watch-silence alarm's first warning, 30 min after the watch's last loop.
