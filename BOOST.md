@@ -2,7 +2,7 @@
 
 A faithful functional port of the AndroidAPS **"Boost"** algorithm into [Trio](https://github.com/nightscout/Trio) (iOS). It runs as an optional, mode-gated second pass over Trio's existing oref determination — so stock Trio behaviour is preserved unless you explicitly turn Boost **Active**.
 
-> **Branches** (tim2000s/Trio, from 18 November 2026): `main` and `dev` follow nightscout's; `dev` also carries Adaptive Smoothing (PR #1302's branch `adaptive-smoothing`). `boost-in-trio` is `dev` plus Boost, and every Boost change lands there; nightscout `dev` is merged into `dev` and then `dev` into `boost-in-trio`. Earlier branches are kept as `archive/<name>` tags.
+> **Branches** (Diabettech/Trio, from 21 December 2026): `boost-in-trio` is nightscout `main`, the released Trio (1.1.0 at the changeover), plus Boost. `boost-in-trio-dev` is `boost-in-trio` plus nightscout `dev`. Every Boost change lands on `boost-in-trio` and is merged from there into `boost-in-trio-dev`; nightscout `dev` is merged into `boost-in-trio-dev` as it moves, and a nightscout release into `boost-in-trio` when it reaches `main`. The changeover merge also took the four parity goldens of nightscout `dev` commit `56ce2ffb2`, since nightscout `main` at 1.1.0 fails those four tests without it. Until 21 December 2026 `boost-in-trio` followed nightscout `dev` through this fork's `dev`. Earlier branches are kept as `archive/<name>` tags.
 > **Source of truth:** the AndroidAPS branch `Boost-V6-mealtime-alpha` (a V5‑dosing build) — the port is verified line‑by‑line against it, not against upstream AndroidAPS.
 
 ---
