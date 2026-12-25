@@ -549,7 +549,8 @@ actor WatchLoanCoordinator {
     /// watchOS can stop waking the watch app for plain transfers. From two missed loops until the critical alarm, a
     /// reading goes the way that wakes it, spaced out: the system allows about 50 a day, and treatments need them too.
     private func wakesSilentWatch() -> Bool {
-        guard let silenceArmedAt, (12 * 60 ..< 2 * 60 * 60).contains(now().timeIntervalSince(silenceArmedAt)),
+        // the last batch, or when the watch got the pump: a watch that still sends isn't asleep, even if it can't loop
+        guard let lastHeard = ledger.lastBatchAt, (12 * 60 ..< 2 * 60 * 60).contains(now().timeIntervalSince(lastHeard)),
               now().timeIntervalSince(lastWatchWake ?? .distantPast) >= 9 * 60
         else { return false }
         lastWatchWake = now()
