@@ -702,7 +702,8 @@ actor WatchLoanCoordinator {
                     startUnits: reading.units,
                     basalProfile: await host.basalProfile(),
                     timeZoneIdentifier: pump.status.timeZone.identifier,
-                    pulse: pump.pulse
+                    pulse: pump.pulse,
+                    dropsPartialPulses: pump.dropsPartialPulses
                 ))
                 saveLedger()
             }
