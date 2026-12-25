@@ -80,34 +80,8 @@ struct TrendShape: View {
     let deviceType: WatchSize
     var cutouts = 0
 
-    // Angular gradient for the outer circle, transitioning through various blues and purples
-    private let angularGradient = AngularGradient(
-        colors: [
-            Color(red: 0.7215686275, green: 0.3411764706, blue: 1), // #B857FF
-            Color(red: 0.6235294118, green: 0.4235294118, blue: 0.9803921569), // #9F6CFA
-            Color(red: 0.4862745098, green: 0.5450980392, blue: 0.9529411765), // #7C8BF3
-            Color(red: 0.3411764706, green: 0.6666666667, blue: 0.9254901961), // #57AAEC
-            Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902), // #43BBE9
-            Color(red: 0.7215686275, green: 0.3411764706, blue: 1) // #B857FF (repeated for seamless transition)
-        ],
-        center: .center,
-        startAngle: .degrees(270),
-        endAngle: .degrees(-90)
-    )
-
-    private let staleWatchStateGradient = AngularGradient(
-        colors: [
-            Color.secondary,
-            Color.secondary.opacity(0.8),
-            Color.secondary.opacity(0.6),
-            Color.secondary.opacity(0.4),
-            Color.secondary
-        ],
-        center: .center
-    )
-
-    // Color for the direction indicator triangle
-    private let triangleColor = Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902) // #43BBE9
+    // Ring and arrow in the phone's color
+    private let color = Color.tabBar
 
     private var strokeWidth: CGFloat {
         switch deviceType {
@@ -177,15 +151,13 @@ struct TrendShape: View {
 
     var body: some View {
         ZStack {
-            // Outer circle with gradient
             Circle()
-                .stroke(isWatchStateDated ? staleWatchStateGradient : angularGradient, lineWidth: strokeWidth)
+                .stroke(isWatchStateDated ? Color.secondary : color, lineWidth: strokeWidth)
                 .frame(width: circleSize, height: circleSize)
                 .background(Circle().fill(Color.black))
 
-            // Triangle with the color of the last gradient color
             Triangle(deviceType: deviceType)
-                .fill(triangleColor)
+                .fill(color)
                 .overlay { Triangle(deviceType: deviceType, cutouts: cutouts, cutoutsOnly: true).fill(Color.bgDarkBlue) }
                 .frame(width: triangleSize, height: triangleSize)
                 .offset(x: triangleOffset)
