@@ -1685,6 +1685,19 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(reason.hasPrefix("Glucose is very low."))
     }
 
+    @Test("A bolus from iPhone under a very low forecast is given: the phone already asked") func phoneBolusLowForecast(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        world.host.lastOutputs?.determination?.minPredBG = 45
+        #expect(world.host.lowGlucoseBolusWarning()?.shouldConfirm == true, "the watch's own Bolus button still asks")
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 10)))
+        #expect(world.pump?.commands.contains("bolus 0.5 U") == true)
+        #expect(world.phoneResults == [.done])
+        #expect(world.violations.isEmpty)
+    }
+
     @Test("Carbs, presets, cancels, suspend and resume from iPhone run on the watch and answer done") func phoneControls(
     ) async throws {
         let world = LoanFixture()

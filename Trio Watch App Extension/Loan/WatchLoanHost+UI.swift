@@ -515,14 +515,15 @@ extension WatchLoanHost {
 extension WatchLoanHost {
     /// The phone's Treatments rule on the watch's own reading and last forecast. Without a fresh reading or a forecast
     /// that side doesn't warn, as the phone's doesn't without values.
-    func lowGlucoseBolusWarning() -> (message: String, shouldConfirm: Bool)? {
+    func lowGlucoseBolusWarning(includingForecast: Bool = true) -> (message: String, shouldConfirm: Bool)? {
         guard let snapshot else { return nil }
         let now = env.now()
         let latest = (snapshot.oref.glucose + records.snapshot.glucose)
             .filter { now.timeIntervalSince($0.dateString) <= TrioOnWatchRules.readingMaxAge }
             .max { $0.dateString < $1.dateString }
         let currentBG = (latest?.glucose ?? latest?.sgv).map { Decimal($0) } ?? .greatestFiniteMagnitude
-        let minPredBG = lastOutputs?.determination?.minPredBG ?? .greatestFiniteMagnitude
+        let forecast = includingForecast ? lastOutputs?.determination?.minPredBG : nil
+        let minPredBG = forecast ?? .greatestFiniteMagnitude
         guard let message = LowGlucoseBolusWarning.message(currentBG: currentBG, minPredBG: minPredBG) else { return nil }
         // grants from before the setting was sent confirm, the safer side
         let confirm = LowGlucoseBolusWarning.shouldConfirm(

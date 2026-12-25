@@ -439,7 +439,8 @@ extension WatchLoanHost {
         )
         switch request.treatment {
         case let .bolus(units, carbs):
-            if let low = lowGlucoseBolusWarning(), low.shouldConfirm {
+            // the forecast warning was the phone's to ask: its forecast includes these carbs and this bolus
+            if let low = lowGlucoseBolusWarning(includingForecast: false), low.shouldConfirm {
                 return answer(.refused(reason: String(
                     localized: "\(low.message) Nothing was saved or given. To go ahead anyway, use your watch.",
                     comment: "Refusal of a bolus from iPhone; the value is the low-glucose warning"
@@ -488,9 +489,9 @@ extension WatchLoanHost {
         }
     }
 
-    /// Once the watch decided. A bolus the watch would ask to confirm is refused, as is one under the low-glucose
-    /// warning when the watch would ask there: the user confirmed on the phone only
-    /// what the phone knew, so no prompt is left waiting on the watch.
+    /// Once the watch decided. A bolus the watch would ask to confirm is refused, as is one at very low glucose when the
+    /// watch would ask there: the user confirmed on the phone only what the phone knew, so no prompt is left waiting on
+    /// the watch.
     private func bolusOutcomeForPhone(carbsSaved: Bool) -> WatchLoanTreatmentOutcome {
         let reason: String
         switch bolus {
