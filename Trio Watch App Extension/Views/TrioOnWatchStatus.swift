@@ -1270,18 +1270,22 @@ extension TrioOnWatchStatus {
                 showsRecentDoses: true
             )
         case let .stoppedEarly(given):
+            let detail: String
+            if let given {
+                detail = String(
+                    localized: "Your pump stopped after \(TrioOnWatchRules.insulin(given)) of \(amount).",
+                    comment: "Watch bolus state detail: the amount given, then the amount asked for"
+                )
+            } else {
+                detail = String(
+                    localized: "Your pump stopped with an error. Part of it may have been given. Check recent doses.",
+                    comment: "Watch bolus state detail: the pump stopped, the amount given isn't known yet"
+                )
+            }
             return BolusView(
                 symbol: "exclamationmark.triangle.fill",
                 title: String(localized: "Bolus stopped early", comment: "Watch bolus state: the pump stopped it"),
-                detail: (given.map {
-                    String(
-                        localized: "Your pump stopped after \(TrioOnWatchRules.insulin($0)) of \(amount).",
-                        comment: "Watch bolus state detail: the amount given, then the amount asked for"
-                    )
-                } ?? String(
-                    localized: "Your pump stopped with an error. Part of it may have been given. Check recent doses.",
-                    comment: "Watch bolus state detail: the pump stopped, the amount given isn't known yet"
-                )) + carbsLine,
+                detail: detail + carbsLine,
                 tint: .orange,
                 isFinished: true,
                 needsAcknowledgement: true,

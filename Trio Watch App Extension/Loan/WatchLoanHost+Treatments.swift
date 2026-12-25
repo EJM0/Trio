@@ -244,8 +244,9 @@ extension WatchLoanHost {
         // now, not with the next batch: a cycle skipped for the bolus runs before that one
         sendBolusReport()
         guard bolus == .delivering else { return }
-        let given = dose.flatMap(\.deliveredUnits)
-        let isShort = dose.map { $0.programmedUnits - (given ?? 0) > pump.deliveryPulseUnits / 2 }
+        let given: Double? = dose?.deliveredUnits
+        let tolerance: Double = pump.deliveryPulseUnits / 2
+        let isShort: Bool? = dose.map { (dose: DoseEntry) -> Bool in dose.programmedUnits - (given ?? 0) > tolerance }
         if isShort ?? pump.deliveredUnitsAreFinal {
             bolus = .stoppedEarly(given: given.map { Decimal($0) })
             WatchLogger.shared.warning(.bolus, "Watch bolus stopped early: \(given.map { "\($0) U" } ?? "unknown") of \(units) U")
@@ -258,12 +259,16 @@ extension WatchLoanHost {
     /// What the kit recorded for a manual bolus that is over; nil while its record still says it runs. The kit dates it
     /// when it was sent, a little before `delivery` starts.
     private func recordedDose(of delivery: WatchLoanBolusProgress) -> DoseEntry? {
-        let dose = records.snapshot.pumpEvents.values
-            .filter { !$0.bookedIntent }
-            .map(\.record.dose)
-            .filter { $0.type == .bolus && $0.automatic == false && $0.startDate > delivery.startedAt.addingTimeInterval(-120) }
-            .max { $0.startDate < $1.startDate }
-        return dose?.isMutable == false ? dose : nil
+        let earliest = delivery.startedAt.addingTimeInterval(-120)
+        var newest: DoseEntry?
+        for event in records.snapshot.pumpEvents.values where !event.bookedIntent {
+            let dose = event.record.dose
+            guard dose.type == .bolus, dose.automatic == false, dose.startDate > earliest else { continue }
+            if let newest, newest.startDate >= dose.startDate { continue }
+            newest = dose
+        }
+        guard let newest, !newest.isMutable else { return nil }
+        return newest
     }
 
     /// By the pump's own status where it says so, else by what it was sent.
@@ -511,10 +516,13 @@ extension WatchLoanHost {
                 )))
             }
             if await cancelBolus() { return answer(.done) }
-            answer(.refused(reason: pump?.deliveredUnitsAreFinal == true ? String(
-                localized: "The pump had already stopped with an error. Part of the bolus may have been given. Check your watch.",
-                comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
-            ) : String(
+            if pump?.deliveredUnitsAreFinal == true {
+                return answer(.refused(reason: String(
+                    localized: "The pump had already stopped with an error. Part of the bolus may have been given. Check your watch.",
+                    comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
+                )))
+            }
+            answer(.refused(reason: String(
                 localized: "The pump did not stop the bolus. It may still be running. Check your watch.",
                 comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
             )))
