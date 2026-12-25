@@ -435,6 +435,7 @@ import Testing
     @Test("Bolus states: accepted is not delivered, failures stay, uncertain offers no retry") func bolus() {
         let states: [WatchLoanHost.BolusProgress] = [
             .idle, .requested, .accepted, .delivering, .done, .cancelled, .failed("Refused."),
+            .stoppedEarly(given: 0.5), .stoppedEarly(given: nil),
             .needsConfirmation("Over max IOB."),
             .uncertain
         ]
@@ -454,6 +455,11 @@ import Testing
                  .failed,
                  .needsConfirmation:
                 #expect(view.needsAcknowledgement)
+            case .stoppedEarly:
+                #expect(view.needsAcknowledgement)
+                #expect(view.showsRecentDoses)
+                #expect(!view.showsCancel)
+                #expect(!view.title.contains("finished"))
             case .uncertain:
                 #expect(view.needsAcknowledgement)
                 #expect(view.showsRecentDoses)
@@ -510,8 +516,10 @@ import Testing
         watch.bolusAnswer?.carbsSaved = true
         #expect(watch.bolusNotice?.short == "Carbs saved, no insulin given.")
 
-        watch.bolus = .uncertain
-        #expect(watch.bolusNotice?.isError == true)
+        for state in [WatchLoanHost.BolusProgress.uncertain, .stoppedEarly(given: 0.5)] {
+            watch.bolus = state
+            #expect(watch.bolusNotice?.isError == true)
+        }
         for state in [WatchLoanHost.BolusProgress.done, .cancelled] {
             watch.bolus = state
             #expect(watch.bolusNotice?.isError == false)

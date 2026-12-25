@@ -33,6 +33,9 @@ final class LoanPumpDouble: LoanPump {
     var makesDeliveryUncertainOnError = false
     var statusIsFresh = true
     var bolusDuration: TimeInterval = 0.2
+    /// What the kit records as given; nil: all of it.
+    var bolusGiven: Double?
+    var deliveredUnitsAreFinal = false
     /// At the next status read the kit settles an unconfirmed dose and reports it on its delegate queue, later.
     var recoverOnStatus: DoseEntry?
 
@@ -248,7 +251,7 @@ final class LoanPumpDouble: LoanPump {
             value: units,
             unit: .units,
             decisionId: nil,
-            deliveredUnits: units,
+            deliveredUnits: bolusGiven ?? units,
             automatic: activationType.isAutomatic
         )
         bolusState = .inProgress(dose)

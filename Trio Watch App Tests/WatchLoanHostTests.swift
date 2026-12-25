@@ -1567,6 +1567,44 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("A cancel that meets a pump error says so, tells what was given and clears the phone's bolus") func cancelMeetsPumpError(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 160)
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        pump.bolusDuration = 30
+        pump.bolusGiven = 0.5
+        let bolus = Task { await world.host.requestBolus(units: 1) }
+        while world.host.bolusDelivery == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let running = try #require(world.host.bolusDelivery)
+        pump.deliveredUnitsAreFinal = true
+        pump.commandError = .communication(nil)
+
+        await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt)))
+        await bolus.value
+        #expect(world.host.bolus == .stoppedEarly(given: 0.5))
+        #expect(world.host.bolusAnswer?.stopFailed == false, "it no longer runs")
+
+        // the phone missed the end and asks again
+        let sent = world.transport.sent.count
+        await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt)))
+        let reports = try world.transport.sent.dropFirst(sent).compactMap { $0[WatchLoanWireKey.bolusReport] as? Data }
+            .map { try JSONDecoder().decode(WatchLoanBolusReport.self, from: $0) }
+        #expect(reports.count == 1)
+        #expect(reports.first?.progress == nil)
+
+        let reasons = world.phoneResults.compactMap { outcome -> String? in
+            guard case let .refused(reason) = outcome else { return nil }
+            return reason
+        }
+        #expect(reasons.count == 2)
+        #expect(reasons.first?.contains("may still be running") == false)
+        #expect(world.violations.isEmpty)
+    }
+
     @Test("A meal bolus from the iPhone runs once on the watch, carbs first, and answers done") func phoneBolus() async throws {
         let world = LoanFixture()
         try await world.startLoan(glucose: 120)

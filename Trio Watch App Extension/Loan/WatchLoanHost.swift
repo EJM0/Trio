@@ -92,6 +92,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         case delivering
         case done
         case cancelled
+        /// The pump took it and stopped before the end, mostly with an error. `given` is nil until the kit has recorded it.
+        case stoppedEarly(given: Decimal?)
         case failed(String)
         /// Over max IOB, or IOB unknown: the user may dial the crown again to bolus anyway, as on the phone.
         case needsConfirmation(String)

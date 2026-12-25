@@ -1157,7 +1157,8 @@ extension TrioOnWatchStatus {
                     comment: "Watch: a meal bolus failed after its carbs were saved"
                 )
                 : message
-        case .uncertain:
+        case .stoppedEarly,
+             .uncertain:
             break
         case .cancelled,
              .done:
@@ -1263,6 +1264,25 @@ extension TrioOnWatchStatus {
                     comment: "Watch bolus state detail after cancel"
                 ) + carbsLine,
                 tint: .primary,
+                isFinished: true,
+                needsAcknowledgement: true,
+                showsCancel: false,
+                showsRecentDoses: true
+            )
+        case let .stoppedEarly(given):
+            return BolusView(
+                symbol: "exclamationmark.triangle.fill",
+                title: String(localized: "Bolus stopped early", comment: "Watch bolus state: the pump stopped it"),
+                detail: (given.map {
+                    String(
+                        localized: "Your pump stopped after \(TrioOnWatchRules.insulin($0)) of \(amount).",
+                        comment: "Watch bolus state detail: the amount given, then the amount asked for"
+                    )
+                } ?? String(
+                    localized: "Your pump stopped with an error. Part of it may have been given. Check recent doses.",
+                    comment: "Watch bolus state detail: the pump stopped, the amount given isn't known yet"
+                )) + carbsLine,
+                tint: .orange,
                 isFinished: true,
                 needsAcknowledgement: true,
                 showsCancel: false,

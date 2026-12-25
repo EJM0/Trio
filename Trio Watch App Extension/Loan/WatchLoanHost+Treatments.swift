@@ -89,7 +89,11 @@ extension WatchLoanHost {
         decided?(carbsSaved)
         if let accepted {
             await followDelivery(accepted, units: units)
-            if bolus == .done { bolusAnswer = .init(units: units, carbsSaved: carbsSaved, at: env.now()) }
+            switch bolus {
+            case .done,
+                 .stoppedEarly: bolusAnswer = .init(units: units, carbsSaved: carbsSaved, at: env.now())
+            default: break
+            }
             if cycleSkippedForBolus, accepted.status.bolusState == .noBolus {
                 await runCycle(trigger: .bolusFinished)
                 return
@@ -227,7 +231,7 @@ extension WatchLoanHost {
         await sendRecordsWhileHolding()
         let reporter = pump.createBolusProgressReporter(reportingOn: .main)
         for _ in 0 ..< 600 {
-            guard pump.status.bolusState != .noBolus, bolus != .cancelled else { break }
+            guard pump.status.bolusState != .noBolus, !pump.deliveredUnitsAreFinal, bolus != .cancelled else { break }
             if let delivered = reporter?.progress.deliveredUnits {
                 bolusDelivery?.delivered = Decimal(delivered)
             }
@@ -235,13 +239,31 @@ extension WatchLoanHost {
             sendBolusReport()
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
+        let dose = bolusDelivery.flatMap { recordedDose(of: $0) }
         bolusDelivery = nil
         // now, not with the next batch: a cycle skipped for the bolus runs before that one
         sendBolusReport()
-        if bolus == .delivering {
+        guard bolus == .delivering else { return }
+        let given = dose.flatMap(\.deliveredUnits)
+        let isShort = dose.map { $0.programmedUnits - (given ?? 0) > pump.deliveryPulseUnits / 2 }
+        if isShort ?? pump.deliveredUnitsAreFinal {
+            bolus = .stoppedEarly(given: given.map { Decimal($0) })
+            WatchLogger.shared.warning(.bolus, "Watch bolus stopped early: \(given.map { "\($0) U" } ?? "unknown") of \(units) U")
+        } else {
             bolus = .done
             WatchLogger.shared.info(.bolus, "Watch bolus delivered")
         }
+    }
+
+    /// What the kit recorded for a manual bolus that is over; nil while its record still says it runs. The kit dates it
+    /// when it was sent, a little before `delivery` starts.
+    private func recordedDose(of delivery: WatchLoanBolusProgress) -> DoseEntry? {
+        let dose = records.snapshot.pumpEvents.values
+            .filter { !$0.bookedIntent }
+            .map(\.record.dose)
+            .filter { $0.type == .bolus && $0.automatic == false && $0.startDate > delivery.startedAt.addingTimeInterval(-120) }
+            .max { $0.startDate < $1.startDate }
+        return dose?.isMutable == false ? dose : nil
     }
 
     /// By the pump's own status where it says so, else by what it was sent.
@@ -271,6 +293,10 @@ extension WatchLoanHost {
             bolusAnswer = .init(units: bolusDelivery?.units ?? 0, at: env.now())
             WatchLogger.shared.info(.bolus, "Watch bolus cancelled")
             return true
+        } catch where pump.deliveredUnitsAreFinal {
+            // the cancel met the pump's error: nothing runs anymore, and `followDelivery` ends a manual bolus
+            WatchLogger.shared.warning(.bolus, "Nothing to cancel: the pump had stopped with an error", error: error)
+            return false
         } catch {
             bolusAnswer = .init(units: bolusDelivery?.units ?? 0, stopFailed: true, at: env.now())
             WatchLogger.shared.warning(.bolus, "Cancelling the bolus failed", error: error)
@@ -477,12 +503,18 @@ extension WatchLoanHost {
             answer(Self.phoneOutcome(await resumeInsulin()))
         case let .cancelBolus(startedAt):
             guard bolusDelivery?.isSame(startedAt: startedAt) == true else {
+                // the phone still shows it: tell it what runs now
+                sendBolusReport()
                 return answer(.refused(reason: String(
                     localized: "That bolus is no longer running on Apple Watch. Nothing was done.",
                     comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
                 )))
             }
-            answer(await cancelBolus() ? .done : .refused(reason: String(
+            if await cancelBolus() { return answer(.done) }
+            answer(.refused(reason: pump?.deliveredUnitsAreFinal == true ? String(
+                localized: "The pump had already stopped with an error. Part of the bolus may have been given. Check your watch.",
+                comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
+            ) : String(
                 localized: "The pump did not stop the bolus. It may still be running. Check your watch.",
                 comment: "Refusal of a bolus cancel from iPhone during Trio on Watch"
             )))
@@ -497,7 +529,8 @@ extension WatchLoanHost {
         switch bolus {
         case .accepted,
              .delivering,
-             .done:
+             .done,
+             .stoppedEarly:
             return .done
         case .uncertain:
             return .unconfirmed

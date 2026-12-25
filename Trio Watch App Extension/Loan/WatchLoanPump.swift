@@ -17,6 +17,8 @@ protocol LoanPump: PumpManager, ExclusiveDeviceControl, PumpDeliveryOdometer {
     var podLink: (pod: String, since: Date, signal: Int?)? { get }
     /// Whether a temp basal's last part of a pulse is lost when it ends, rather than carried over.
     var dropsPartialPulses: Bool { get }
+    /// The pump stopped with an error or ended: it delivers nothing more.
+    var deliveredUnitsAreFinal: Bool { get }
 }
 
 extension LoanPump {
