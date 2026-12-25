@@ -1402,6 +1402,41 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(await rig.coordinator.runningWatchBolus(now: F.now) == nil)
     }
 
+    @Test(
+        "While the watch app sleeps the phone counts the bolus on to its end; a stop that arrives late still ends it"
+    ) func watchBolusCountedOn(
+    ) async throws {
+        let rig = try Rig(state: .lent(epoch: 2))
+        func report(_ progress: WatchLoanBolusProgress?, at offset: TimeInterval) async throws {
+            let data = try JSONEncoder().encode(
+                WatchLoanBolusReport(epoch: 2, sentAt: F.now.addingTimeInterval(offset), progress: progress)
+            )
+            await rig.coordinator.receive([WatchLoanWireKey.bolusReport: data])
+        }
+        func shown(at offset: TimeInterval) async -> Double? {
+            await rig.coordinator.runningWatchBolus(now: F.now.addingTimeInterval(offset))
+                .map { NSDecimalNumber(decimal: $0.delivered).doubleValue }
+        }
+        // 2 U in 80 s, last heard of after 20 s
+        let running = WatchLoanBolusProgress(
+            units: 2, delivered: 0.5, startedAt: F.now, endsAt: F.now.addingTimeInterval(80)
+        )
+        try await report(running, at: 20)
+        #expect(await shown(at: 20) == 0.5)
+        #expect(abs(try #require(await shown(at: 50)) - 1.25) < 0.001)
+        #expect(await shown(at: 80) == nil, "over without a report")
+
+        // the pod's status says it ends later
+        var slower = running
+        slower.delivered = 1
+        slower.endsAt = F.now.addingTimeInterval(100)
+        try await report(slower, at: 50)
+        #expect(abs(try #require(await shown(at: 75)) - 1.5) < 0.001)
+
+        try await report(nil, at: 60)
+        #expect(await shown(at: 75) == nil, "stopped while the phone was away")
+    }
+
     // MARK: The pump double
 
     @Test("A whole loan never commands the pump while the phone doesn't hold it") func noCommandWhileReleased() async throws {

@@ -188,6 +188,7 @@ actor WatchLoanCoordinator {
     private var pendingArrivals: [UUID: @Sendable() -> Void] = [:]
     /// The watch's newest bolus report and when it was sent; nil progress when no bolus runs. In memory only.
     private(set) var watchBolus: (progress: WatchLoanBolusProgress?, epoch: Int64, sentAt: Date)?
+    private var watchBolusCount: Task<Void, Never>?
     private var grantTimer: Task<Void, Never>?
     private var takeBackRetry: Task<Void, Never>?
     /// Failed tries since the user's last tap: only the first one alerts.
@@ -368,6 +369,21 @@ actor WatchLoanCoordinator {
         }
         watchBolus = (progress, epoch, sentAt)
         announceWatchBolus()
+        watchBolusCount?.cancel()
+        guard progress != nil else { return }
+        // no report while the watch app sleeps: the screens count on, in the pod's steps of 2 s
+        watchBolusCount = Task { [weak self] in
+            repeat {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+            } while await self?.countOnWatchBolus() == true
+        }
+    }
+
+    /// False once the bolus is over; the screens then hide it.
+    private func countOnWatchBolus() -> Bool {
+        announceWatchBolus()
+        return runningWatchBolus(now: now()) != nil
     }
 
     private func announceWatchBolus() {

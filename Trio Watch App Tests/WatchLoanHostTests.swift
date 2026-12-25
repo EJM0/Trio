@@ -1626,6 +1626,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         let reports = try world.transport.sent.compactMap { $0[WatchLoanWireKey.bolusReport] as? Data }
             .map { try JSONDecoder().decode(WatchLoanBolusReport.self, from: $0) }
         #expect(reports.first?.progress?.units == 1)
+        #expect(reports.first?.progress?.endsAt != nil, "the phone counts on by it while the watch app sleeps")
         #expect(reports.last?.progress == nil, "the phone hears at once that it ended")
         #expect(world.violations.isEmpty)
     }

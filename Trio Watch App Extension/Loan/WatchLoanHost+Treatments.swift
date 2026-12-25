@@ -223,7 +223,7 @@ extension WatchLoanHost {
     /// second while it can be reached.
     private func followDelivery(_ pump: LoanPump, units: Decimal) async {
         bolus = .delivering
-        bolusDelivery = WatchLoanBolusProgress(units: units, delivered: 0, startedAt: env.now())
+        bolusDelivery = WatchLoanBolusProgress(units: units, delivered: 0, startedAt: env.now(), endsAt: bolusEnd(pump))
         await sendRecordsWhileHolding()
         let reporter = pump.createBolusProgressReporter(reportingOn: .main)
         for _ in 0 ..< 600 {
@@ -231,6 +231,7 @@ extension WatchLoanHost {
             if let delivered = reporter?.progress.deliveredUnits {
                 bolusDelivery?.delivered = Decimal(delivered)
             }
+            bolusDelivery?.endsAt = bolusEnd(pump)
             sendBolusReport()
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
@@ -243,11 +244,16 @@ extension WatchLoanHost {
         }
     }
 
+    /// By the pump's own status where it says so, else by what it was sent.
+    private func bolusEnd(_ pump: LoanPump) -> Date? { pump.bolusUnderWayEndsAt ?? bolusWindow()?.end }
+
+    /// The end is queued when the phone is out of reach: without it the phone counts a stopped bolus on.
     private func sendBolusReport() {
         guard case let .holding(epoch) = state else { return }
         let report = WatchLoanBolusReport(epoch: epoch, sentAt: env.now(), progress: bolusDelivery)
         guard let data = try? JSONEncoder().encode(report) else { return }
-        env.transport.sendLive([WatchLoanWireKey.bolusReport: data], reply: nil)
+        let payload = [WatchLoanWireKey.bolusReport: data]
+        if bolusDelivery == nil { env.transport.send(payload) } else { env.transport.sendLive(payload, reply: nil) }
     }
 
     func sendRecordsWhileHolding() async {

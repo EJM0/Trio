@@ -30,17 +30,30 @@ struct WatchLoanBolusProgress: Codable, Equatable {
     var delivered: Decimal
     /// When the pump took it; the phone's cancel names the bolus by this.
     var startedAt: Date
+    /// When the pump will have given all of it, by its latest status. Nil from a watch app that doesn't send it yet.
+    var endsAt: Date? = nil
 
     var fraction: Decimal { units > 0 ? min(1, delivered / units) : 0 }
 
     /// The phone stops showing it then, in case the watch's report that it ended never arrived.
-    var shownUntil: Date { startedAt.addingTimeInterval(120 + 60 * NSDecimalNumber(decimal: units).doubleValue) }
+    var shownUntil: Date {
+        endsAt ?? startedAt.addingTimeInterval(120 + 60 * NSDecimalNumber(decimal: units).doubleValue)
+    }
+
+    /// Counted on from the report at `reportedAt`, as the pump gives a bolus evenly: the watch app can sleep meanwhile.
+    func countedOn(from reportedAt: Date, to now: Date) -> Self {
+        guard let endsAt, reportedAt < now, now < endsAt else { return self }
+        var counted = self
+        let share = now.timeIntervalSince(reportedAt) / endsAt.timeIntervalSince(reportedAt)
+        counted.delivered += (units - delivered) * Decimal(share)
+        return counted
+    }
 
     /// The batch clock drops sub-seconds.
     func isSame(startedAt other: Date) -> Bool { abs(startedAt.timeIntervalSince(other)) < 1 }
 }
 
-/// A manual bolus's progress, sent live every second while it runs. Never queued: a late one is worthless.
+/// A manual bolus's progress, sent live every second while it runs. Only its end is queued: late progress is worthless.
 struct WatchLoanBolusReport: Codable, Equatable {
     var epoch: Int64
     var sentAt: Date
@@ -226,7 +239,7 @@ enum WatchLoanWireKey {
     static let standingCopy = "watchLoanStandingCopy"
     /// `WatchLoanPhoneReadings`: the phone's own sensor readings, for the ones the watch misses.
     static let phoneReadings = "watchLoanPhoneReadings"
-    /// `WatchLoanBolusReport`, watch to phone, live only.
+    /// `WatchLoanBolusReport`, watch to phone.
     static let bolusReport = "watchLoanBolusReport"
 
     static let all = [
