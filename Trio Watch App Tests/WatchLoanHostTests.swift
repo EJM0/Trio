@@ -2028,8 +2028,11 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.host.receivePhoneReadings(LoanFixture.readings(now: world.clock, count: 1, value: 140, newestAgo: 10))
         #expect(world.host.cycleInfo.phoneReadings == nil)
         world.clock = world.clock.addingTimeInterval(15)
+        let reads = world.pump?.aheadReads ?? 0
         await world.host.usePhoneReadings()
         #expect(world.host.cycleInfo.phoneReadings == 1)
+        // the pod is read first: its connection gives the loop a wake with enough time
+        #expect(world.pump?.aheadReads == reads + 1)
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
 
         // the watch's own copy coming in after that is dropped: no second loop
@@ -2037,7 +2040,26 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
     }
 
-    @Test("A phone reading used a wake late: one loop on the watch's own next reading, or on the phone's without it") func lateReading(
+    @Test("A background loop on a phone reading stops when the pod doesn't answer: nothing is sent") func phoneReadingWithoutPod(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        let confirmed = world.host.cycleInfo.summary.confirmed
+        // its status is still fresh enough for a loop in a wake with time
+        pump.statusIsFresh = false
+        world.clock = world.clock.addingTimeInterval(5 * 60)
+        let sent = pump.commands
+        await world.host.receivePhoneReadings(LoanFixture.readings(now: world.clock, count: 1, value: 150, newestAgo: 30))
+        #expect(world.host.cycleInfo.phoneReadings == 1)
+        #expect(pump.commands == sent + ["readStatusIfOlder"])
+        #expect(world.host.cycleInfo.summary.confirmed == confirmed)
+    }
+
+    @Test(
+        "A phone reading used a wake late: one loop on the watch's own next reading, or on the phone's without it"
+    ) func lateReading(
     ) async throws {
         let world = LoanFixture()
         try await world.startLoan()

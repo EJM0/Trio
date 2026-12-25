@@ -201,9 +201,14 @@ extension WatchLoanHost {
             return
         }
 
-        let lastSync = await pump.ensureCurrentPumpData()
+        // watchOS ends the app past 2 s of CPU in a phone message's wake. The pod's connection brings a Bluetooth wake with
+        // more time, so the loop goes on only once the pod has answered in this one
+        let needsPodWake = trigger == .phoneReading && !env.isForeground()
+        let lastSync = needsPodWake ? await readStatus(pump, olderThan: 0) : await pump.ensureCurrentPumpData()
+        // the kit connects but reads nothing new within 2 min of the pod's last answer
+        let maxAge = needsPodWake ? WatchLoopPolicy.quietWakeStatusAge : WatchLoopPolicy.pumpStatusMaxAge
         let statusRead = env.now()
-        guard let lastSync, statusRead.timeIntervalSince(lastSync) <= WatchLoopPolicy.pumpStatusMaxAge else {
+        guard let lastSync, statusRead.timeIntervalSince(lastSync) <= maxAge else {
             WatchLogger.shared.warning(.loop, "Cycle stopped: no fresh pump status")
             noPodContact(now: statusRead)
             finish(
@@ -446,11 +451,14 @@ extension WatchLoanHost {
               !pump.refusesSessions, pump.foreignSessionDetectedAt == nil
         else { return }
         let before = pump.lastSync
-        let synced = await withCheckedContinuation { (continuation: CheckedContinuation<Date?, Never>) in
-            pump.readStatusIfOlder(than: WatchLoopPolicy.quietWakeStatusAge) { continuation.resume(returning: $0) }
-        }
-        if synced != before {
+        if await readStatus(pump, olderThan: WatchLoopPolicy.quietWakeStatusAge) != before {
             WatchLogger.shared.info(.loop, "Quiet wake: pod status read ahead of the next wake")
+        }
+    }
+
+    private func readStatus(_ pump: LoanPump, olderThan age: TimeInterval) async -> Date? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Date?, Never>) in
+            pump.readStatusIfOlder(than: age) { continuation.resume(returning: $0) }
         }
     }
 

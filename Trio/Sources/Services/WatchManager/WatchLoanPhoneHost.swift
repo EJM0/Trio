@@ -7,6 +7,7 @@ import HealthKit
 import LoopKit
 import LoopKitUI
 import Swinject
+import UIKit
 
 /// The app side of `WatchLoanCoordinator`: pump, stores, alerts and the snapshot.
 final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
@@ -863,9 +864,21 @@ final class BaseWatchLoanPhoneHost: WatchLoanPhoneHost, Injectable {
         apsManager.noteWatchLoop(at: date)
     }
 
-    func onGlucoseStored(_ action: @escaping () -> Void) {
+    func onGlucoseStored(_ action: @escaping () async -> Void) {
         glucoseStorage.updatePublisher
-            .sink { _ in action() }
+            .sink { _ in
+                Task { @MainActor in
+                    var id = UIBackgroundTaskIdentifier.invalid
+                    func end() {
+                        guard id != .invalid else { return }
+                        UIApplication.shared.endBackgroundTask(id)
+                        id = .invalid
+                    }
+                    id = UIApplication.shared.beginBackgroundTask(withName: "Backup reading for Apple Watch") { end() }
+                    await action()
+                    end()
+                }
+            }
             .store(in: &subscriptions)
     }
 
