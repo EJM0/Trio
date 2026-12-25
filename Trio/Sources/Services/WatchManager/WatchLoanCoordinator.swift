@@ -73,6 +73,8 @@ struct WatchLoanLedger: Codable, Equatable {
         var basalProfile: [BasalProfileEntry]
         var timeZoneIdentifier: String
         var pulse: Double
+        /// Nil in an audit saved before this was recorded: the current pump's is used.
+        var dropsPartialPulses: Bool?
         var end: Date?
         var endUnits: Double?
         var bolusRemainder: Double = 0
@@ -189,7 +191,7 @@ actor WatchLoanCoordinator {
     private var grantTimer: Task<Void, Never>?
     private var takeBackRetry: Task<Void, Never>?
     /// Failed tries since the user's last tap: only the first one alerts.
-    private var takeBackFailures = 0
+    private(set) var takeBackFailures = 0
     /// A grant part that didn't reach the watch: the grant goes again while it is valid, then the pump comes back.
     private var grantResend: Task<Void, Never>?
     /// Counts grant sends, so a failure reported for an earlier send doesn't start another.
@@ -199,6 +201,7 @@ actor WatchLoanCoordinator {
     private var isCheckingForeignSession = false
     /// The newest reading sent to the watch, so each goes once.
     private var lastForwardedReading: Date?
+    private var lastWatchWake: Date?
     /// Record batches are merged one at a time: each checks what is stored before storing, so batches that arrive
     /// together would otherwise each store the readings and carbs the others are about to store.
     private var recordsChain: Task<Void, Never>?
@@ -536,13 +539,22 @@ actor WatchLoanCoordinator {
             if let refusal = context.startRefusal { info(.watch, "Trio on Watch start refused: \(refusal.rawValue)") }
         }
         let (next, effects) = WatchLoan.decide(state, event, context)
-        if next != state { info(.watch, "Watch loan: \(state.logName) to \(next.logName)") }
         for effect in effects {
             guard await execute(effect, event: event) else { return }
         }
     }
 
     // MARK: - Readings for the watch
+
+    /// watchOS can stop waking the watch app for plain transfers. From two missed loops until the critical alarm, a
+    /// reading goes the way that wakes it, spaced out: the system allows about 50 a day, and treatments need them too.
+    private func wakesSilentWatch() -> Bool {
+        guard let silenceArmedAt, (12 * 60 ..< 2 * 60 * 60).contains(now().timeIntervalSince(silenceArmedAt)),
+              now().timeIntervalSince(lastWatchWake ?? .distantPast) >= 9 * 60
+        else { return false }
+        lastWatchWake = now()
+        return true
+    }
 
     /// Sends the watch the phone's readings it hasn't sent yet. The watch uses one only when its own sensor missed it.
     func forwardReadings() async {
@@ -556,7 +568,13 @@ actor WatchLoanCoordinator {
               let data = try? WatchLoanPhoneReadings(epoch: epoch, readings: readings).encoded()
         else { return }
         lastForwardedReading = newest
-        host.transport?.send([WatchLoanWireKey.phoneReadings: data])
+        let payload = [WatchLoanWireKey.phoneReadings: data]
+        if wakesSilentWatch() {
+            info(.watch, "No update from Apple Watch for a while, waking it with this reading")
+            host.transport?.sendUrgent(payload)
+        } else {
+            host.transport?.send(payload)
+        }
         debug(.watch, "Sent the watch \(readings.count) phone readings, newest \(newest)")
     }
 
@@ -571,7 +589,7 @@ actor WatchLoanCoordinator {
 
     /// Watch mode as the Live Activity shows it: from asking the watch to start until the phone has the pump back.
     var watchMode: LiveActivityAttributes.WatchMode? {
-        guard state.isLent, let epoch = state.epoch else { return nil }
+        guard state.isLent, let epoch = watchEpoch else { return nil }
         return LiveActivityAttributes.WatchMode(
             since: ledger.audits.last { $0.epoch == epoch }?.start ?? now(),
             lastLoop: ledger.watchLoop.flatMap { $0.epoch == epoch ? $0.at : nil }
@@ -616,6 +634,7 @@ actor WatchLoanCoordinator {
             }
             let previous = state
             state = next
+            if previous != next { info(.watch, "Watch loan: \(previous.logName) to \(next.logName)") }
             noteSpan(next)
             if previous.loan?.supersededUntil != nil, next.loan?.supersededUntil == nil, previous.loan?.epoch == next.loan?.epoch,
                let pump = host.pump
@@ -660,7 +679,8 @@ actor WatchLoanCoordinator {
                     startUnits: reading.units,
                     basalProfile: await host.basalProfile(),
                     timeZoneIdentifier: pump.status.timeZone.identifier,
-                    pulse: pump.pulse
+                    pulse: pump.pulse,
+                    dropsPartialPulses: pump.dropsPartialPulses
                 ))
                 saveLedger()
             }
@@ -701,7 +721,7 @@ actor WatchLoanCoordinator {
                 ?? (state.loan.map { $0.epoch == nil } == true ? .liftingRefusal : .plain)
             await forgetPodIfDeactivated()
             let succeeded = await pump.take(take)
-            info(.pump, succeeded ? "Pump taken back" : "Taking the pump back failed")
+            info(.pump, succeeded ? "Taking the pump back: connecting to it" : "Taking the pump back failed")
             enqueue(.takeControlResult(epoch: epoch, succeeded: succeeded))
 
         case .adoptControl:
@@ -1032,7 +1052,8 @@ actor WatchLoanCoordinator {
                 startUnits: 0,
                 basalProfile: basalProfile,
                 timeZoneIdentifier: pump.status.timeZone.identifier,
-                pulse: pump.pulse
+                pulse: pump.pulse,
+                dropsPartialPulses: pump.dropsPartialPulses
             )
         } else {
             warning(.watch, "Delivered-total audit unavailable: no release reading and no pod activation time")
@@ -1099,6 +1120,7 @@ actor WatchLoanCoordinator {
             basalProfile: entry.basalProfile,
             timeZone: timeZone,
             pulse: entry.pulse,
+            dropsPartialPulses: entry.dropsPartialPulses ?? host.pump?.dropsPartialPulses ?? true,
             events: events,
             ownBolusID: entry.bolusID
         )

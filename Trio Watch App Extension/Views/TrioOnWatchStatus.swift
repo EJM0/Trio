@@ -306,6 +306,7 @@ extension TrioOnWatchStatus {
 
     /// The most serious pump condition, or nil when the pump delivers as the loop asks.
     var pumpCondition: PumpCondition? {
+        guard phase != .stopped(.superseded) else { return nil }
         if podDeactivated {
             return PumpCondition(
                 text: String(localized: "No pod", comment: "Watch control line: pod deactivated on the watch"),
@@ -547,6 +548,11 @@ extension TrioOnWatchStatus {
                     localized: "Bring your iPhone close to end. Your watch stays in control until then.",
                     comment: "Watch status footer in control, phone away"
                 )
+        case .stopped(.superseded):
+            return Self.stopReason(.superseded, kind: pumpKind) + " " + String(
+                localized: "Check Trio on your iPhone, then tap Done.",
+                comment: "Watch stopped footer: the iPhone took the pump back"
+            )
         case let .stopped(reason):
             return [
                 Self.stopReason(reason, kind: pumpKind),
@@ -592,7 +598,8 @@ extension TrioOnWatchStatus {
     }
 
     /// The tiles on top of the status page show loop, sensor, pump and temp basal: from watch mode's start to its end.
-    var showsTiles: Bool { phase != .phone && phase != .starting }
+    /// Once the phone took the pump back, what the watch last knew of it no longer holds.
+    var showsTiles: Bool { phase != .phone && phase != .starting && phase != .stopped(.superseded) }
 
     /// Before Start the phone holds the pump and sensor: the page shows what it last sent about them.
     mutating func show(phoneDevices: WatchDeviceStatus) {

@@ -9,8 +9,9 @@ extension WatchLoanHost {
         case bolusFinished = "bolus finished"
     }
 
-    /// How long a phone reading waits for the watch's own: the two get the same reading seconds apart.
-    static let phoneReadingWait: TimeInterval = 60
+    /// How old a phone reading gets before it is used: the watch's own arrives within this. One that comes later is
+    /// dropped as a copy.
+    static let phoneReadingWait: TimeInterval = 25
 
     /// The phone's readings. One the watch's sensor also delivered is dropped; one it missed is used after
     /// `phoneReadingWait`, counted and logged, and loops like the watch's own.

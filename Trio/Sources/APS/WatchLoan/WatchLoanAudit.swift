@@ -15,6 +15,8 @@ enum WatchLoanAudit {
         /// The pump's schedule zone.
         var timeZone: TimeZone
         var pulse: Double
+        /// A temp's last part of a pulse is never delivered (a pod). A Medtrum patch carries it over to what runs next.
+        var dropsPartialPulses: Bool
         /// Booked events from before `start` (to see a running temp or suspend) through `end`, any order.
         /// Scheduled-basal rows are ignored: scheduled basal comes from the profile. External insulin (pen, syringe)
         /// never came from the pump; other audits' tagged boluses did.
@@ -45,7 +47,7 @@ enum WatchLoanAudit {
         return Result(expected: expected, actual: actual, unexplained: unexplained, isShortfall: excess < -band)
     }
 
-    /// Boluses at their booked amount, temps in whole pulses (replacing the schedule during their span),
+    /// Boluses at their booked amount, temps (in whole pulses if the pump drops the rest) replacing the schedule,
     /// scheduled basal from the profile elsewhere, nothing while suspended.
     static func expectedDelivery(_ input: Input) -> Double {
         let window = DateInterval(start: input.start, end: max(input.start, input.end))
@@ -65,7 +67,8 @@ enum WatchLoanAudit {
         for temp in temps {
             let delivering = subtract(suspensions, from: temp.span)
             let hours = delivering.reduce(0) { $0 + $1.duration } / 3600
-            tempUnits += floorToPulse(temp.rate * hours, pulse: input.pulse)
+            let units = temp.rate * hours
+            tempUnits += input.dropsPartialPulses ? floorToPulse(units, pulse: input.pulse) : units
         }
 
         let uncovered = subtract(suspensions + temps.map(\.span), from: window)

@@ -300,7 +300,7 @@ extension Home.RootView {
 
     @ViewBuilder private var loopRing: some View {
         if trioOnWatch.status.replacesLoopRing {
-            // the watch's last loop; before its first, this phone's last loop before the hand-off
+            // the watch's last loop, also while this phone takes the pump back; before its first, this phone's
             Button { showTrioOnWatch = true } label: { LoopRing(
                 dosingMode: state.dosingMode,
                 manualTempBasal: false,
@@ -318,8 +318,11 @@ extension Home.RootView {
                 dosingMode: state.dosingMode,
                 manualTempBasal: state.manualTempBasal,
                 isLooping: state.isLooping,
-                // .timestamp is set only when a determination is enacted
-                lastLoopDate: state.determinationsFromPersistence.first?.timestamp == nil ? nil : state.lastLoopDate,
+                // the watch's last loop until this phone loops again; .timestamp is set only when a determination is enacted
+                lastLoopDate: [
+                    trioOnWatch.status.lastLoop,
+                    state.determinationsFromPersistence.first?.timestamp == nil ? nil : state.lastLoopDate
+                ].compactMap { $0 }.max(),
                 lastDeviceDate: [state.lastGlucoseDate, state.lastPumpCommsDate].compactMap { $0 }.max(),
                 hasDeviceIssue: state.hasDeviceIssue,
                 timerDate: state.timerDate

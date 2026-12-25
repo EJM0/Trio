@@ -133,6 +133,17 @@ import Testing
         #expect(line.accessibilityLabel.contains("not giving insulin"))
     }
 
+    @Test("Once the iPhone took the pump back, the watch's old pump warnings are gone") func supersededHidesPump() {
+        var watch = status(.stopped(.superseded))
+        watch.insulinPaused = true
+        watch.podUnreachable = true
+        #expect(!watch.showsTiles)
+        #expect(watch.pumpCondition == nil)
+        #expect(watch.rows(now: now).isEmpty)
+        #expect(!watch.footer().contains(TrioOnWatchStatus.pumpFailSafe))
+        #expect(watch.primaryAction == .acknowledgeStop)
+    }
+
     @Test("Main values: the watch's own reading, masked at 12 min") func mainValues() {
         let fresh = status(.inControl).mainValues(now: now)
         #expect(!fresh.isStale)
@@ -164,7 +175,7 @@ import Testing
 
     @Test("Status page: tiles in watch mode, rows only for what they don't show, each one VoiceOver element") func rows() {
         #expect(!status(.phone).showsTiles && !status(.starting).showsTiles)
-        #expect(status(.inControl).showsTiles && status(.stopped(.superseded)).showsTiles)
+        #expect(status(.inControl).showsTiles && status(.stopped(.foreignSession)).showsTiles)
         #expect(status(.phone).rows(now: now).isEmpty)
         #expect(status(.starting).rows(now: now).isEmpty)
         let rows = status(.inControl).rows(now: now)

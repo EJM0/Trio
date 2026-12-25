@@ -38,7 +38,8 @@ import Testing
         delivered: Double,
         remainder: Double = 0,
         profile: [BasalProfileEntry] = flatProfile,
-        events: [PumpHistoryEvent] = []
+        events: [PumpHistoryEvent] = [],
+        dropsPartialPulses: Bool = true
     ) -> WatchLoanAudit.Input {
         WatchLoanAudit.Input(
             start: start,
@@ -49,6 +50,7 @@ import Testing
             basalProfile: profile,
             timeZone: berlin,
             pulse: 0.05,
+            dropsPartialPulses: dropsPartialPulses,
             events: events,
             ownBolusID: ownID
         )
@@ -118,6 +120,22 @@ import Testing
             Self.temp(0, rate: 1.33, duration: 30)
         ]))
         #expect(abs(partial - 0.65) < 1E-9)
+    }
+
+    @Test("Many short temps don't add up to insulin nobody recorded on a pump that carries part pulses over") func manyShortTemps() {
+        // a day of 5 min temps at 0.55 U/h: 0.0458 U each, 13.2 U in all
+        let events = (0 ..< 288).map { Self.temp(Double($0) * 5, rate: 0.55, duration: 30) }
+        let carried = WatchLoanAudit
+            .evaluate(Self.input(hours: 24, delivered: 13.2, events: events, dropsPartialPulses: false))
+        #expect(abs(carried.expected - 13.2) < 1E-6)
+        #expect(carried.unexplained == 0)
+        #expect(!carried.isShortfall)
+        // insulin that really is missing from the history still counts
+        let missing = WatchLoanAudit
+            .evaluate(Self.input(hours: 24, delivered: 14.2, events: events, dropsPartialPulses: false))
+        #expect(abs(missing.unexplained - 1) < 1E-6)
+        let short = WatchLoanAudit.evaluate(Self.input(hours: 24, delivered: 12.2, events: events, dropsPartialPulses: false))
+        #expect(short.isShortfall)
     }
 
     @Test("A temp running into the window counts only its part inside") func tempFromBefore() {

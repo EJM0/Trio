@@ -7,8 +7,8 @@ import WatchKit
 @MainActor final class WatchLoanCGM: NSObject, LoanCGMSource {
     private let files: WatchLoanFiles
     private var manager: (any WatchReadableCGM)?
-    /// The phone's export the manager reads: the watch's own reading takes the manager back for it. In memory only, so
-    /// after a relaunch the manager is deleted at End.
+    /// The phone's export the manager reads: the watch's own reading takes the manager back for it. Saved too, or after a
+    /// relaunch the manager is deleted at End and the watch asks to pair until the sensor's next connection.
     private var builtFrom: [String: Any]?
     private let delegateQueue = DispatchQueue(label: "org.nightscout.Trio.watch.cgm")
     private nonisolated let linkEvents = LinkEventClock()
@@ -57,6 +57,8 @@ import WatchKit
         let lent = await WatchCGMHost.shared.lendSensor(for: configuration)
         builtFrom = configuration.state
         let files = files
+        let sensor = configuration.state
+        WatchLoanFiles.later("the CGM's sensor") { try files.savePlist(sensor, to: .cgmBuiltFrom) }
         if let shared = lent.manager {
             install(shared)
             let rawValue = shared.watchRawValue
@@ -90,6 +92,7 @@ import WatchKit
                 raw
             guard let restored = watchCGMManager(rawValue: rawValue) else { return }
             install(restored)
+            builtFrom = try? files.loadPlist(from: .cgmBuiltFrom)
             WatchLogger.shared.info(.cgm, "CGM manager restored from its saved state")
         } catch {
             WatchLogger.shared.error(.cgm, "The saved CGM state can't be read", error: error)
@@ -114,7 +117,10 @@ import WatchKit
         if let local = previous.localState {
             try? await WatchLoanFiles.io { try files.savePlist(local, to: .cgmLocalState) }
         }
-        try? await WatchLoanFiles.io { try files.remove(.cgmState) }
+        try? await WatchLoanFiles.io {
+            try files.remove(.cgmState)
+            try files.remove(.cgmBuiltFrom)
+        }
         // handed back with its connection, as it was lent: deleted, its central would keep the next one off
         previous.setWatchPairingAllowed(true)
         if let returnedTo, WatchCGMHost.shared.takeBack(previous, builtFrom: returnedTo) {

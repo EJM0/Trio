@@ -1,4 +1,5 @@
 import Foundation
+import G6SensorKit
 import LoopKit
 import Testing
 @testable import Trio
@@ -1308,6 +1309,30 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.notifier.pending[failedID] == nil, "superseded: the phone has the sensor and its alerts")
     }
 
+    @Test(
+        "After a relaunch in the loan, the sensor's manager still goes back to the watch's own reading"
+    ) func handBackAfterRelaunch(
+    ) async throws {
+        let world = LoanFixture()
+        let phone = G6CGMManager(state: G6CGMManagerState(transmitterID: "8TEST1", isOnboarded: true))
+        let export = try PropertyListSerialization.data(
+            fromPropertyList: phone.exportConfiguration().rawValue, format: .binary, options: 0
+        )
+        await WatchLoanCGM(files: world.files).adopt(export: export)
+        try await WatchLoanFiles.io {}
+
+        let relaunched = WatchLoanCGM(files: world.files)
+        relaunched.restore()
+        #expect(relaunched.isActive)
+        await relaunched.retire()
+        let returned = WatchCGMHost.shared.cgmManager
+        #expect(returned is G6CGMManager)
+
+        _ = await WatchCGMHost.shared.lendSensor(for: phone.exportConfiguration())
+        await returned?.delete()
+        WatchCGMHost.shared.sensorReturned(localState: nil)
+    }
+
     @Test("G-1: every watch state that may not dose has a notice pending or shown on the watch") func alarmCoverage() async throws {
         let unanswered = LoanFixture()
         unanswered.requestTimeout = 0.3
@@ -1950,9 +1975,13 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         world.clock = world.clock.addingTimeInterval(4 * 60)
         await world.host.receivePhoneReadings(LoanFixture.readings(now: world.clock, count: 1, value: 140, newestAgo: 10))
         #expect(world.host.cycleInfo.phoneReadings == nil)
-        world.clock = world.clock.addingTimeInterval(60)
+        world.clock = world.clock.addingTimeInterval(15)
         await world.host.usePhoneReadings()
         #expect(world.host.cycleInfo.phoneReadings == 1)
+        #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
+
+        // the watch's own copy coming in after that is dropped: no second loop
+        await world.host.receiveReadings(LoanFixture.readings(now: world.clock, count: 1, value: 141, newestAgo: 25))
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
     }
 

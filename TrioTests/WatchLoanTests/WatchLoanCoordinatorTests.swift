@@ -46,7 +46,10 @@ final class FakeLoanTransport: WatchLoanTransport {
         if isReachable { live.append(payload) } else { queued.append(payload) }
     }
 
+    private(set) var urgent = 0
+
     func sendUrgent(_ payload: [String: Any]) {
+        urgent += 1
         if isReachable { live.append(payload) } else { queued.append(payload) }
     }
 
@@ -431,6 +434,22 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         #expect(sent.count == 1)
         let decoded = try WatchLoanPhoneReadings.decode(try #require(sent.first))
         #expect(decoded.epoch == 1 && decoded.readings.map(\.dateString) == [reading.dateString])
+    }
+
+    @Test("A silent watch is woken with a reading, spaced out, until the critical alarm") func wakesSilentWatch() async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        rig.transport.isReachable = false
+        let lent = rig.clock.now
+        var wokenAt: [Int] = []
+        for minutes in stride(from: 5, through: 150, by: 5) {
+            rig.clock.now = lent.addingTimeInterval(Double(minutes) * 60)
+            rig.host.phoneGlucose = [WatchLoanPhoneIntegrationTests.reading(rig.clock.now, 120)]
+            let before = rig.transport.urgent
+            await rig.coordinator.forwardReadings()
+            if rig.transport.urgent > before { wokenAt.append(minutes) }
+        }
+        #expect(wokenAt == Array(stride(from: 15, through: 115, by: 10)))
     }
 
     @Test("Status query: the phone answers the watch with its epoch") func statusAnswer() async throws {
@@ -1288,6 +1307,34 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         batch.loopStatus = WatchLoanLoopStatus(at: F.now, iob: 4)
         await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
         #expect(await rig.coordinator.watchLoopStatus == status)
+    }
+
+    @Test("The watch's last loop and pump readings stay on Home until the phone has the pump back") func watchValuesDuringTakeBack(
+    ) async throws {
+        let rig = try Rig()
+        try await rig.lend()
+        let status = WatchLoanLoopStatus(at: F.now.addingTimeInterval(-300), iob: 1.5, reservoir: 8.1)
+        var batch = WatchLoanRecordBatch(
+            version: WatchLoanRecordBatch.currentVersion, batchID: UUID(), epoch: 1, sentAt: F.now, pumpEvents: [],
+            runningTemp: nil, carbs: [], deletedCarbIDs: [], glucose: []
+        )
+        batch.lastLoopAt = status.at
+        batch.loopStatus = status
+        await rig.coordinator.receive([WatchLoanWireKey.records: try batch.encoded()])
+        #expect(await rig.coordinator.takeBackHasFailed == false)
+
+        rig.double.failTempBasal = true
+        await rig.coordinator.takeBack()
+        #expect(await rig.coordinator.state.epoch == 2)
+        #expect(await rig.coordinator.takeBackHasFailed)
+        #expect(await rig.coordinator.watchLoopStatus == status)
+        #expect(await rig.coordinator.watchLoopAt == status.at)
+        #expect(await rig.coordinator.watchMode?.lastLoop == status.at)
+
+        rig.double.failTempBasal = false
+        await rig.coordinator.takeBack()
+        #expect(await rig.coordinator.takeBackHasFailed == false)
+        #expect(await rig.coordinator.watchLoopAt == status.at)
     }
 
     @Test("A batch carries the watch's running bolus for Home; the newest wins, a confirmed cancel hides it") func watchBolus(
