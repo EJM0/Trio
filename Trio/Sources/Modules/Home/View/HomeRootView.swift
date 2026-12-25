@@ -93,11 +93,7 @@ extension Home {
         var isLandscapeChart: Bool { verticalSizeClass == .compact }
 
         var historySFSymbol: String {
-            if #available(iOS 17.0, *) {
-                return "book.pages"
-            } else {
-                return "book"
-            }
+            "book.pages"
         }
 
         @ViewBuilder func mainChart(geo: GeometryProxy) -> some View {

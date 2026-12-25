@@ -59,11 +59,12 @@ final class WatchLogIngest: @unchecked Sendable {
         await enqueue(batch).value
     }
 
-    // Queues the batch behind the ones before it, in call order. The watch resends unacknowledged entries,
-    // so batches overlap; storing them one at a time, in the order received, keeps the seq filter exact.
-    private func enqueue(_ batch: Batch) -> Task<UInt64, Never> {
+    // Takes the batch's place in line before returning. The seq filter skips everything up to the last stored entry, so a
+    // batch stored ahead of an earlier one would drop the earlier entries and still acknowledge them
+    func enqueue(_ batch: Batch) -> Task<UInt64, Never> {
+        // The watch resends unacknowledged entries, so batches overlap; storing them one at a time keeps the seq filter exact
         lastStore.withLock { previous in
-            let store = Task { [previous] in
+            let store = Task(priority: .utility) { [previous] in
                 _ = await previous?.value
                 return await self.store(batch)
             }
@@ -110,7 +111,7 @@ final class WatchLogIngest: @unchecked Sendable {
             warning(.watch, "Rejected a watch log file with invalid metadata or over the size limit")
             return nil
         }
-        // Queued here, not inside the task, so a later file can't be stored first and its seqs filter out this one's
+        // Not inside the task below: tasks can start in any order, and files must be stored as they arrive
         let store = enqueue(batch)
         Task.detached(priority: .utility) {
             let ack = await store.value

@@ -85,7 +85,7 @@ public struct TextFieldWithToolBar: View {
                 .allowsHitTesting(isFocused || !cursorStartsAtEnd)
                 .toolbar {
                     if isFocused {
-                        // each button resets the font, so the bolus tile's large field font doesn't enlarge the icons
+                        // each button resets the font, so a field's larger font doesn't enlarge the icons
                         ToolbarItemGroup(placement: .keyboard) {
                             Button(action: {
                                 localText = ""
