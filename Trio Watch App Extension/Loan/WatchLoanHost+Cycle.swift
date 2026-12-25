@@ -589,6 +589,7 @@ extension WatchLoanHost {
             basalProfile: copy.oref.basalProfile,
             timeZone: copy.timeZone ?? copy.oref.timeZone,
             pulse: copy.deliveryPulseUnits,
+            dropsPartialPulses: pump.dropsPartialPulses,
             events: copy.oref.pumpHistory,
             ownBolusID: ""
         ))

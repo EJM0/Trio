@@ -132,6 +132,7 @@ final class LoanPumpDouble: LoanPump {
 
     var deliveredUnits: (units: Double, at: Date)? { (pod.delivered, now()) }
     var deliveryPulseUnits: Double { 0.05 }
+    var dropsPartialPulses: Bool { true }
     var bolusUnderWayEndsAt: Date? { nil }
 
     func refreshDeliveredUnits() async -> Bool {

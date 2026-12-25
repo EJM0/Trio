@@ -15,6 +15,8 @@ protocol LoanPump: PumpManager, ExclusiveDeviceControl, PumpDeliveryOdometer {
     func releaseLink()
     /// The pump's live link: its identifier, since when it is up, and the signal at the connect (dBm). Nil while down.
     var podLink: (pod: String, since: Date, signal: Int?)? { get }
+    /// Whether a temp basal's last part of a pulse is lost when it ends, rather than carried over.
+    var dropsPartialPulses: Bool { get }
 }
 
 extension LoanPump {
@@ -23,8 +25,13 @@ extension LoanPump {
     var podLink: (pod: String, since: Date, signal: Int?)? { nil }
 }
 
-extension OmniPumpManager: LoanPump {}
-extension MedtrumPumpManager: LoanPump {}
+extension OmniPumpManager: LoanPump {
+    var dropsPartialPulses: Bool { true }
+}
+
+extension MedtrumPumpManager: LoanPump {
+    var dropsPartialPulses: Bool { false }
+}
 
 /// Builds the one pump manager the watch keeps: once from the grant, afterwards only from its own saved state.
 struct LoanPumpFactory {
