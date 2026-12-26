@@ -368,13 +368,21 @@ struct TrioMainWatchView: View {
                                     showingTreatmentMenuSheet = true
                                 }
                             } label: {
-                                Image(systemName: isBolusRunning ? "square.fill" : "plus")
+                                // the plus always sets the size, so the button keeps its diameter with the stop square
+                                Image(systemName: "plus")
+                                    .opacity(isBolusRunning ? 0 : 1)
+                                    .overlay {
+                                        if isBolusRunning { Image(systemName: "square.fill").font(.body) }
+                                    }
                                     .foregroundStyle(Color.bgDarkerDarkBlue)
                             }
                             .controlSize(.large)
-                            .buttonStyle(WatchOSButtonStyle(deviceType: state.deviceType))
+                            .buttonStyle(WatchOSButtonStyle(
+                                deviceType: state.deviceType,
+                                ringInset: isBolusRunning ? BolusProgressRing.inset : 0
+                            ))
                             .overlay {
-                                // the running bolus fills a ring around the button, instead of a separate page
+                                // the running bolus fills a ring at the button's edge, instead of a separate page
                                 if let window = loan?.bolusInProgress {
                                     BolusProgressRing(window: window)
                                 } else if let progress = state.phoneBolusProgress {
@@ -717,9 +725,14 @@ struct BolusMessages: ViewModifier {
     }
 }
 
-/// The running bolus as a ring around the treatment button that fills as it is delivered, by the clock, as the pump
-/// counts a bolus done (ported from feat/watch-loop-5/5's BolusProgressRing). Hit testing off, so the button works.
+/// The running bolus as a ring at the treatment button's edge, within its diameter, that fills as it is delivered, by the
+/// clock, as the pump counts a bolus done (ported from feat/watch-loop-5/5's BolusProgressRing). Hit testing off, so the
+/// button works.
 struct BolusProgressRing: View {
+    private static let lineWidth: CGFloat = 3
+    /// The button's fill ends this far from the edge: the ring and a gap.
+    static let inset: CGFloat = lineWidth + 2
+
     let window: DateInterval?
     /// The phone's reported progress, used instead of the clock.
     var progress: Double?
@@ -729,14 +742,15 @@ struct BolusProgressRing: View {
             let progress = self.progress ?? window
                 .map { min(1, max(0, context.date.timeIntervalSince($0.start) / max($0.duration, 1))) } ?? 0
             ZStack {
-                Circle().stroke(Color.tabBar.opacity(0.25), lineWidth: 3)
+                Circle().stroke(Color.tabBar.opacity(0.25), lineWidth: Self.lineWidth)
                 Circle()
                     .trim(from: 0, to: progress)
-                    .stroke(Color.tabBar, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .stroke(Color.tabBar, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.5), value: progress)
             }
-            .padding(-4)
+            // a stroke lies half outside its circle
+            .padding(Self.lineWidth / 2)
         }
         .allowsHitTesting(false)
     }

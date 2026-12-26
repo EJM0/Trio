@@ -4,6 +4,8 @@ struct WatchOSButtonStyle: ButtonStyle {
     let deviceType: WatchSize
     var foregroundColor: Color = .white
     var fontSize: Font = .title2
+    /// Room left at the edge for a ring, within the button's diameter.
+    var ringInset: CGFloat = 0
 
     @Environment(\.isEnabled) private var isEnabled: Bool
 
@@ -58,8 +60,9 @@ struct WatchOSButtonStyle: ButtonStyle {
             .font(fontSize)
             .fontWeight(fontWeight)
             .padding(buttonPadding)
-            .background(buttonBackground)
+            .background(Circle().inset(by: ringInset).fill(buttonBackground))
             .clipShape(Circle())
+            .contentShape(Circle())
             .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
     }
 }
