@@ -1,27 +1,19 @@
 import AppIntents
 import Foundation
 
-/// Entry points that open the watch app straight into a treatment flow: the "Meal & Bolus" complication (a deep
-/// link) and the App Intent behind Siri, the Shortcuts app, the Action button and Smart Stack suggestions.
+/// The deep link of the "Meal & Bolus" complication.
 enum WatchShortcut {
     /// Must match the URL the "Meal & Bolus" complication opens (Trio Watch Complication extension).
     static let mealBolusURL = URL(string: "trio-watch://meal-bolus")!
 
-    /// Asks the main view to open the "Meal & Bolus" flow, whether the app was running or just launched.
-    @MainActor static func openMealBolus() {
-        WatchState.shared.isMealBolusShortcutPending = true
-        WatchLogger.shared.info(.lifecycle, "Opening Meal & Bolus from a shortcut")
-    }
-
-    /// Handles a deep link; returns `false` for URLs that are not a watch shortcut.
-    @MainActor @discardableResult static func handle(_ url: URL) -> Bool {
-        guard url.scheme == mealBolusURL.scheme, url.host == mealBolusURL.host else { return false }
-        openMealBolus()
-        return true
+    @MainActor static func handle(_ url: URL) {
+        guard url.scheme == mealBolusURL.scheme, url.host == mealBolusURL.host else { return }
+        WatchState.shared.requestMealBolusEntry()
     }
 }
 
-struct TrioWatchShortcuts: AppShortcutsProvider {
+/// Offers "Meal & Bolus" to the Shortcuts app, Siri and, as a shortcut, the Action button of an Apple Watch Ultra.
+struct WatchShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: OpenMealBolusIntent(),

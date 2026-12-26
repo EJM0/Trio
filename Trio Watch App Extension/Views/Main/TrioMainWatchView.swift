@@ -57,7 +57,9 @@ struct TrioMainWatchView: View {
     }
 
     /// IOB, COB and the buttons go by the phone's last update, so a CGM gap doesn't block treatments.
-    var isWatchStateDated: Bool {
+    var isWatchStateDated: Bool { isWatchStateDated(at: now) }
+
+    private func isWatchStateDated(at now: Date) -> Bool {
         guard let lastUpdateTimestamp = state.lastWatchStateUpdate else { return true }
         // Return true if last update older than 5 min, so 1 loop cycle
         return now.timeIntervalSince1970 - lastUpdateTimestamp > 5 * 60
@@ -499,13 +501,6 @@ struct TrioMainWatchView: View {
                     navigationPath = NavigationPath()
                 }
             }
-            // The "Meal & Bolus" complication or App Intent, on launch or while running.
-            .onAppear {
-                openMealBolusShortcutIfPending()
-            }
-            .onChange(of: state.isMealBolusShortcutPending) { _, isPending in
-                if isPending { openMealBolusShortcutIfPending() }
-            }
             .onChange(of: usageMode) { _, newMode in
                 // Close screens for actions the new mode no longer allows, instead of letting the user
                 // complete them only to have the phone reject the request
@@ -521,6 +516,12 @@ struct TrioMainWatchView: View {
         }
         .ignoresSafeArea()
         .onReceive(Self.ticker) { now = $0 }
+        .task(id: state.mealBolusRequestedAt) {
+            while state.mealBolusRequestedAt != nil, !Task.isCancelled {
+                openRequestedMealBolus()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     #if DEBUG
@@ -577,28 +578,28 @@ struct TrioMainWatchView: View {
         GlucoseTrendView.degrees(for: state.trend)
     }
 
-    /// Starts the "Meal & Bolus" flow from its first step, closing whatever was open, as if picked from the
-    /// treatment menu.
-    private func openMealBolusShortcutIfPending() {
-        guard state.isMealBolusShortcutPending else { return }
-        state.isMealBolusShortcutPending = false
-        // the complication stays on the face, but the phone would refuse the treatment
-        guard state.watchUsageMode.allowsTreatments else { return }
+    /// Opens "Meal & Bolus" for the Action button or a shortcut, as if picked from the treatment menu.
+    private func openRequestedMealBolus() {
+        if state.expireStaleEntry() {
+            navigationPath = NavigationPath()
+        }
+        // an entry in progress or a request waiting for its answer stays on screen
+        guard navigationPath.isEmpty else {
+            state.dropMealBolusRequest()
+            return
+        }
+        // as for the "+" button, which stops a running bolus instead
+        let loan = loanStatus
+        let loanActive = loan?.isLoanActive == true
+        let isReady = loanActive ? loan?.isInControl == true : !isWatchStateDated(at: Date()) && !isSessionUnreachable
+        let isBolusRunning = loan?.bolusInProgress != nil || state.phoneBolusProgress != nil
+        guard state.takeMealBolusRequest(isDataCurrent: isReady && !isBolusRunning, usageMode: loanActive ? .companion : nil)
+        else { return }
 
-        showingTreatmentMenuSheet = false
         showingOverrideSheet = false
         showingTempTargetSheet = false
-
-        state.carbsAmount = 0
-        state.bolusAmount = 0
-        state.recommendedBolus = 0
-        state.useReducedBolus = false
-        state.useSuperBolus = false
-
-        continueToBolus = true
-        var path = NavigationPath()
-        path.append(NavigationDestinations.carbsInput)
-        navigationPath = path
+        selectedTreatment = .mealBolusCombo
+        handleTreatmentSelection()
     }
 
     private func handleTreatmentSelection() {

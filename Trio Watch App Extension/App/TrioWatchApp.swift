@@ -12,7 +12,7 @@ import WatchKit
         // restores the watch's own link to the sensor
         _ = WatchCGMHost.shared
         WatchNotificationHandler.shared.configure()
-        OpenMealBolusIntent.onPerform = { WatchShortcut.openMealBolus() }
+        OpenMealBolusIntent.onPerform = { WatchState.shared.requestMealBolusEntry() }
         WatchActivityMonitor.shared.start()
         WatchLogger.shared.info(.lifecycle, "App launched")
         WatchLoanRuntime.start()
