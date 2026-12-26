@@ -200,6 +200,9 @@ extension WatchLoanHost {
             cycleSkippedForBolus = true
             cycleInfo.lastResult = TrioOnWatchStatus.CycleResult.bolusRunning
             saveCycleInfo()
+            if trigger == .reading, statusRead.timeIntervalSince(lastSync) > WatchLoopPolicy.bolusStatusAge {
+                await readRunningBolus(pump)
+            }
             return
         }
         cycleSkippedForBolus = false
@@ -429,6 +432,17 @@ extension WatchLoanHost {
         if synced != before {
             WatchLogger.shared.info(.loop, "Quiet wake: pod status read ahead of the next wake")
         }
+    }
+
+    /// A manual bolus's real state for the phone, in a wake the sensor gave: no timer runs while the app sleeps.
+    private func readRunningBolus(_ pump: LoanPump) async {
+        guard bolusDelivery != nil, activity?.isExpired != true else { return }
+        if await pump.refreshDeliveredUnits() {
+            WatchLogger.shared.info(.bolus, "Pump status read during the bolus")
+            reportBolusStatus(pump)
+        }
+        if let link = pump.podLink { notePodLink(link) }
+        releasePodLinkInBackground(pump)
     }
 
     /// Nothing more goes to the pod this wake, so in the background drop its link instead of idling through the kit's hold.

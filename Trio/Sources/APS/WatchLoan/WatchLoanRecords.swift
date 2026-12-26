@@ -53,7 +53,8 @@ struct WatchLoanBolusProgress: Codable, Equatable {
     func isSame(startedAt other: Date) -> Bool { abs(startedAt.timeIntervalSince(other)) < 1 }
 }
 
-/// A manual bolus's progress, sent live every second while it runs. Only its end is queued: late progress is worthless.
+/// A manual bolus's progress: sent at its start, with each new pump status and at its end. Queued out of reach, only
+/// the newest.
 struct WatchLoanBolusReport: Codable, Equatable {
     var epoch: Int64
     var sentAt: Date

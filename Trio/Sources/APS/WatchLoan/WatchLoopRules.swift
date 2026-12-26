@@ -20,6 +20,8 @@ enum WatchLoopPolicy {
     /// A cycle confirms the pump's state only with a status at most this old; the kit refreshes older ones.
     static let pumpStatusMaxAge: TimeInterval = 6 * 60
     static let quietWakeStatusAge: TimeInterval = 2 * 60
+    /// A running bolus is read again at the next sensor reading once the pump's status is older than this.
+    static let bolusStatusAge: TimeInterval = 30
     /// At or below this (dBm) a pod link that is up is kept: a new connect may fail.
     static let weakPodSignal = -90
     static let batteryWarningLevel: Float = 0.15

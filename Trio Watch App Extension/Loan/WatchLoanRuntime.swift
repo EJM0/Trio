@@ -170,6 +170,11 @@ final class WCSessionLoanTransport: WatchLoanTransport {
         }
     }
 
+    func sendNewest(_ payload: [String: Any], key: String) {
+        WCSession.default.outstandingUserInfoTransfers.filter { $0.userInfo[key] != nil }.forEach { $0.cancel() }
+        send(payload)
+    }
+
     /// Whether `payload` is small enough to send live. Measures the `Data` values (records, messages, snapshots are
     /// all binary) against the live-message budget, leaving headroom for the dictionary encoding `sendMessage` adds.
     private static func fitsLiveMessage(_ payload: [String: Any]) -> Bool {

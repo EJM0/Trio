@@ -14,6 +14,10 @@ final class FakeTransport: WatchLoanTransport {
         sent.append(payload)
     }
 
+    func sendNewest(_ payload: [String: Any], key _: String) {
+        send(payload)
+    }
+
     func sendLive(_ payload: [String: Any], reply: (([String: Any]) -> Void)?) -> Bool {
         guard isReachable else { return false }
         sent.append(payload)
@@ -1563,6 +1567,43 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             return
         }
         #expect(world.phoneResults.last == .done)
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("The phone hears of a bolus at its start, with a new pump status and at its end, not every second") func bolusReports(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 160)
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        pump.bolusDuration = 30
+        func reports() throws -> [WatchLoanBolusReport] {
+            try world.transport.sent.compactMap { $0[WatchLoanWireKey.bolusReport] as? Data }
+                .map { try JSONDecoder().decode(WatchLoanBolusReport.self, from: $0) }
+        }
+        let bolus = Task { await world.host.requestBolus(units: 1) }
+        while world.host.bolusDelivery == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        #expect(try reports().count == 1, "the start")
+
+        // a sensor reading wakes the app: the pump is read, and says the bolus ends later
+        let read = world.clock.addingTimeInterval(5 * 60)
+        let end = read.addingTimeInterval(60)
+        pump.statusIsFresh = false
+        pump.onRefresh = { [weak pump] in
+            pump?.bolusUnderWayEndsAt = end
+            pump?.lastSync = read
+        }
+        await world.reading(160)
+        #expect(try reports().count == 2)
+        #expect(try reports().last?.progress?.endsAt == end)
+
+        await world.host.cancelBolus()
+        await bolus.value
+        #expect(try reports().count == 3)
+        #expect(try reports().last?.progress == nil)
         #expect(world.violations.isEmpty)
     }
 

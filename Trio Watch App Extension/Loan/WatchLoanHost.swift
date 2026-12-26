@@ -11,6 +11,8 @@ protocol WatchLoanTransport: AnyObject {
     var isReachable: Bool { get }
     /// Live when the phone is reachable, otherwise queued.
     func send(_ payload: [String: Any])
+    /// As `send`, in place of what is still queued under `key`: the phone only needs the newest.
+    func sendNewest(_ payload: [String: Any], key: String)
     /// Live only; false when the phone isn't reachable.
     @discardableResult func sendLive(_ payload: [String: Any], reply: (([String: Any]) -> Void)?) -> Bool
     /// Returns once nothing queued is left to deliver, or after the limit.
@@ -137,6 +139,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     var bolus: BolusProgress = .idle
     /// The manual bolus the pump is giving, for the phone and the progress screen.
     var bolusDelivery: WatchLoanBolusProgress?
+    /// The pump status the phone's last bolus report was from; `distantPast` before the first.
+    @ObservationIgnored var bolusReportedSync: Date?
     var bolusAnswer: BolusAnswer?
     /// The bolus waiting for `confirmBolus()` while `bolus` is `.needsConfirmation`.
     @ObservationIgnored var pendingBolus: (units: Decimal, checks: Set<BolusSafetyCheck>, issuedAt: Date)?

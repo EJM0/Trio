@@ -223,11 +223,12 @@ extension WatchLoanHost {
 
     private var isGivingManualBolus: Bool { bolusDelivery != nil || bolus == .accepted || bolus == .delivering }
 
-    /// Accepted, then delivering until the pump reports no bolus running. The phone hears of it at the start, and every
-    /// second while it can be reached.
+    /// Accepted, then delivering until the pump reports no bolus running. The phone hears of the start, each new pump
+    /// status and the end; in between it counts on by itself.
     private func followDelivery(_ pump: LoanPump, units: Decimal) async {
         bolus = .delivering
         bolusDelivery = WatchLoanBolusProgress(units: units, delivered: 0, startedAt: env.now(), endsAt: bolusEnd(pump))
+        bolusReportedSync = .distantPast
         await sendRecordsWhileHolding()
         let reporter = pump.createBolusProgressReporter(reportingOn: .main)
         for _ in 0 ..< 600 {
@@ -235,8 +236,7 @@ extension WatchLoanHost {
             if let delivered = reporter?.progress.deliveredUnits {
                 bolusDelivery?.delivered = Decimal(delivered)
             }
-            bolusDelivery?.endsAt = bolusEnd(pump)
-            sendBolusReport()
+            reportBolusStatus(pump)
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
         let dose = bolusDelivery.flatMap { recordedDose(of: $0) }
@@ -274,13 +274,24 @@ extension WatchLoanHost {
     /// By the pump's own status where it says so, else by what it was sent.
     private func bolusEnd(_ pump: LoanPump) -> Date? { pump.bolusUnderWayEndsAt ?? bolusWindow()?.end }
 
-    /// The end is queued when the phone is out of reach: without it the phone counts a stopped bolus on.
+    /// Only once the pump was read since the last report: the amount in between is an estimate the phone makes too.
+    func reportBolusStatus(_ pump: LoanPump) {
+        guard bolusDelivery != nil, pump.lastSync != bolusReportedSync else { return }
+        bolusReportedSync = pump.lastSync
+        // `followDelivery` may not have run since the app slept
+        if let delivered = pump.createBolusProgressReporter(reportingOn: .main)?.progress.deliveredUnits {
+            bolusDelivery?.delivered = Decimal(delivered)
+        }
+        bolusDelivery?.endsAt = bolusEnd(pump)
+        sendBolusReport()
+    }
+
+    /// Queued when the phone is out of reach: without the end it counts a stopped bolus on.
     private func sendBolusReport() {
         guard case let .holding(epoch) = state else { return }
         let report = WatchLoanBolusReport(epoch: epoch, sentAt: env.now(), progress: bolusDelivery)
         guard let data = try? JSONEncoder().encode(report) else { return }
-        let payload = [WatchLoanWireKey.bolusReport: data]
-        if bolusDelivery == nil { env.transport.send(payload) } else { env.transport.sendLive(payload, reply: nil) }
+        env.transport.sendNewest([WatchLoanWireKey.bolusReport: data], key: WatchLoanWireKey.bolusReport)
     }
 
     func sendRecordsWhileHolding() async {
