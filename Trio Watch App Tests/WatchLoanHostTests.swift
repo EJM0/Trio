@@ -65,6 +65,16 @@ final class FakeNotifier: WatchLoanNotifier {
     }
 }
 
+@MainActor final class FakeCGM: LoanCGMSource {
+    let needsPairing = false
+    let isActive = true
+    private(set) var rechecks = 0
+    func adopt(export _: Data) async {}
+    func restore() {}
+    func recheckAcquisition() { rechecks += 1 }
+    func retire() async {}
+}
+
 final class FakeActivity: LoanBackgroundActivity {
     var isExpired = false
     private(set) var ended = false
@@ -100,6 +110,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     var overridePresets: [WatchLoanSnapshot.OverridePreset] = []
     /// The grant's glucose smoothing, with the phone's raw window and the UKF's learned state.
     var smootherState: UnscentedKalmanFilter.PersistedState?
+    let cgm = FakeCGM()
     private(set) var adopted = 0
     private(set) var restored = 0
     private(set) var doubles: [LoanPumpDouble] = []
@@ -135,7 +146,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             transport: transport,
             notifier: notifier,
             pumpFactory: factory,
-            cgm: nil,
+            cgm: cgm,
             now: { [weak self] in self?.clock ?? Date() },
             isForeground: { [weak self] in self?.foreground ?? false },
             batteryLevel: { [weak self] in self?.battery },
@@ -1914,6 +1925,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.host.usePhoneReadings()
         #expect(world.host.cycleInfo.phoneReadings == nil)
         #expect(world.host.pendingPhoneReadings.isEmpty)
+        #expect(world.cgm.rechecks == 0)
 
         // the watch misses the next one: after the wait the phone's is stored, counted and looped on
         world.clock = world.clock.addingTimeInterval(4 * 60)
@@ -1922,6 +1934,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         world.clock = world.clock.addingTimeInterval(15)
         await world.host.usePhoneReadings()
         #expect(world.host.cycleInfo.phoneReadings == 1)
+        #expect(world.cgm.rechecks == 1, "a missed reading asks for the sensor anew")
         #expect(world.host.cycleInfo.summary.cycles == cycles + 2)
 
         // the watch's own copy coming in after that is dropped: no second loop

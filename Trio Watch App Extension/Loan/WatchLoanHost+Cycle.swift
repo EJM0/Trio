@@ -45,6 +45,8 @@ extension WatchLoanHost {
                 return
             }
             if let latest = kept.max(by: { $0.dateString < $1.dateString }) {
+                // a connect left waiting over several readings is rarely answered: ask for the sensor anew
+                env.cgm?.recheckAcquisition()
                 cycleInfo.phoneReadings = (cycleInfo.phoneReadings ?? 0) + kept.count
                 saveCycleInfo()
                 let times = kept.map { $0.dateString.formatted(date: .omitted, time: .shortened) }.joined(separator: ", ")
