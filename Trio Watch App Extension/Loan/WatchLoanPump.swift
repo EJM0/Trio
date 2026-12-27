@@ -171,6 +171,12 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
     ) {
         WatchLogger.shared.debug(.pump, "Pump \(type): \(message)")
         if type == .connection { linkEvents.note("Pump", category: .pump) }
+        // shortcut: matched on MedtrumKit's log lines, the only place it tells; use a kit callback if it gets one
+        if message.contains("Disconnected during the connect sequence") {
+            Task { @MainActor [weak host] in host?.notePumpLink(cut: true) }
+        } else if message.hasSuffix("Connected to pump!") {
+            Task { @MainActor [weak host] in host?.notePumpLink(cut: false) }
+        }
         completion?(nil)
     }
 

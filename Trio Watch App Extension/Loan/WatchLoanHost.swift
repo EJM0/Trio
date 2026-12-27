@@ -123,6 +123,9 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     var isCycleRunning = false
     /// A cycle came during a bolus and sent nothing: loop again once the watch's bolus is delivered.
     var cycleSkippedForBolus = false
+    /// Background pump links cut right after connecting since the last one that held; a relaunch starts over.
+    @ObservationIgnored var linkCuts: [Date] = []
+    @ObservationIgnored var linkCutNoticeAt: Date?
     /// The watch's own snooze and the epoch it belongs to, observed so the snooze page updates at once.
     var savedSnooze = UserDefaults.standard.dictionary(forKey: WatchLoanHost.snoozeKey)
     /// Counts record batches sent, so a cycle that stopped early can tell it sent none.
@@ -658,6 +661,20 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
 
     func pumpStateNotSaved() {
         alerts.postNotSaved()
+    }
+
+    /// watchOS cuts every background link once an app used up its Bluetooth wakes; only a restart of the watch clears
+    /// that. With Trio in front links still hold, so one that does there says nothing.
+    func notePumpLink(cut: Bool) {
+        guard case .holding = state, !env.isForeground() else { return }
+        guard cut else { return linkCuts.removeAll() }
+        let now = env.now()
+        linkCuts = linkCuts.filter { now.timeIntervalSince($0) < WatchLoopPolicy.linkCutWindow } + [now]
+        guard linkCuts.count >= WatchLoopPolicy.linkCutCount,
+              now.timeIntervalSince(linkCutNoticeAt ?? .distantPast) >= WatchLoopPolicy.linkCutNoticeRepeat
+        else { return }
+        linkCutNoticeAt = now
+        alerts.postRestartWatch()
     }
 
     func deviceError(_ error: Error) {

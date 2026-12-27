@@ -387,6 +387,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         _ = alerts.postBattery(level: 0.05, previousNotice: 0)
         alerts.postPodUnreachable(phoneReachable: false)
         alerts.postNotSaved()
+        alerts.postRestartWatch()
         alerts.postBookedIntent()
         #expect(notifier.posted.count > 15)
         for id in notifier.posted {
@@ -1458,6 +1459,56 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(pump.commands.filter { $0 == "bolus 0.5 U" } == ["bolus 0.5 U"])
         #expect(world.phoneResults == [.done])
         #expect(world.violations.isEmpty)
+    }
+
+    @Test("Three background links cut in a row ask for a restart once; one that holds in front changes nothing") func linkCuts(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        let id = "trio.loan.restartWatch"
+        // the seconds between the cuts of a real block
+        world.host.notePumpLink(cut: true)
+        world.clock = world.clock.addingTimeInterval(304)
+        world.foreground = true
+        world.host.notePumpLink(cut: false)
+        world.foreground = false
+        world.clock = world.clock.addingTimeInterval(597)
+        world.host.notePumpLink(cut: true)
+        #expect(!world.notifier.posted.contains(id))
+        world.clock = world.clock.addingTimeInterval(4)
+        world.host.notePumpLink(cut: true)
+        world.host.notePumpLink(cut: true)
+        #expect(world.notifier.posted.filter { $0 == id }.count == 1)
+        guard case .holding = world.host.state else {
+            Issue.record("the pump went back by itself")
+            return
+        }
+    }
+
+    @Test("A background link that holds starts the count over") func linkHolds() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        for cut in [true, true, false, true, true] { world.host.notePumpLink(cut: cut) }
+        #expect(!world.notifier.posted.contains("trio.loan.restartWatch"))
+    }
+
+    @Test("MedtrumKit's log lines tell a cut link from one that holds") func linkLines() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        let pump = try #require(world.pump)
+        let delegate = try #require(pump.pumpManagerDelegate)
+        func log(_ line: String) async throws {
+            delegate.deviceManager(pump, logEventForDeviceIdentifier: nil, type: .delegate, message: line, completion: nil)
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try await log(
+            "[INFO] BluetoothManager.swift - centralManager(_:didDisconnectPeripheral:error:)#844: Disconnected during the connect sequence"
+        )
+        #expect(world.host.linkCuts.count == 1)
+        try await log("[INFO] BluetoothManager.swift - centralManager(_:didConnect:)#704: Connected to pump: MT!")
+        #expect(world.host.linkCuts.count == 1, "connected, but not usable yet")
+        try await log("[INFO] PeripheralManager.swift - subscribe()#235: Connected to pump!")
+        #expect(world.host.linkCuts.isEmpty)
     }
 
     @Test("A request from iPhone that is too late or for another loan does nothing and says so") func phoneRequestRefused(
