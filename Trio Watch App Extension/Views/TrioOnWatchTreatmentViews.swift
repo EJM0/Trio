@@ -67,7 +67,8 @@ struct LoanBolusProgressView: View {
         delivery: WatchLoanBolusProgress?,
         doses: [TrioOnWatchStatus.Dose]
     ) -> some View {
-        ScrollView {
+        let isChecking = delivery.map { $0.delivered >= $0.units } ?? false
+        return ScrollView {
             VStack(spacing: 8) {
                 if let symbol = view.symbol {
                     Image(systemName: symbol).font(.title2).foregroundStyle(view.tint)
@@ -75,7 +76,11 @@ struct LoanBolusProgressView: View {
                 } else {
                     ProgressView()
                 }
-                Text(view.title).font(.headline)
+                Text(
+                    isChecking ? String(localized: "Checking with pump", comment: "Bolus bar once the bolus should be done") :
+                        view.title
+                )
+                .font(.headline)
                 Text(view.detail).font(.footnote).multilineTextAlignment(.center)
                 if let delivery {
                     ProgressView(value: NSDecimalNumber(decimal: delivery.fraction).doubleValue).tint(.insulin)

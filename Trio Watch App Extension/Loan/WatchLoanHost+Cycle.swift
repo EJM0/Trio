@@ -176,6 +176,16 @@ extension WatchLoanHost {
             await process(.foreignPodSession)
             return
         }
+        guard await settleFinishedBolus(pump) else {
+            WatchLogger.shared.warning(.loop, "Cycle stopped: the pump didn't answer whether its bolus finished")
+            noPodContact(now: env.now())
+            finish(
+                start: start,
+                confirmed: false,
+                result: TrioOnWatchStatus.CycleResult.noPumpStatus(kind: Self.pumpKind(snapshot))
+            )
+            return
+        }
         // as on the phone: the pump refuses a temp basal while it delivers a bolus. Not a failed cycle: the pump answered.
         if pump.status.bolusState != .noBolus {
             WatchLogger.shared.info(.loop, "Cycle skipped: a bolus is running")

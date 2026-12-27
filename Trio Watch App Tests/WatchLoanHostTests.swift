@@ -1386,14 +1386,20 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         while pump.bolusState == .noBolus {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
+        // still running at the reading 5 minutes on
+        pump.bolusState = missedBolus(endedAgo: -60, at: world.clock.addingTimeInterval(5 * 60))
         let commands = pump.commands
         await world.reading(160)
         #expect(pump.commands == commands, "nothing sent while the bolus runs")
         #expect(world.host.cycleInfo.lastResult == TrioOnWatchStatus.CycleResult.bolusRunning)
         #expect(world.host.cycleInfo.summary.cycles == cycles, "a skip isn't a failed cycle")
         #expect(world.host.uiStatus().lastCycleAt == world.host.uiStatus().lastLoopAt, "no couldn't-reach line")
+        let loopBefore = world.host.cycleInfo.lastConfirmedCycleAt
 
         await bolus.value
+        let started = try #require(world.transport.batches.lastIndex { $0.bolus != nil })
+        let end = try #require(world.transport.batches.dropFirst(started + 1).first)
+        #expect(end.lastLoopAt == loopBefore, "the phone hears the end before the loop that waited for it")
         #expect(world.host.bolus == .done)
         #expect(world.host.cycleInfo.summary.cycles == cycles + 1, "looped after the bolus")
         #expect(world.host.cycleInfo.lastResult != TrioOnWatchStatus.CycleResult.bolusRunning)
@@ -1414,6 +1420,8 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         let running = try #require(world.host.bolusDelivery)
         #expect(running.units == 1)
         #expect(world.transport.batches.last?.bolus == running, "the phone hears of it at the start")
+        try await Task.sleep(nanoseconds: 5_500_000_000)
+        #expect(world.transport.batches.filter { $0.bolus != nil }.count == 1, "then counts on by itself")
 
         await world.host.receive(try world.phoneRequest(.cancelBolus(startedAt: running.startedAt.addingTimeInterval(-60))))
         #expect(pump.bolusState != .noBolus, "a cancel for another bolus stops nothing")
@@ -1458,6 +1466,61 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 0)))
         #expect(pump.commands.filter { $0 == "bolus 0.5 U" } == ["bolus 0.5 U"])
         #expect(world.phoneResults == [.done])
+        #expect(world.violations.isEmpty)
+    }
+
+    /// As the kit shows a bolus whose end it missed: the link was cut while it ran.
+    private func missedBolus(endedAgo: TimeInterval, at now: Date) -> PumpManagerStatus.BolusState {
+        .inProgress(DoseEntry(
+            type: .bolus, startDate: now.addingTimeInterval(-endedAgo - 80), endDate: now.addingTimeInterval(-endedAgo),
+            value: 2, unit: .units, decisionId: nil, deliveredUnits: nil, automatic: false, isMutable: true
+        ))
+    }
+
+    @Test("A bolus behind one whose end was missed asks the pump, then goes through once") func bolusAsksPump() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let pump = try #require(world.pump)
+        world.clock = world.clock.addingTimeInterval(60)
+        pump.bolusState = missedBolus(endedAgo: 60, at: world.clock)
+        pump.statusEndsBolus = true
+        await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 0)))
+        #expect(pump.commands.filter { $0 == "bolus 0.5 U" }.count == 1)
+        #expect(world.phoneResults == [.done])
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("The pump isn't asked about a bolus before it should be over") func runningBolusIsNotRead() async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        let pump = try #require(world.pump)
+        world.clock = world.clock.addingTimeInterval(60)
+        for endedAgo in [-60, 0, WatchLoopPolicy.bolusEndMargin - 1] {
+            pump.bolusState = missedBolus(endedAgo: endedAgo, at: world.clock)
+            let reads = pump.aheadReads
+            #expect(await world.host.settleFinishedBolus(pump))
+            #expect(pump.aheadReads == reads, "ended \(endedAgo) s ago")
+        }
+    }
+
+    @Test("A cycle after a missed bolus end asks the pump; one it doesn't answer counts as no contact", arguments: [
+        true,
+        false
+    ]) func cycleAsksPump(answers: Bool) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 160)
+        await world.reading(160)
+        let pump = try #require(world.pump)
+        pump.skipsCurrentRead = true
+        pump.statusIsFresh = answers
+        pump.statusEndsBolus = answers
+        pump.lastSync = world.clock.addingTimeInterval(4 * 60)
+        pump.bolusState = missedBolus(endedAgo: 60, at: world.clock.addingTimeInterval(5 * 60))
+        await world.reading(160)
+        #expect(world.host.cycleInfo.lastResult != TrioOnWatchStatus.CycleResult.bolusRunning)
+        #expect((world.host.cycleInfo.podContactFailures == 0) == answers)
         #expect(world.violations.isEmpty)
     }
 

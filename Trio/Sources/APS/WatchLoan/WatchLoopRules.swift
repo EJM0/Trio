@@ -22,6 +22,9 @@ enum WatchLoopPolicy {
     static let recordsRetention: TimeInterval = 48 * 60 * 60
     /// Without a confirmed cycle this long, and two cycles in a row without the pod, the user is told.
     static let podLinkNoticeDelay: TimeInterval = 5 * 60
+    /// How long after its estimated end the pump is asked about a bolus it still seems to be giving. Never earlier: what
+    /// a patch answers during a bolus is unknown, and the kit would take the bolus before it for the running one.
+    static let bolusEndMargin: TimeInterval = 30
     /// Pump links watchOS cut right after connecting, in the background and with none getting through between them.
     static let linkCutCount = 3
     static let linkCutWindow: TimeInterval = 30 * 60

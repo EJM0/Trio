@@ -33,6 +33,10 @@ final class LoanPumpDouble: LoanPump {
     var makesDeliveryUncertainOnError = false
     var statusIsFresh = true
     var bolusDuration: TimeInterval = 0.2
+    /// Its data is recent enough to skip the read before a cycle, as Medtrum's is for 4.5 minutes.
+    var skipsCurrentRead = false
+    /// A status read finds the bolus finished, as after a link cut during it.
+    var statusEndsBolus = false
     /// At the next status read the kit settles an unconfirmed dose and reports it on its delegate queue, later.
     var recoverOnStatus: DoseEntry?
 
@@ -176,6 +180,7 @@ final class LoanPumpDouble: LoanPump {
             completion?(lastSync)
             return
         }
+        if skipsCurrentRead { return completion?(lastSync) ?? () }
         if statusIsFresh { lastSync = now() }
         if let dose = recoverOnStatus {
             recoverOnStatus = nil
@@ -195,6 +200,7 @@ final class LoanPumpDouble: LoanPump {
         aheadReads += 1
         commands.append("readStatusIfOlder")
         if statusIsFresh { lastSync = now() }
+        if statusEndsBolus { bolusState = .noBolus }
         completion(lastSync)
     }
 
