@@ -223,26 +223,29 @@ extension WatchLoanHost {
 
     private var isGivingManualBolus: Bool { bolusDelivery != nil || bolus == .accepted || bolus == .delivering }
 
-    /// Accepted, then delivering until the pump reports no bolus running. The phone hears of the start, each new pump
-    /// status and the end; in between it counts on by itself.
+    /// Accepted, then delivering until the pump reports no bolus running. The phone hears of the start and the end; in
+    /// between it counts by the clock.
     private func followDelivery(_ pump: LoanPump, units: Decimal) async {
         bolus = .delivering
-        bolusDelivery = WatchLoanBolusProgress(units: units, delivered: 0, startedAt: env.now(), endsAt: bolusEnd(pump))
-        bolusReportedSync = .distantPast
+        let start = env.now()
+        let duration = pump.estimatedDuration(toBolus: units.nearestDouble)
+        let delivery = WatchLoanBolusProgress(
+            units: units, delivered: 0, startedAt: start, endsAt: start.addingTimeInterval(duration)
+        )
+        bolusDelivery = delivery
+        sendBolusReport()
         await sendRecordsWhileHolding()
         let reporter = pump.createBolusProgressReporter(reportingOn: .main)
-        for _ in 0 ..< 600 {
-            guard pump.status.bolusState != .noBolus, !pump.deliveredUnitsAreFinal, bolus != .cancelled else { break }
+        // a large bolus takes longer than ten minutes, and its end must not be reported before
+        for _ in 0 ..< max(600, Int(duration + WatchLoanBolusProgress.endReportGrace)) {
+            if isBolusOver(pump) { break }
             if let delivered = reporter?.progress.deliveredUnits {
                 bolusDelivery?.delivered = Decimal(delivered)
             }
-            reportBolusStatus(pump)
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
-        let dose = bolusDelivery.flatMap { recordedDose(of: $0) }
-        bolusDelivery = nil
-        // now, not with the next batch: a cycle skipped for the bolus runs before that one
-        sendBolusReport()
+        let dose = recordedDose(of: delivery)
+        endBolusDelivery()
         guard bolus == .delivering else { return }
         let given: Double? = dose?.deliveredUnits
         let tolerance: Double = pump.deliveryPulseUnits / 2
@@ -271,18 +274,14 @@ extension WatchLoanHost {
         return newest
     }
 
-    /// By the pump's own status where it says so, else by what it was sent.
-    private func bolusEnd(_ pump: LoanPump) -> Date? { pump.bolusUnderWayEndsAt ?? bolusWindow()?.end }
+    func isBolusOver(_ pump: LoanPump) -> Bool {
+        pump.status.bolusState == .noBolus || pump.deliveredUnitsAreFinal || bolus == .cancelled
+    }
 
-    /// Only once the pump was read since the last report: the amount in between is an estimate the phone makes too.
-    func reportBolusStatus(_ pump: LoanPump) {
-        guard bolusDelivery != nil, pump.lastSync != bolusReportedSync else { return }
-        bolusReportedSync = pump.lastSync
-        // `followDelivery` may not have run since the app slept
-        if let delivered = pump.createBolusProgressReporter(reportingOn: .main)?.progress.deliveredUnits {
-            bolusDelivery?.delivered = Decimal(delivered)
-        }
-        bolusDelivery?.endsAt = bolusEnd(pump)
+    /// Tells the phone at once, not with the next batch: a cycle skipped for the bolus runs before that one.
+    func endBolusDelivery() {
+        guard bolusDelivery != nil else { return }
+        bolusDelivery = nil
         sendBolusReport()
     }
 

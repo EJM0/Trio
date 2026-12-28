@@ -27,33 +27,42 @@ struct WatchLoanAdjustmentChange: Codable, Equatable {
 /// A manual bolus the watch is giving, so the phone can show it and cancel it. Shown on the phone, never stored.
 struct WatchLoanBolusProgress: Codable, Equatable {
     var units: Decimal
+    /// The pump's own figure on the watch; the phone counts by the clock instead, see `estimated(at:)`.
     var delivered: Decimal
     /// When the pump took it; the phone's cancel names the bolus by this.
     var startedAt: Date
-    /// When the pump will have given all of it, by its latest status. Nil from a watch app that doesn't send it yet.
+    /// When the pump should have given all of it. Nil from a watch app that doesn't send it yet.
     var endsAt: Date? = nil
 
     var fraction: Decimal { units > 0 ? min(1, delivered / units) : 0 }
 
-    /// The phone stops showing it then, in case the watch's report that it ended never arrived.
-    var shownUntil: Date {
-        endsAt ?? startedAt.addingTimeInterval(120 + 60 * NSDecimalNumber(decimal: units).doubleValue)
+    private var expectedEnd: Date {
+        endsAt ?? startedAt.addingTimeInterval(60 * NSDecimalNumber(decimal: units).doubleValue)
     }
 
-    /// Counted on from the report at `reportedAt`, as the pump gives a bolus evenly: the watch app can sleep meanwhile.
-    func countedOn(from reportedAt: Date, to now: Date) -> Self {
-        guard let endsAt, reportedAt < now, now < endsAt else { return self }
-        var counted = self
-        let share = now.timeIntervalSince(reportedAt) / endsAt.timeIntervalSince(reportedAt)
-        counted.delivered += (units - delivered) * Decimal(share)
-        return counted
+    /// How long the phone waits past the expected end for the watch's report.
+    static let endReportGrace: TimeInterval = 90
+
+    /// The phone stops showing it then. That doesn't confirm the bolus: elapsed time doesn't prove delivery.
+    var shownUntil: Date { expectedEnd.addingTimeInterval(Self.endReportGrace) }
+
+    /// Counted by the clock, as the pump gives a bolus evenly: the watch app can sleep meanwhile.
+    func estimated(at now: Date) -> Self {
+        let duration = expectedEnd.timeIntervalSince(startedAt)
+        let share = duration > 0 ? min(1, max(0, now.timeIntervalSince(startedAt) / duration)) : 1
+        var estimate = self
+        estimate.delivered = units * Decimal(share)
+        return estimate
     }
+
+    /// Of an estimate: the pump should be done, but the watch hasn't reported the end.
+    var awaitsEnd: Bool { delivered >= units }
 
     /// The batch clock drops sub-seconds.
     func isSame(startedAt other: Date) -> Bool { abs(startedAt.timeIntervalSince(other)) < 1 }
 }
 
-/// A manual bolus's progress: sent at its start, with each new pump status and at its end. Queued out of reach, only
+/// Sent when a manual bolus starts and when it is over, however it ended; nothing in between. Queued out of reach, only
 /// the newest.
 struct WatchLoanBolusReport: Codable, Equatable {
     var epoch: Int64

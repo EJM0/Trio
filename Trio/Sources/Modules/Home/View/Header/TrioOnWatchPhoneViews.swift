@@ -132,6 +132,16 @@ struct WatchRequestRow: View {
     }
 }
 
+extension WatchLoanBolusProgress {
+    /// In place of "Bolusing" while `awaitsEnd`.
+    static var checkingLabel: String {
+        String(
+            localized: "Checking with pump",
+            comment: "Bolus bar during Trio on Watch: the bolus should be over, but the watch hasn't confirmed it yet"
+        )
+    }
+}
+
 extension WatchLoanCoordinator.TreatmentRelayResult {
     func text(for treatment: WatchLoanTreatment) -> String {
         switch self {

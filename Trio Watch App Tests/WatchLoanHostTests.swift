@@ -1570,7 +1570,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
-    @Test("The phone hears of a bolus at its start, with a new pump status and at its end, not every second") func bolusReports(
+    @Test("The phone hears of a bolus at its start and once at its end, also when a sensor wake finds it over") func bolusReports(
     ) async throws {
         let world = LoanFixture()
         try await world.startLoan(glucose: 160)
@@ -1587,23 +1587,24 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         }
         try await Task.sleep(nanoseconds: 2_500_000_000)
         #expect(try reports().count == 1, "the start")
+        let start = try #require(try reports().first?.progress)
+        #expect(start.units == 1)
+        #expect(start.endsAt == start.startedAt.addingTimeInterval(pump.estimatedDuration(toBolus: 1)))
 
-        // a sensor reading wakes the app: the pump is read, and says the bolus ends later
+        // a sensor reading wakes the app and the pump is read: still running, nothing to report
         let read = world.clock.addingTimeInterval(5 * 60)
-        let end = read.addingTimeInterval(60)
         pump.statusIsFresh = false
-        pump.onRefresh = { [weak pump] in
-            pump?.bolusUnderWayEndsAt = end
-            pump?.lastSync = read
-        }
+        pump.onRefresh = { [weak pump] in pump?.lastSync = read }
+        await world.reading(160)
+        #expect(try reports().count == 1)
+
+        // the next one finds it over
+        pump.onRefresh = { [weak pump] in pump?.bolusState = .noBolus }
         await world.reading(160)
         #expect(try reports().count == 2)
-        #expect(try reports().last?.progress?.endsAt == end)
-
-        await world.host.cancelBolus()
-        await bolus.value
-        #expect(try reports().count == 3)
         #expect(try reports().last?.progress == nil)
+        await bolus.value
+        #expect(try reports().count == 2, "the end once")
         #expect(world.violations.isEmpty)
     }
 

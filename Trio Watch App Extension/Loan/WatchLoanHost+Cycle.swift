@@ -434,12 +434,13 @@ extension WatchLoanHost {
         }
     }
 
-    /// A manual bolus's real state for the phone, in a wake the sensor gave: no timer runs while the app sleeps.
+    /// Whether a manual bolus still runs, in a wake the sensor gave: no timer runs while the app sleeps.
     private func readRunningBolus(_ pump: LoanPump) async {
         guard bolusDelivery != nil, activity?.isExpired != true else { return }
         if await pump.refreshDeliveredUnits() {
             WatchLogger.shared.info(.bolus, "Pump status read during the bolus")
-            reportBolusStatus(pump)
+            // `followDelivery` may not get its turn before the app sleeps again
+            if isBolusOver(pump) { endBolusDelivery() }
         }
         if let link = pump.podLink { notePodLink(link) }
         releasePodLinkInBackground(pump)

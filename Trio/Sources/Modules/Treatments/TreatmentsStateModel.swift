@@ -721,7 +721,7 @@ extension Treatments {
                     addButtonPressed = false
                     showDeterminationFailureAlert = true
                     determinationFailureMessage = String(
-                        localized: "Your watch is still giving a bolus. Nothing new was sent.",
+                        localized: "Your watch may still be giving a bolus. Nothing new was sent.",
                         comment: "Treatments during Trio on Watch: a second bolus while the watch gives one"
                     )
                     return

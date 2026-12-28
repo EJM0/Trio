@@ -1102,15 +1102,19 @@ extension Treatments {
             let progress = shownBolusProgress
             let bolusTotal = watchBolus?.units ?? state.lastPumpBolus?.bolus?.amount as Decimal?
             let bolusFraction = (bolusTotal ?? 0) * progress
+            let isCheckingWatchBolus = watchBolus?.awaitsEnd == true
             let bolusString: String = {
                 guard let bolusTotal = bolusTotal else { return String(localized: "Bolus In Progress...") }
+                let amount: String = bolusTotal.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
+                // no "x of x U" while checking: that would say it was given
+                if isCheckingWatchBolus { return amount }
                 return (bolusProgressFormatter.string(from: bolusFraction as NSNumber) ?? "0")
                     + String(localized: " of ", comment: "Bolus string partial message: 'x U of y U' in home view")
-                    + bolusTotal.formatted(.insulin)
-                    + String(localized: " U", comment: "Insulin unit")
+                    + amount
             }()
             let isBolusing = watchBolus != nil || state.bolusStatus == .inProgress
-            let bolusLabel = isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
+            let bolusLabel: String = isCheckingWatchBolus ? WatchLoanBolusProgress.checkingLabel
+                : isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
 
             HStack {
                 Image(systemName: watchBolus != nil ? "applewatch" : "cross.vial.fill")

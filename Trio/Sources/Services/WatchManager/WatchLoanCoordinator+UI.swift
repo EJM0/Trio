@@ -24,13 +24,13 @@ extension WatchLoanCoordinator {
         return hold.end
     }
 
-    /// The watch's running manual bolus in this loan, counted on since its last report, until it reports the end or the
-    /// bolus should be over.
+    /// The watch's running manual bolus in this loan, counted by the clock, until the watch reports the end or that
+    /// report is `WatchLoanBolusProgress.endReportGrace` late.
     func runningWatchBolus(now: Date) -> WatchLoanBolusProgress? {
         guard case let .lent(epoch) = state, let report = watchBolus, report.epoch == epoch,
               let progress = report.progress, now < progress.shownUntil
         else { return nil }
-        return progress.countedOn(from: report.sentAt, to: now)
+        return progress.estimated(at: now)
     }
 
     /// The watch's latest loop and pump readings in this loan.

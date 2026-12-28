@@ -474,17 +474,19 @@ extension Home.RootView {
         let watchBolus = state.bolusProgress == nil ? state.watchBolus : nil
         if let bolusTotal = watchBolus?.units ?? state.lastPumpBolus?.bolus?.amount?.decimalValue {
             let bolusFraction = progress * bolusTotal
-            let bolusString =
-                (bolusProgressFormatter.string(from: bolusFraction as NSNumber) ?? "0")
-                    + String(localized: " of ", comment: "Bolus string partial message: 'x U of y U' in home view")
-                    + bolusTotal.formatted(.insulin)
-                    + String(localized: " U", comment: "Insulin unit")
+            let isCheckingWatchBolus = watchBolus?.awaitsEnd == true
+            let bolusGiven: String = (bolusProgressFormatter.string(from: bolusFraction as NSNumber) ?? "0")
+                + String(localized: " of ", comment: "Bolus string partial message: 'x U of y U' in home view")
+            let bolusAmount: String = bolusTotal.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
+            // no "x of x U" while checking: that would say it was given
+            let bolusString: String = isCheckingWatchBolus ? bolusAmount : bolusGiven + bolusAmount
             let isBolusing = watchBolus != nil || state.bolusStatus == .inProgress
-            let bolusLabel = watchBolus != nil && state.isStoppingWatchBolus
+            let bolusLabel: String = watchBolus != nil && state.isStoppingWatchBolus
                 ? String(
                     localized: "Your watch is stopping the bolus…",
                     comment: "Home bolus bar while Apple Watch cancels a bolus"
                 )
+                : isCheckingWatchBolus ? WatchLoanBolusProgress.checkingLabel
                 : isBolusing ? String(localized: "Bolusing") : String(localized: "Initiating…")
 
             HStack {

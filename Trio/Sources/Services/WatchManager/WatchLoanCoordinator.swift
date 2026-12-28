@@ -357,21 +357,19 @@ actor WatchLoanCoordinator {
     }
 
     /// From a live report or a record batch, whichever is newer. A batch's clock drops sub-seconds, so within one second
-    /// the end wins, and otherwise the further progress.
+    /// the end wins.
     private func noteWatchBolus(_ progress: WatchLoanBolusProgress?, epoch: Int64, sentAt: Date) {
         guard case let .lent(current) = state, current == epoch else { return }
         if let last = watchBolus, last.epoch == epoch {
             let (new, old) = (sentAt.timeIntervalSince1970.rounded(.down), last.sentAt.timeIntervalSince1970.rounded(.down))
             guard new >= old else { return }
-            if new == old, let progress {
-                guard let shown = last.progress, progress.delivered >= shown.delivered else { return }
-            }
+            if new == old, progress != nil, last.progress == nil { return }
         }
         watchBolus = (progress, epoch, sentAt)
         announceWatchBolus()
         watchBolusCount?.cancel()
         guard progress != nil else { return }
-        // no report while the watch app sleeps: the screens count on, in the pod's steps of 2 s
+        // the watch reports only the end: until then the screens count by the clock, in the pod's steps of 2 s
         watchBolusCount = Task { [weak self] in
             repeat {
                 try? await Task.sleep(for: .seconds(2))
