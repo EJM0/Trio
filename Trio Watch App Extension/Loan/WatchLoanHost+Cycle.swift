@@ -482,13 +482,13 @@ extension WatchLoanHost {
             switch kind {
             case let .tempBasal(rate, minutes):
                 try await pump.enactTempBasal(
-                    decisionId: nil,
+                    doseId: pending.id,
                     unitsPerHour: rate.nearestDouble,
                     for: TimeInterval(minutes * 60)
                 )
             case let .bolus(units, automatic):
                 try await pump.enactBolus(
-                    decisionId: nil,
+                    doseId: pending.id,
                     units: units.nearestDouble,
                     activationType: automatic ? .automatic : .manualRecommendationAccepted
                 )
@@ -542,14 +542,14 @@ extension WatchLoanHost {
     }
 
     /// Settles commands left from earlier wakes: by the kit, by the odometer, or booked as delivered. The kit's own
-    /// dose records arrive on its delegate queue, so that queue is drained first.
+    /// dose records arrive through its delegate, so those calls are waited for first.
     func resolveIntents() async {
         guard !intents.isEmpty, let pump else { return }
-        await drainDelegateQueue(of: pump)
+        await pump.delegateCallsFinished()
         let uncertain = pump.status.deliveryIsUncertain
         if !uncertain, intents.contains(where: { $0.deliveredBefore != nil }) {
             _ = await pump.refreshDeliveredUnits()
-            await drainDelegateQueue(of: pump)
+            await pump.delegateCallsFinished()
         }
         var settled = Set<UUID>()
         for pending in intents {
@@ -581,14 +581,6 @@ extension WatchLoanHost {
             }
         }
         if !settled.isEmpty { await settle(settled) }
-    }
-
-    /// Returns once every callback the kit queued before now has run.
-    private func drainDelegateQueue(of pump: LoanPump) async {
-        guard let queue = pump.delegateQueue else { return }
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            queue.async { done.resume() }
-        }
     }
 
     static func name(_ kind: WatchDoseIntent.Kind) -> String {

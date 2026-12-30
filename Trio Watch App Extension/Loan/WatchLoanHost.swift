@@ -518,7 +518,7 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
             return
         }
         guard let snapshot, let raw = WatchLoanSnapshot.configuration(from: snapshot.pumpExport),
-              let configuration = SharedDeviceConfiguration(rawValue: raw)
+              let configuration = SharedPluginConfiguration(rawValue: raw)
         else {
             WatchLogger.shared.error(.loop, "Adopt failed: no pump export in the grant")
             followUps.append(.takeControlResult(succeeded: false))
@@ -565,7 +565,6 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     }
 
     private func install(_ manager: LoanPump) {
-        manager.delegateQueue = DispatchQueue(label: "org.nightscout.Trio.watch.pump")
         manager.pumpManagerDelegate = pumpDelegate
         // its heartbeat is a delayed connect, which watchOS fires minutes late; the CGM reading wakes the watch
         manager.setMustProvideBLEHeartbeat(false)

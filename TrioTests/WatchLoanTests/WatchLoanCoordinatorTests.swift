@@ -271,7 +271,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
                         title: "Bolus",
                         dose: DoseEntry(
                             type: .bolus, startDate: date, endDate: date.addingTimeInterval(dose.units * 40),
-                            value: dose.units, unit: .units, decisionId: nil, deliveredUnits: dose.units
+                            value: dose.units, unit: .units, doseId: nil, deliveredUnits: dose.units
                         )
                     )
                 },
@@ -1335,7 +1335,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         double.status.deliveryIsUncertain = true
         #expect(refusal() == .deliveryUncertain)
         double.status.bolusState = .inProgress(DoseEntry(
-            type: .bolus, startDate: now, endDate: now.addingTimeInterval(60), value: 1, unit: .units, decisionId: nil
+            type: .bolus, startDate: now, endDate: now.addingTimeInterval(60), value: 1, unit: .units, doseId: nil
         ))
         #expect(refusal() == .bolusRunning)
     }

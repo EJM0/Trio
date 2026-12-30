@@ -405,7 +405,7 @@ import WatchKit
         func manager(code: String?, localState: [String: Any]? = nil) throws -> any WatchReadableCGM {
             var state: [String: Any] = ["sensorID": "ABC123"]
             state["pairingCode"] = code
-            let shared = SharedDeviceConfiguration(managerIdentifier: "G7CGMManager", asOf: Date(), state: state)
+            let shared = SharedPluginConfiguration(managerIdentifier: "G7CGMManager", asOf: Date(), state: state)
             return try #require(watchCGMManager(adopting: shared, localState: localState))
         }
         let codeNeeded = String(localized: "Sensor code needed")

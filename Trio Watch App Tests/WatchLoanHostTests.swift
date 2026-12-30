@@ -1,6 +1,7 @@
 import Foundation
 import G6SensorKit
 import LoopKit
+import MedtrumKit
 import Testing
 @testable import Trio
 
@@ -253,7 +254,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         dosingMode: DosingMode = .closed
     ) throws -> WatchLoanSnapshot {
         let export = try PropertyListSerialization.data(
-            fromPropertyList: SharedDeviceConfiguration(managerIdentifier: "Double", asOf: now, state: ["pod": 1]).rawValue,
+            fromPropertyList: SharedPluginConfiguration(managerIdentifier: "Double", asOf: now, state: ["pod": 1]).rawValue,
             format: .binary,
             options: 0
         )
@@ -382,6 +383,28 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
 }
 
 @Suite("Watch loan host", .serialized) @MainActor struct WatchLoanHostTests {
+    @Test("The kits' state is saved off the main thread, also when they report from it") func kitStateSavedOffMain() async throws {
+        let fixture = LoanFixture()
+        let files = fixture.files
+        let delegate: PumpManagerDelegate = WatchLoanPumpDelegate(
+            files: files,
+            records: WatchLoanRecordStore(files: files),
+            now: Date.init
+        )
+        let medtrum = try #require(MedtrumPumpManager(rawState: [:]))
+        medtrum.pumpManagerDelegate = delegate
+        medtrum.stopSupersedingAnotherController()
+        for _ in 0 ..< 50 where !FileManager.default.fileExists(atPath: files.url(.pumpState).path) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(FileManager.default.fileExists(atPath: files.url(.pumpState).path))
+
+        let sensor = G6CGMManager(state: G6CGMManagerState(transmitterID: "8TEST1", isOnboarded: true))
+        let cgm: CGMManagerDelegate = WatchLoanCGM(files: files)
+        await cgm.cgmManagerDidUpdateState(sensor)
+        #expect(FileManager.default.fileExists(atPath: files.url(.cgmState).path))
+    }
+
     @Test("Every alert of a loan shows and sounds while Trio is open on the watch") func alertsInForeground() async throws {
         let notifier = FakeNotifier()
         let alerts = WatchLoanAlerts(notifier: notifier)
@@ -531,7 +554,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             let date = now.addingTimeInterval(Double(-index) * 600)
             let dose = DoseEntry(
                 type: .bolus, startDate: date, endDate: date, value: 0.35, unit: .units,
-                decisionId: UUID(), deliveredUnits: 0.35, automatic: true
+                doseId: UUID(), deliveredUnits: 0.35, automatic: true
             )
             return NewPumpEvent(date: date, dose: dose, raw: Data("event \(index)".utf8), title: "Bolus")
         }, replacePendingEvents: false, at: now)
@@ -1089,7 +1112,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
             endDate: intent.createdAt.addingTimeInterval(42),
             value: 1,
             unit: .units,
-            decisionId: nil,
+            doseId: nil,
             deliveredUnits: 1,
             automatic: false
         )
@@ -1471,7 +1494,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         let pump = try #require(world.pump)
         pump.bolusState = .inProgress(DoseEntry(
             type: .bolus, startDate: world.clock, endDate: world.clock, value: 0.3, unit: .units,
-            decisionId: nil, deliveredUnits: 0.3, automatic: true
+            doseId: nil, deliveredUnits: 0.3, automatic: true
         ))
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { pump.bolusState = .noBolus }
         await world.host.receive(try world.phoneRequest(.bolus(units: 0.5, carbs: 0)))
@@ -1484,7 +1507,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     private func missedBolus(endedAgo: TimeInterval, at now: Date) -> PumpManagerStatus.BolusState {
         .inProgress(DoseEntry(
             type: .bolus, startDate: now.addingTimeInterval(-endedAgo - 80), endDate: now.addingTimeInterval(-endedAgo),
-            value: 2, unit: .units, decisionId: nil, deliveredUnits: nil, automatic: false, isMutable: true
+            value: 2, unit: .units, doseId: nil, deliveredUnits: nil, automatic: false, isMutable: true
         ))
     }
 
@@ -2035,7 +2058,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
     }
 
     @Test("A grant for a kit the watch doesn't have is refused") func unknownKit() {
-        let export = SharedDeviceConfiguration(managerIdentifier: "Unknown", asOf: Date(), state: [:])
+        let export = SharedPluginConfiguration(managerIdentifier: "Unknown", asOf: Date(), state: [:])
         #expect(LoanPumpFactory.kits.adopt(export, nil) == nil)
     }
 }

@@ -102,7 +102,7 @@ final class WatchLoanRecordStore {
                 endDate: intent.createdAt,
                 value: value,
                 unit: .units,
-                decisionId: nil,
+                doseId: nil,
                 deliveredUnits: value,
                 automatic: automatic
             )
@@ -113,7 +113,7 @@ final class WatchLoanRecordStore {
                 endDate: intent.createdAt.addingTimeInterval(TimeInterval(minutes * 60)),
                 value: Double(truncating: rate as NSNumber),
                 unit: .unitsPerHour,
-                decisionId: nil,
+                doseId: nil,
                 automatic: true
             )
         case .resume,
