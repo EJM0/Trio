@@ -1,6 +1,6 @@
-import Charts
 import CoreData
 import Foundation
+import MetalCharts
 import SwiftUI
 
 struct ForecastChart: View {
@@ -277,7 +277,7 @@ struct ForecastChart: View {
                 .foregroundStyle(Color.primary)
             }
         }
-        .chartOverlay { proxy in
+        .metalChartOverlay { proxy in
             GeometryReader { geometry in
                 Rectangle()
                     .fill(.clear)
@@ -285,13 +285,13 @@ struct ForecastChart: View {
                     .gesture(inspectGesture(proxy: proxy, geometry: geometry))
             }
         }
-        .chartXAxis { forecastChartXAxis }
-        .chartXScale(domain: startMarker ... endMarker)
-        .chartYAxis { forecastChartYAxis }
-        .chartYScale(domain: state.units == .mgdL ? 0 ... maxGlucoseMgDl : 0.asMmolL ... maxGlucoseMgDl.asMmolL)
+        .metalChartXAxis { forecastChartXAxis }
+        .metalChartXScale(domain: startMarker ... endMarker)
+        .metalChartYAxis { forecastChartYAxis }
+        .metalChartYScale(domain: state.units == .mgdL ? 0 ... maxGlucoseMgDl : 0.asMmolL ... maxGlucoseMgDl.asMmolL)
         // hidden, not left out: the style scale below would add a legend otherwise
-        .chartLegend(.hidden)
-        .chartForegroundStyleScale([
+        .metalChartLegend(.hidden)
+        .metalChartForegroundStyleScale([
             "iob": Color.insulin,
             "uam": Color.uam,
             "zt": Color.zt,
@@ -327,8 +327,7 @@ struct ForecastChart: View {
     }
 
     private func drawGlucose() -> some ChartContent {
-        // Readings older than the x-axis window would otherwise draw past the plot's left edge, over the card.
-        ForEach(state.glucoseFromPersistence.filter { ($0.date ?? .distantPast) >= startMarker }) { item in
+        ForEach(state.glucoseFromPersistence) { item in
             let glucoseToDisplay = state.units == .mgdL ? Decimal(item.glucose) : Decimal(item.glucose).asMmolL
             let targetGlucose = (state.determination.first?.currentTarget ?? state.currentBGTarget as NSDecimalNumber) as Decimal
 
@@ -345,24 +344,20 @@ struct ForecastChart: View {
                 glucoseColorScheme: state.glucoseColorScheme
             )
 
-            PointMark(
+            let point = PointMark(
                 x: .value("Time", item.date ?? Date(), unit: .second),
                 y: .value("Value", glucoseToDisplay)
             )
-            .foregroundStyle(pointMarkColor)
-            .symbol {
-                if item.isManual {
+            if item.isManual {
+                point.symbol {
                     Image(systemName: "drop.fill")
                         .font(.caption2)
                         .symbolRenderingMode(.monochrome)
                         .bold()
                         .foregroundStyle(.red)
-                } else {
-                    Image(systemName: "circle.fill")
-                        .font(.system(size: 4))
-                        .bold()
-                        .foregroundStyle(pointMarkColor)
                 }
+            } else {
+                point.symbolSize(20).foregroundStyle(pointMarkColor)
             }
 
             if state.isSmoothingEnabled, let smoothedGlucose = item.smoothedGlucose, smoothedGlucose != 0 {
@@ -386,19 +381,17 @@ struct ForecastChart: View {
     }
 
     private func drawForecastsCone() -> some ChartContent {
-        let top = NSDecimalNumber(decimal: maxGlucoseMgDl).intValue
         // Charts runs the closure after this returns, when state may already hold shorter forecasts
         let minForecast = state.minForecast
         let maxForecast = state.maxForecast
         let count = min(minForecast.count, maxForecast.count)
 
         return ForEach(0 ..< count, id: \.self) { index in
-            // capped at the chart's top, so the cone can't reach over the pills
-            let lower = min(minForecast[index], top)
-            let upper = min(maxForecast[index], top)
+            let lower = minForecast[index]
+            let upper = maxForecast[index]
             // a band of 2 mg/dL where min and max agree, so the cone stays visible
             let yMin = Decimal(lower == upper ? lower - 1 : lower)
-            let yMax = Decimal(lower == upper ? min(upper + 1, top) : upper)
+            let yMax = Decimal(lower == upper ? upper + 1 : upper)
             let xValue = timeForIndex(Int32(index))
 
             AreaMark(
@@ -407,7 +400,7 @@ struct ForecastChart: View {
                 yEnd: .value("Max Value", state.units == .mgdL ? yMax : yMax.asMmolL)
             )
             .foregroundStyle(Color.blue.opacity(0.5))
-            // monotone rather than catmullRom: no overshoot past the capped top
+            // monotone rather than catmullRom: no overshoot past the forecast
             .interpolationMethod(.monotone)
         }
     }
@@ -415,58 +408,27 @@ struct ForecastChart: View {
     private struct ForecastPoint: Identifiable {
         let id: String
         let type: String
-        let series: String
         let date: Date
         let value: Decimal
     }
 
-    /// The first 3 hours of each forecast, cut at the chart's top: a line that leaves the chart ends
-    /// exactly at the edge and, if it comes back, starts again there as a new series.
+    /// The first 3 hours of each forecast.
     private var forecastPoints: [ForecastPoint] {
         let predictions = state.predictionsForChart
-        let top = NSDecimalNumber(decimal: maxGlucoseMgDl).doubleValue
-        let now = Date()
         let forecasts = [
             ("iob", predictions?.iob),
             ("zt", predictions?.zt),
             ("cob", predictions?.cob),
             ("uam", predictions?.uam)
         ]
-
-        return forecasts.flatMap { forecast -> [ForecastPoint] in
-            let (type, forecastValues) = forecast
-            let values = (forecastValues ?? []).prefix(36).map { Double($0) }
-            var runs: [[(step: Double, value: Double)]] = []
-            var run: [(step: Double, value: Double)] = []
-
-            for (index, value) in values.enumerated() {
-                let previous = index > 0 ? values[index - 1] : nil
-                if value <= top {
-                    if let previous, previous > top, value < top {
-                        run.append((Double(index - 1) + (previous - top) / (previous - value), top))
-                    }
-                    run.append((Double(index), value))
-                } else if let previous, previous <= top {
-                    if previous < top {
-                        run.append((Double(index - 1) + (top - previous) / (value - previous), top))
-                    }
-                    runs.append(run)
-                    run = []
-                }
-            }
-            if !run.isEmpty { runs.append(run) }
-
-            return runs.enumerated().flatMap { runIndex, points in
-                points.enumerated().map { pointIndex, point in
-                    let mgdl = Decimal(point.value)
-                    return ForecastPoint(
-                        id: "\(type)-\(runIndex)-\(pointIndex)",
-                        type: type,
-                        series: "\(type)-\(runIndex)",
-                        date: now.addingTimeInterval(point.step * 300),
-                        value: state.units == .mgdL ? mgdl : mgdl.asMmolL
-                    )
-                }
+        return forecasts.flatMap { type, values in
+            (values ?? []).prefix(36).enumerated().map { index, value in
+                ForecastPoint(
+                    id: "\(type)-\(index)",
+                    type: type,
+                    date: timeForIndex(Int32(index)),
+                    value: state.units == .mgdL ? Decimal(value) : Decimal(value).asMmolL
+                )
             }
         }
     }
@@ -475,8 +437,7 @@ struct ForecastChart: View {
         ForEach(forecastPoints) { point in
             LineMark(
                 x: .value("Time", point.date),
-                y: .value("Value", point.value),
-                series: .value("Series", point.series)
+                y: .value("Value", point.value)
             )
             .foregroundStyle(by: .value("Prediction Type", point.type))
         }

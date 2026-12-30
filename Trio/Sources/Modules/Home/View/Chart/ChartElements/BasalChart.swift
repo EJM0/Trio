@@ -1,5 +1,5 @@
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 
 struct BasalProfile: Hashable {
@@ -24,19 +24,16 @@ struct PreparedTempBasal: Equatable {
 
 extension MainChartCanvas {
     var basalChart: some View {
-        VStack {
-            Chart {
-                drawCurrentTimeMarker()
-                drawTempBasals()
-                drawBasalProfile()
-                drawSuspensions()
-            }
-            .frame(width: canvasWidth, height: basalHeight)
-            .chartXScale(domain: windowStart ... windowEnd)
-            .chartXAxis { mainChartXAxis } // grid lines only; hour labels render once, on the bottom pane
-            .chartYAxis(.hidden)
-            .chartYScale(domain: 0 ... basalDomainMax)
+        Chart {
+            drawCurrentTimeMarker()
+            drawTempBasals()
+            drawBasalProfile()
+            drawSuspensions()
         }
+        .frame(height: basalHeight)
+        .metalChartXAxis { mainChartXAxis } // grid lines only; hour labels render once, under the bottom pane
+        .metalChartYAxis(.hidden)
+        .metalChartYScale(domain: 0 ... basalDomainMax)
     }
 
     /// Upper bound of the basal chart's y-domain. The bars hang from the top of the plot
@@ -60,8 +57,6 @@ extension MainChartCanvas {
 
 extension MainChartCanvas {
     func drawTempBasals() -> some ChartContent {
-        // only bars overlapping the render window; the rest clip invisibly but still cost layout
-        let visible = preparedTempBasals.filter { $0.end >= windowStart && $0.start <= windowEnd }
         // Top-anchored y is `domainMax - rate`; the bars hang from the plot's top.
         let domainMax = basalDomainMax
         // One stroked outline per contiguous run, rather than one for the whole strip. Left as a
@@ -73,8 +68,7 @@ extension MainChartCanvas {
         // than in seconds: bars can sit seconds apart and still land on the same pixel column, and
         // splitting those left each side closing on the baseline — a stroke up and straight back
         // down, reading as a seam between two bars that belong together.
-        let secondsPerPoint = windowEnd.timeIntervalSince(windowStart) / Double(max(canvasWidth, 1))
-        return ForEach(contiguousBasalRuns(visible, minimumGap: secondsPerPoint * Self.visibleGapPoints)) { run in
+        return ForEach(contiguousBasalRuns(preparedTempBasals, minimumGap: visibleGapSeconds)) { run in
             ForEach(run.bars, id: \.start) { basal in
                 let y = domainMax - basal.rate
                 RectangleMark(
@@ -110,10 +104,6 @@ extension MainChartCanvas {
             }
         }
     }
-
-    /// How wide a gap has to be, in points, before it breaks the outline. Below one point there
-    /// is no column left to draw the break in, and the bars either side are touching on screen.
-    static var visibleGapPoints: Double { 1 }
 
     /// One point of a run's stroked outline.
     struct BasalOutlinePoint: Identifiable {
@@ -191,9 +181,8 @@ extension MainChartCanvas {
 
     func drawBasalProfile() -> some ChartContent {
         /// dashed profile line
-        let visible = basalProfiles.filter { ($0.endDate ?? state.endMarker) >= windowStart && $0.startDate <= windowEnd }
         let domainMax = basalDomainMax
-        return ForEach(visible, id: \.self) { profile in
+        return ForEach(basalProfiles, id: \.self) { profile in
             let y = domainMax - profile.amount
             LineMark(
                 x: .value("Start Date", profile.startDate),
@@ -235,9 +224,8 @@ extension MainChartCanvas {
     }
 
     func drawSuspensions() -> some ChartContent {
-        let visible = suspensionIntervals().filter { $0.end >= windowStart && $0.start <= windowEnd }
         let domainMax = basalDomainMax
-        return ForEach(visible, id: \.start) { interval in
+        return ForEach(suspensionIntervals(), id: \.start) { interval in
             RectangleMark(
                 xStart: .value("start", interval.start),
                 xEnd: .value("end", interval.end),
@@ -451,9 +439,6 @@ extension MainChartCanvas {
             }
 
             await MainActor.run {
-                // Once only: the shell holds a freshly built canvas out of sight until this is set,
-                // so its profile line is there by the time it is swapped in.
-                if !basalsReady { basalsReady = true }
                 // Reassigning an identical value would invalidate the body and re-enter this method.
                 guard basals != basalProfiles else { return }
 

@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftDate
 import SwiftUI
 import Swinject

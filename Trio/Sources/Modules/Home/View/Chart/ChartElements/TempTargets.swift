@@ -1,6 +1,6 @@
-import Charts
 import CoreData
 import Foundation
+import MetalCharts
 import SwiftUI
 
 struct TempTargetView: ChartContent {

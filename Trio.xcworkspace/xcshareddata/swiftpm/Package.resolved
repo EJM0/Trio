@@ -1,5 +1,5 @@
 {
-  "originHash" : "0f1125b2273e652b53d0a712274a52af5f028a483dfbbe819d2273cfe9d18159",
+  "originHash" : "29f0752a51258c31421cf40c1c723234e786fab043ae9eedfa33472a333059aa",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -152,6 +152,15 @@
       "state" : {
         "revision" : "a0bc79961d7be727d258d33d5a6b2f1023270ba1",
         "version" : "1.22.5"
+      }
+    },
+    {
+      "identity" : "metalcharts",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/EJM0/MetalCharts",
+      "state" : {
+        "revision" : "85cb84b9de150ca67eb2502f32c8950637c85b3a",
+        "version" : "0.2.1"
       }
     },
     {

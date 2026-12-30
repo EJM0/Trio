@@ -1,6 +1,6 @@
-import Charts
 import CoreData
 import Foundation
+import MetalCharts
 import SwiftUI
 
 /// Shared triangle for the treatment markers: boluses point down at the glucose curve from
@@ -92,7 +92,7 @@ enum MainChartHelper {
     }
 
     /// The slice of a date-sorted array covering `start ... end`, found by binary search
-    /// rather than a full scan. These run on every canvas layout, over arrays holding the
+    /// rather than a full scan. These run on every frame of a pan, over arrays holding the
     /// whole 72 h history, so the scan is the one part of the cost that grows with how much
     /// data is loaded rather than with how much is on screen.
     ///
@@ -167,65 +167,9 @@ enum MainChartHelper {
         /// fraction from the trailing edge (0.55 makes the crossover land at ~6 h, so the
         /// forecast-anchored framing at 6 h and wider is unchanged; below it, `now` stays on-screen).
         static let followForecastPeekFraction: CGFloat = 0.55
-        /// Render window extends this many visible-windows beyond each visible edge.
-        /// With `renderWindowMarginFactor` at 0.5, this is what sets how far you can pan
-        /// before the window re-anchors and the whole canvas re-lays: 3.0 buys ~2.5
-        /// visible-windows of panning per re-layout (1.5 bought exactly one).
-        static let renderWindowPadFactor = 3.0
-        /// The same while a zoom gesture is live.
-        ///
-        /// The full pad above exists to buy panning headroom between re-layouts — but every
-        /// viewport in the window is data that each zoom commit has to lay out again, and a
-        /// fast zoom-out commits several times a second with a window that grows at each step.
-        /// Mid-zoom nobody is panning, so the window is cut to what the gesture itself can
-        /// expose: the live stretch is capped at `pinchCommitDriftCeiling`, and with the pinch
-        /// anchored at a viewport edge all of that lands on one side of it — so a pad of
-        /// `ceiling - 1` covers the worst case exactly. The full pad is restored by the commit
-        /// that ends the gesture.
-        static let renderWindowPadFactorDuringZoom = 1.0
-        /// Re-anchor when the visible edge gets within this fraction of a
-        /// visible-window of the render window's edge.
-        static let renderWindowMarginFactor = 0.5
-        /// How long a re-laid canvas is drawn out of sight before it replaces the one on screen.
-        ///
-        /// Swift Charts delivers a re-laid canvas one to three frames after the change that asked
-        /// for it, while its position and the shell's overlays move at once. Shown straight away,
-        /// the old contents sit at the new position for those frames, which is the flash a zoom
-        /// used to make. Drawn hidden for longer than that and only then swapped in, the swap is
-        /// between two canvases showing the same picture.
-        static let canvasSwapDelay: TimeInterval = 0.12
-        /// The same when the canvas on screen no longer covers the visible window (a fast fling,
-        /// a zoom out past its edge): the bare edge is showing already, so it waits less.
-        static let canvasSwapDelayUncovered: TimeInterval = 0.05
-        /// Geometric grid for pinch commits (~4 % per step). Every committed zoom step
-        /// re-lays the full-width canvas, so this bounds a halving of the visible window
-        /// to roughly 18 re-layouts instead of hundreds.
-        static let zoomStepRatio: Double = 1.04
-        /// Live pinch previews as a transform; once the stretch drifts past this ratio a
-        /// crisp re-layout is committed mid-gesture, so the distortion stays bounded.
-        ///
-        /// Asymmetric, because the two directions do not look alike: zooming *in* magnifies
-        /// the laid-out canvas, so the stretch is plainly visible and wants committing early,
-        /// while zooming *out* shrinks it, which hides the resampling almost entirely. Letting
-        /// the outward stretch run further is most of what makes a fast zoom-out — the
-        /// expensive direction, since each re-layout covers more data — stop stalling.
-        static let pinchCommitScaleDriftIn: Double = 1.2
-        static let pinchCommitScaleDriftOut: Double = 1.6
-        /// Floor on the gap between two mid-gesture commits. Each one re-lays the whole canvas
-        /// synchronously, so without a floor a fast pinch fires them back to back — a dozen or
-        /// more across a 1 h -> 24 h sweep — and the gesture visibly lags the fingers. Rate-limited
-        /// instead, the stretch (pure GPU) carries the motion and the layout catches up several
-        /// times a second; the gesture's end always commits, so the resting state is crisp.
-        static let pinchCommitMinInterval: TimeInterval = 0.12
-        /// Stretch at which the rate limit gives way and a commit happens regardless.
-        ///
-        /// The preview has only the laid-out canvas to stretch, so a zoom-out that outruns
-        /// what the render window covers would start showing its bare edges — and a fast
-        /// gesture covers a lot of ground inside one `pinchCommitMinInterval`. Paired with
-        /// `renderWindowPadFactorDuringZoom`, which has to satisfy `pad >= ceiling - 1`: the
-        /// pinch anchor can sit at a viewport edge, in which case the whole stretch is exposed
-        /// on one side of it. Change one and the other has to follow.
-        static let pinchCommitDriftCeiling: Double = 2.0
+        /// How far (pt) the panes reach past both sides of the viewport. A mark is dropped once its centre leaves the plot, so
+        /// this is what lets a marker and its label slide off screen whole.
+        static let chartOverscan: CGFloat = 60
         /// How far (pt) a one-finger touch may travel and still count as a stationary
         /// press-to-inspect; beyond this the touch becomes a pan.
         static let inspectMovementTolerance: CGFloat = 10
@@ -233,8 +177,7 @@ enum MainChartHelper {
         /// the chart auto-pan to reveal more data; pan speed scales with edge depth.
         static let edgePanZoneWidth: CGFloat = 44
         /// How long (s) a one-finger touch must rest before the inspect readout appears.
-        /// Without this, every drag briefly triggered inspect on touch-down — and each
-        /// selection change re-lays the canvas, stalling the pan as it starts.
+        /// Without this, every drag briefly triggered inspect on touch-down.
         static let inspectHoldDelay: TimeInterval = 0.25
         /// Vertical travel (pt) of a double-tap-and-drag that halves or doubles the visible
         /// window *at the tightest zoom* — the slow end of the gesture.
@@ -377,12 +320,7 @@ enum MainChartHelper {
 
     /// Granularity of the peak picker, banded rather than continuous.
     ///
-    /// It used to be `visibleHours / 4`, a continuous function of a value that moves on the
-    /// 4 % pinch-commit grid — so one pinch re-derived the whole peak set several times over,
-    /// each run mutating `glucosePeaks` and invalidating the canvas a second time on top of
-    /// the zoom's own re-layout. The bands return exactly what the old formula did at the top
-    /// of each one, so the peaks a given zoom shows are unchanged; they simply stop being
-    /// recomputed between boundaries — which also stops the labels reshuffling mid-gesture.
+    /// Each run is a pass over the whole history, and labels that reshuffle during a pinch are hard to follow.
     static func peakWindowHours(visibleHours: Double) -> Double {
         if visibleHours <= 2 { return 0.5 }
         if visibleHours <= 6 { return 1.5 }
@@ -394,14 +332,12 @@ enum MainChartHelper {
     /// (multiples of the stride counted from midnight, DST-safe via `Calendar`), unlike
     /// `.stride(by: .hour, count:)`, which anchors its sequence to the domain start.
     ///
-    /// Shared by the canvas panes (which draw the grid lines) and the shell's x-axis
-    /// overlay (which draws the labels), so labels always land on their own grid lines.
+    /// Shared by the panes, which draw the grid lines, and the x-axis strip, which draws the labels.
     static func hourAxisMarks(
         over range: ClosedRange<Date>,
         calendar: Calendar,
-        visibleSeconds: TimeInterval
+        strideHours: Int
     ) -> [Date] {
-        let strideHours = xAxisStrideHours(visibleSeconds: visibleSeconds)
         var components = calendar.dateComponents([.year, .month, .day, .hour], from: range.lowerBound)
         let hour = components.hour ?? 0
         components.hour = hour - hour % strideHours
@@ -421,7 +357,7 @@ enum MainChartHelper {
     /// Whether a bolus carries its dose label. Pure comparison — no scanning, no Core Data
     /// access beyond the mark's own amount.
     ///
-    /// Shared, because `PeakLabelsOverlay` has to reserve exactly the footprint `TreatmentOverlay`
+    /// Shared, because `PeakLabelsOverlay` has to reserve exactly the footprint `TreatmentsView`
     /// draws: a labelled bolus is taller than an unlabelled one, and a peak label that
     /// assumes the wrong one either overlaps the dose or is shoved away from nothing.
     static func showsBolusLabel(
@@ -481,13 +417,9 @@ enum MainChartHelper {
 
 extension MainChartCanvas {
     func drawCurrentTimeMarker() -> some ChartContent {
-        RuleMark(
-            x: .value(
-                "",
-                Date(timeIntervalSince1970: TimeInterval(NSDate().timeIntervalSince1970)),
-                unit: .second
-            )
-        ).lineStyle(.init(lineWidth: 2, dash: [3])).foregroundStyle(Color(.systemGray2))
+        // `timerDate` keeps the panes' markers moving, and together
+        RuleMark(x: .value("", max(state.timerDate, Date()), unit: .second))
+            .lineStyle(.init(lineWidth: 2, dash: [3])).foregroundStyle(Color(.systemGray2))
     }
 
     /// High and low threshold lines. Horizontal rules span the whole x-domain, so they stay
@@ -524,20 +456,14 @@ extension MainChartCanvas {
         }
     }
 
-    /// Mark dates for the rendered window, at the current zoom's hour stride.
-    var hourAxisMarks: [Date] {
-        MainChartHelper.hourAxisMarks(
-            over: windowStart ... windowEnd,
-            calendar: calendar,
-            visibleSeconds: visibleSeconds
-        )
-    }
-
-    /// Grid lines only — for every pane. The hour labels are no longer an axis component
-    /// at all: they are drawn by the shell (`MainChartView.xAxisOverlay`), which can swap
-    /// them for the scrub's own time label without re-laying the canvas out.
+    /// Grid lines only, for every pane. The hour labels are drawn under the panes (`MainChartView.xAxisStrip`), where
+    /// they make way for the scrub's own time.
     var mainChartXAxis: some AxisContent {
-        AxisMarks(values: hourAxisMarks) { _ in
+        AxisMarks(values: MainChartHelper.hourAxisMarks(
+            over: state.startMarker ... max(state.startMarker, state.endMarker),
+            calendar: calendar,
+            strideHours: strideHours
+        )) { _ in
             if displayXgridLines {
                 AxisGridLine(stroke: .init(lineWidth: 0.5, dash: [2, 3]))
             } else {

@@ -4,8 +4,8 @@
 //
 //  Created by Cengiz Deniz on 17.10.24.
 //
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 import WidgetKit
 
@@ -112,16 +112,16 @@ struct LiveActivityChartView: View {
 
             drawChart(yAxisRuleMarkMin: yAxisRuleMarkMin, yAxisRuleMarkMax: yAxisRuleMarkMax)
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing) { _ in
                 AxisGridLine(stroke: .init(lineWidth: 0.65, dash: [2, 3]))
                     .foregroundStyle(Color.white.opacity(colorScheme == .light ? 1 : 0.5))
                 AxisValueLabel().foregroundStyle(.primary).font(.footnote)
             }
         }
-        .chartYScale(domain: state.unit == "mg/dL" ? minValue ... maxValue : minValue.asMmolL ... maxValue.asMmolL)
-        .chartYAxis(.hidden)
-        .chartPlotStyle { plotContent in
+        .metalChartYScale(domain: state.unit == "mg/dL" ? minValue ... maxValue : minValue.asMmolL ... maxValue.asMmolL)
+        .metalChartYAxis(.hidden)
+        .metalChartPlotStyle { plotContent in
             plotContent
                 .background(
                     RoundedRectangle(cornerRadius: 12)
@@ -129,8 +129,8 @@ struct LiveActivityChartView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        .chartXScale(domain: startDate ... endDate)
-        .chartXAxis {
+        .metalChartXScale(domain: startDate ... endDate)
+        .metalChartXAxis {
             AxisMarks(position: .automatic) { _ in
                 AxisGridLine(stroke: .init(lineWidth: 0.65, dash: [2, 3]))
                     .foregroundStyle(Color.primary.opacity(colorScheme == .light ? 1 : 0.5))

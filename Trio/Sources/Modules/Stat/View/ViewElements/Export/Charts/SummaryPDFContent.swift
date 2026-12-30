@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 struct SummaryPDFContent: View {
@@ -238,10 +238,10 @@ struct SummaryPDFContent: View {
                 .lineStyle(StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
                 .foregroundStyle(Color.orange)
         }
-        .chartXScale(domain: 0 ... day)
-        .chartYScale(domain: Double(40).asUnit(units) ... maxValue.asUnit(units))
-        .chartXAxis { hourAxis(showsLabels: true) }
-        .chartYAxis {
+        .metalChartXScale(domain: 0 ... day)
+        .metalChartYScale(domain: Double(40).asUnit(units) ... maxValue.asUnit(units))
+        .metalChartXAxis { hourAxis(showsLabels: true) }
+        .metalChartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 5)) { value in
                 AxisGridLine()
                 AxisValueLabel {
@@ -287,10 +287,10 @@ struct SummaryPDFContent: View {
                     .lineStyle(StrokeStyle(lineWidth: 1.2))
             }
         }
-        .chartXScale(domain: 0 ... day)
-        .chartYScale(domain: 0 ... maxRate * 1.15)
-        .chartXAxis { hourAxis(showsLabels: false) }
-        .chartYAxis {
+        .metalChartXScale(domain: 0 ... day)
+        .metalChartYScale(domain: 0 ... maxRate * 1.15)
+        .metalChartXAxis { hourAxis(showsLabels: false) }
+        .metalChartYAxis {
             AxisMarks(position: .trailing, values: [0, maxRate]) { value in
                 AxisGridLine()
                 AxisValueLabel {
@@ -332,10 +332,10 @@ struct SummaryPDFContent: View {
             .font(.system(size: 7))
             .padding(.leading, 4)
         }
-        .chartXScale(domain: 0 ... day)
-        .chartYScale(domain: 0 ... maxBolus * 1.3)
-        .chartXAxis { hourAxis(showsLabels: true) }
-        .chartYAxis {
+        .metalChartXScale(domain: 0 ... day)
+        .metalChartYScale(domain: 0 ... maxBolus * 1.3)
+        .metalChartXAxis { hourAxis(showsLabels: true) }
+        .metalChartYAxis {
             AxisMarks(position: .trailing, values: [0, maxBolus]) { value in
                 AxisGridLine()
                 AxisValueLabel {

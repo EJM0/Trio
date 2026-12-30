@@ -116,41 +116,46 @@ import Testing
     }
 
     #if targetEnvironment(simulator)
-    @Test("Omnipod setup and removal keep the bolus increment in sync")
-    @MainActor func testOmnipodBolusIncrement() async throws {
-        // Own state file: other test containers load the shared one and would run with this pump
-        let pumpStateKey = "PumpManagerState-\(UUID().uuidString)"
-        let stateFile = PersistedProperty<LoopKit.PumpManager.RawValue>(key: pumpStateKey)
-        defer { try? FileManager.default.removeItem(at: stateFile.storageURL) }
-        try #require(UserDefaults.standard.legacyPumpManagerRawValue == nil)
+        @Test("Omnipod setup and removal keep the bolus increment in sync")
+        @MainActor func testOmnipodBolusIncrement() async throws {
+            // Own state file: other test containers load the shared one and would run with this pump
+            let pumpStateKey = "PumpManagerState-\(UUID().uuidString)"
+            let stateFile = PersistedProperty<LoopKit.PumpManager.RawValue>(key: pumpStateKey)
+            defer { try? FileManager.default.removeItem(at: stateFile.storageURL) }
+            try #require(UserDefaults.standard.legacyPumpManagerRawValue == nil)
 
-        let files = InMemoryFileStorage()
-        let key = OpenAPS.Settings.preferences
-        files.save(Preferences(), as: key)
-        let container = Container(defaultObjectScope: .container)
-        let assemblies: [Assembly] = [StorageAssembly(), ServiceAssembly(), APSAssembly(), TestAssembly(testContext: testContext)]
-        _ = Assembler(assemblies, container: container)
-        container.register(FileStorage.self) { _ in files }
-        container.register(TrioAlertManager.self) { _ in SpyAlertManager() }
-        let services = container.synchronize()
-        let settings = try #require(services.resolve(SettingsManager.self))
-        let devices = BaseDeviceDataManager(resolver: services, pumpStateKey: pumpStateKey)
+            let files = InMemoryFileStorage()
+            let key = OpenAPS.Settings.preferences
+            files.save(Preferences(), as: key)
+            let container = Container(defaultObjectScope: .container)
+            let assemblies: [Assembly] = [
+                StorageAssembly(),
+                ServiceAssembly(),
+                APSAssembly(),
+                TestAssembly(testContext: testContext)
+            ]
+            _ = Assembler(assemblies, container: container)
+            container.register(FileStorage.self) { _ in files }
+            container.register(TrioAlertManager.self) { _ in SpyAlertManager() }
+            let services = container.synchronize()
+            let settings = try #require(services.resolve(SettingsManager.self))
+            let devices = BaseDeviceDataManager(resolver: services, pumpStateKey: pumpStateKey)
 
-        func expectIncrement(_ value: Decimal, at location: SourceLocation = #_sourceLocation) {
-            #expect(settings.preferences.bolusIncrement == value, sourceLocation: location)
-            #expect(files.retrieve(key, as: Preferences.self)?.bolusIncrement == value, sourceLocation: location)
+            func expectIncrement(_ value: Decimal, at location: SourceLocation = #_sourceLocation) {
+                #expect(settings.preferences.bolusIncrement == value, sourceLocation: location)
+                #expect(files.retrieve(key, as: Preferences.self)?.bolusIncrement == value, sourceLocation: location)
+            }
+
+            let state = MockPumpManagerState(deliverableIncrements: .omnipod, insulinType: .lyumjev)
+            let pump = try #require(MockPumpManager(rawState: ["state": state.rawValue]))
+            expectIncrement(0.10)
+            devices.pumpManager = pump
+            expectIncrement(0.05)
+            settings.updateInsulinCurve(pump.status.insulinType)
+            expectIncrement(0.05)
+            await devices.pumpManagerWantsDeletion(pump)
+            expectIncrement(0.10)
         }
-
-        let state = MockPumpManagerState(deliverableIncrements: .omnipod, insulinType: .lyumjev)
-        let pump = try #require(MockPumpManager(rawState: ["state": state.rawValue]))
-        expectIncrement(0.10)
-        devices.pumpManager = pump
-        expectIncrement(0.05)
-        settings.updateInsulinCurve(pump.status.insulinType)
-        expectIncrement(0.05)
-        await devices.pumpManagerWantsDeletion(pump)
-        expectIncrement(0.10)
-    }
     #endif
 
     // MARK: - Mutable lifecycle

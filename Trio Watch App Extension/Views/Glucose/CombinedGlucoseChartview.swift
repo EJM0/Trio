@@ -1,5 +1,5 @@
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 
 /// A compact glucose page: a small glucose bubble on top with the reading's age and delta beside it, and a chart
@@ -338,17 +338,17 @@ struct MinimizedGlucoseChartView: View {
                     }
                 }
             }
-            .chartForegroundStyleScale([
+            .metalChartForegroundStyleScale([
                 "iob": Color.insulin,
                 "zt": Color.ZT,
                 "cob": Color.loopYellow,
                 "uam": Color.UAM
             ])
-            .chartLegend(.hidden)
-            .chartXAxis(.hidden)
-            .chartXScale(domain: xAxisDomain)
-            .chartYAxisLabel("\(timeWindow.rawValue) h", alignment: .topLeading)
-            .chartYAxis {
+            .metalChartLegend(.hidden)
+            .metalChartXAxis(.hidden)
+            .metalChartXScale(domain: xAxisDomain)
+            .metalChartYAxisLabel("\(timeWindow.rawValue) h", alignment: .topLeading)
+            .metalChartYAxis {
                 AxisMarks(position: .trailing, values: yAxisValues) { value in
                     AxisGridLine(stroke: .init(lineWidth: 0.65, dash: [2, 3]))
                         .foregroundStyle(Color.white.opacity(0.25))
@@ -362,7 +362,7 @@ struct MinimizedGlucoseChartView: View {
                     }
                 }
             }
-            .chartYScale(domain: yAxisDomain)
+            .metalChartYScale(domain: yAxisDomain)
             // `withAnimation` doesn't reach an `@AppStorage` write, so the chart animates itself —
             // on zoom and whenever new readings or a new forecast arrive.
             .animation(.easeInOut, value: timeWindow)

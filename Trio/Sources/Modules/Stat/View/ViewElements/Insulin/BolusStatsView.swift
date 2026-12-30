@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// A view that displays a bar chart for bolus insulin statistics.
@@ -168,12 +168,12 @@ struct BolusStatsView: View {
                 }
             }
         }
-        .chartForegroundStyleScale([
+        .metalChartForegroundStyleScale([
             "SMB": Color.blue,
             "Manual": Color.teal,
             "External": Color.purple
         ])
-        .chartLegend(position: .bottom, alignment: .leading, spacing: 12) {
+        .metalChartLegend(position: .bottom, alignment: .leading, spacing: 12) {
             let legendItems: [(String, Color)] = [
                 (String(localized: "SMB"), Color.blue),
                 (String(localized: "Manual"), Color.teal),
@@ -188,7 +188,7 @@ struct BolusStatsView: View {
                 }
             }
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing) { value in
                 if let amount = value.as(Double.self) {
                     AxisValueLabel {
@@ -200,12 +200,12 @@ struct BolusStatsView: View {
             }
         }
         .statsScrolling(selectedInterval, position: $scrollPosition, from: bolusStats.first?.date)
-        .chartXSelection(value: $selectedDate)
+        .metalChartXSelection(value: $selectedDate)
         // Keyed on whether a selection exists, not on which one: the popover and its
         // rule mark fade in and out, while a scrub between points leaves the marks alone.
         .animation(StatChartUtils.selectionAnimation, value: selectedDate == nil)
         .frame(height: 280)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Bolus insulin bar chart"))
     }
 }

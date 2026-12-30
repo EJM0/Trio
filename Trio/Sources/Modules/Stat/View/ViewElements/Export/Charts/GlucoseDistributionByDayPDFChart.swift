@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// Static version of `GlucoseDailyDistributionChart` for PDF export. Shows every day in
@@ -21,7 +21,7 @@ struct GlucoseDistributionByDayPDFChart: View {
                 barMark(x: day, y: day.veryHighPct, rangeName: "veryHigh")
             }
         }
-        .chartForegroundStyleScale([
+        .metalChartForegroundStyleScale([
             legend("veryLow"): .purple,
             legend("low"): .red,
             legend("inSmallRange"): .green,
@@ -29,15 +29,15 @@ struct GlucoseDistributionByDayPDFChart: View {
             legend("high"): .loopYellow,
             legend("veryHigh"): .orange
         ])
-        .chartYScale(domain: 0 ... 100)
-        .chartXAxis {
+        .metalChartYScale(domain: 0 ... 100)
+        .metalChartXAxis {
             AxisMarks(preset: .aligned, values: .stride(by: .day)) { value in
                 if let date = value.as(Date.self) {
                     StatChartUtils.axisMarkContent(for: date, selectedInterval: selectedInterval, font: .caption2)
                 }
             }
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing, values: [4, 25, 50, 75, 100]) { value in
                 if let percentage = value.as(Double.self) {
                     AxisValueLabel {
@@ -48,7 +48,7 @@ struct GlucoseDistributionByDayPDFChart: View {
                 }
             }
         }
-        .chartLegend(position: .bottom, spacing: 8)
+        .metalChartLegend(position: .bottom, spacing: 8)
         .frame(height: 260)
     }
 

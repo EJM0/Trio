@@ -1,5 +1,5 @@
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 import WatchKit
 
@@ -282,17 +282,17 @@ struct GlucoseChartView: View {
                         }
                     }
                 }
-                .chartForegroundStyleScale([
+                .metalChartForegroundStyleScale([
                     "iob": Color.insulin,
                     "zt": Color.ZT,
                     "cob": Color.loopYellow,
                     "uam": Color.UAM
                 ])
-                .chartLegend(.hidden)
-                .chartXAxis(.hidden)
-                .chartXScale(domain: xAxisDomain)
-                .chartYAxisLabel(isScrubbing ? "" : "\(timeWindow.rawValue) h", alignment: .topLeading)
-                .chartYAxis {
+                .metalChartLegend(.hidden)
+                .metalChartXAxis(.hidden)
+                .metalChartXScale(domain: xAxisDomain)
+                .metalChartYAxisLabel(isScrubbing ? "" : "\(timeWindow.rawValue) h", alignment: .topLeading)
+                .metalChartYAxis {
                     AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
                         AxisGridLine(stroke: .init(lineWidth: 0.65, dash: [2, 3]))
                             .foregroundStyle(Color.white.opacity(0.25))
@@ -306,10 +306,10 @@ struct GlucoseChartView: View {
                         }
                     }
                 }
-                .chartYScale(domain: yAxisDomain)
+                .metalChartYScale(domain: yAxisDomain)
                 // an @AppStorage write doesn't animate through withAnimation
                 .animation(.easeInOut, value: timeWindow)
-                .chartPlotStyle { plotContent in
+                .metalChartPlotStyle { plotContent in
                     plotContent
                         .background(
                             RoundedRectangle(cornerRadius: 12)

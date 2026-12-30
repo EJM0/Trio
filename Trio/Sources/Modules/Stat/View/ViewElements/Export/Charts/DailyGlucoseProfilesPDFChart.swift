@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 struct DailyGlucoseProfilesPDFChart: View {
@@ -131,11 +131,11 @@ struct DailyGlucoseProfilesPDFChart: View {
                 }
             }
         }
-        .chartXScale(domain: 0 ... 24 * 3600)
-        .chartYScale(domain: domain)
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(.hidden)
+        .metalChartXScale(domain: 0 ... 24 * 3600)
+        .metalChartYScale(domain: domain)
+        .metalChartXAxis(.hidden)
+        .metalChartYAxis(.hidden)
+        .metalChartLegend(.hidden)
         .padding(.horizontal, 2)
         .padding(.bottom, 2)
     }

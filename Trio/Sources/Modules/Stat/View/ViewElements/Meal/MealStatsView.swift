@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// A view that displays a bar chart for meal statistics.
@@ -148,12 +148,12 @@ struct MealStatsView: View {
                 }
             }
         }
-        .chartForegroundStyleScale([
+        .metalChartForegroundStyleScale([
             "Carbs": Color.orange,
             "Fat": Color.purple,
             "Protein": Color.blue
         ])
-        .chartLegend(position: .bottom, alignment: .leading, spacing: 12) {
+        .metalChartLegend(position: .bottom, alignment: .leading, spacing: 12) {
             let legendItems: [(String, Color)] = state.useFPUconversion ? [
                 (String(localized: "Carbs"), Color.orange),
                 (String(localized: "Fat"), Color.purple),
@@ -168,7 +168,7 @@ struct MealStatsView: View {
                 }
             }
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing) { value in
                 if let amount = value.as(Double.self) {
                     AxisValueLabel {
@@ -180,12 +180,12 @@ struct MealStatsView: View {
             }
         }
         .statsScrolling(selectedInterval, position: $scrollPosition, from: mealStats.first?.date)
-        .chartXSelection(value: $selectedDate)
+        .metalChartXSelection(value: $selectedDate)
         // Keyed on whether a selection exists, not on which one: the popover and its
         // rule mark fade in and out, while a scrub between points leaves the marks alone.
         .animation(StatChartUtils.selectionAnimation, value: selectedDate == nil)
         .frame(height: 250)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Meal macronutrients bar chart"))
     }
 }

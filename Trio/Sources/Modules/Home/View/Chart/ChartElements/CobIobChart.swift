@@ -1,5 +1,5 @@
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 
 extension MainChartCanvas {
@@ -13,31 +13,11 @@ extension MainChartCanvas {
                 drawCobProjection()
             }
         }
-        .chartLegend(.hidden)
-        // Full pane height: the time labels are no longer reserved out of this pane at
-        // all. The shell keeps them in a strip *below* the whole canvas, taken off the
-        // chart zone before the pane heights are split (`MainChartView.chartStackHeight`),
-        // so this pane's plot ends exactly where the strip begins.
-        .frame(width: canvasWidth, height: cobIobHeight)
-        .chartXScale(domain: windowStart ... windowEnd)
-        .chartXAxis { mainChartXAxis }
-        .chartYAxis { cobIobChartYAxis }
-        .chartYScale(domain: combinedYDomain())
-        // report the pane's true plot rect. The overlay (chart-sized, NOT plot-sized)
-        // resolves the plot anchor and rebases it into canvas coordinates for the shell's
-        // selection dots and for the top edge of the shell's x-axis strip.
-        .chartOverlay { proxy in
-            GeometryReader { geo in
-                if let plotAnchor = proxy.plotFrame {
-                    let chartFrame = geo.frame(in: .named(MainChartCanvas.coordinateSpaceName))
-                    let plotLocal = geo[plotAnchor]
-                    Color.clear.preference(
-                        key: CobIobPlotFrameKey.self,
-                        value: plotLocal.offsetBy(dx: chartFrame.minX, dy: chartFrame.minY)
-                    )
-                }
-            }
-        }
+        .metalChartLegend(.hidden)
+        .frame(height: cobIobHeight)
+        .metalChartXAxis { mainChartXAxis }
+        .metalChartYAxis { cobIobChartYAxis }
+        .metalChartYScale(domain: combinedYDomain())
     }
 
     func combinedYDomain() -> ClosedRange<Double> {
@@ -56,7 +36,7 @@ extension MainChartCanvas {
         // We sometimes get two determinations when editing carbs, one without the entry-to-be-edited and then another one after editing the entry.
         // We are fetching determinations in descending order, so the first one is the latter determination (with correct amounts), so keeping the first one encountered.
         var seenDates = Set<Date>()
-        let filteredDeterminations = windowedDeterminations.filter { item in
+        let filteredDeterminations = state.enactedAndNonEnactedDeterminations.filter { item in
             if let date = item.deliverAt {
                 if seenDates.contains(date) {
                     // Already seen this date – filter it out.
@@ -136,7 +116,7 @@ extension MainChartCanvas {
     func drawIobProjection() -> some ChartContent {
         let anchor = projectionAnchor
         let points = bridged(
-            state.iobProjection.filter { $0.date >= anchor && $0.date <= windowEnd },
+            state.iobProjection.filter { $0.date >= anchor && $0.date <= state.endMarker },
             anchor: anchor,
             anchorValue: state.enactedAndNonEnactedDeterminations.first?.iob?.doubleValue
         )
@@ -165,7 +145,7 @@ extension MainChartCanvas {
     func drawCobProjection() -> some ChartContent {
         let anchor = projectionAnchor
         let points = bridged(
-            state.cobProjection.filter { $0.date >= anchor && $0.date <= windowEnd },
+            state.cobProjection.filter { $0.date >= anchor && $0.date <= state.endMarker },
             anchor: anchor,
             anchorValue: state.enactedAndNonEnactedDeterminations.first.map { Double($0.cob) }
         )

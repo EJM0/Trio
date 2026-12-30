@@ -1,18 +1,12 @@
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 
 /// BG peak and nadir badges, with collision avoidance against the treatment markers and
 /// the glucose curve (`LabelPlacement.placeLabelCenter`).
 ///
-/// Drawn by the shell, for the same reason `TreatmentOverlay` is: inside the canvas these
-/// badges rode the live-pinch `scaleEffect`, an x-only transform, so their text and their
-/// rounded backgrounds stretched for the length of a gesture and snapped back at every
-/// zoom commit. Out here the pinch reaches only their coordinates, through the same
-/// mapping the markers they avoid are placed with.
-///
-/// Cheap to redraw per frame, unlike the treatment markers: a window holds tens of peaks,
-/// not hundreds of doses, and the obstacle search is already scoped to their neighbourhoods.
+/// Drawn in a `metalChartOverlay`: the collision avoidance works in points, so it needs where the chart puts things, which marks
+/// and annotations cannot ask for. Everything it computes is scoped to the peaks on screen.
 struct PeakLabelsOverlay: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -23,7 +17,7 @@ struct PeakLabelsOverlay: View {
     let insulinData: [PumpEventStored]
     let carbData: [CarbEntryStored]
     let fpuData: [CarbEntryStored]
-    /// Baseline the FPU dots sit on, in display units — the same one `TreatmentOverlay` pins
+    /// Baseline the FPU dots sit on, in display units — the same one `TreatmentsView` pins
     /// them to.
     let fpuBaseline: Decimal
     let units: GlucoseUnits
@@ -32,21 +26,12 @@ struct PeakLabelsOverlay: View {
     let glucoseColorScheme: GlucoseColorScheme
     let currentGlucoseTarget: Decimal
 
-    /// Time-to-x mapping for this frame, handed down by `ChartOverlayLayer` — already
-    /// interpolated, and already carrying the live-pinch stretch.
-    ///
-    /// This layer used to take the shell's `xPosition` *closure* instead, which is the one
-    /// form that cannot work: it captured `scrollPosition` at its final value, so the badges
-    /// snapped to the end of an animated scroll while every other layer glided there, despite
-    /// this view conforming to `Animatable`. A closure also cannot be run backwards, and this
-    /// layer needs the inverse — for what span of time is on screen, and for what a point of
-    /// placement distance is worth in chart time.
+    /// The visible window, the same one the chart has as its x domain.
     let viewport: ChartViewport
 
-    /// Value-to-pixel mapping for the glucose pane, so a badge and the marker it avoids can
-    /// never disagree about where either of them is.
+    /// The chart's own value-to-point mapping.
     let yPosition: (Decimal) -> CGFloat
-    /// Mirrors what `TreatmentOverlay` uses to decide whether a bolus carries its dose label, so
+    /// Mirrors what `TreatmentsView` uses to decide whether a bolus carries its dose label, so
     /// a marker's reserved footprint matches the one actually drawn.
     let bolusDisplayThreshold: BolusDisplayThreshold
     let smbBolusDisplayCutoff: Decimal?
@@ -88,12 +73,8 @@ struct PeakLabelsOverlay: View {
 
     /// Peaks that could put a badge on screen — its own position plus the furthest the
     /// placement may carry it. Everything else is culled before any work is done on it.
-    ///
-    /// The reach is a placement distance, so it is measured in points and converted by the
-    /// viewport — which follows the live-pinch stretch, so a zoom-out cannot leave badges out
-    /// of the newly exposed edges until the zoom commits.
     private var visiblePeaks: [(date: Date, glucose: Int16, type: ExtremumType)] {
-        let range = viewport.cullRange(marginPoints: Self.maxPlacementDistance + Self.labelSize.width)
+        let range = viewport.domain(margin: Self.maxPlacementDistance + Self.labelSize.width)
         return MainChartHelper.windowSlice(
             peaks,
             from: range.lowerBound,
@@ -238,7 +219,7 @@ struct PeakLabelsOverlay: View {
         }
     }
 
-    /// The bolus marker as `TreatmentOverlay` actually draws it: a triangle whose box grows with
+    /// The bolus marker as `TreatmentsView` actually draws it: a triangle whose box grows with
     /// the dose, sitting `bolusOffset` above the curve, plus its label when it carries one.
     ///
     /// This used to model a bar up to 67 pt tall with a 14 pt minimum width — geometry from a
@@ -250,7 +231,7 @@ struct PeakLabelsOverlay: View {
             ascendingInput: true, date: \.timestamp
         )
         for event in events {
-            // No `isExternal` filter: `TreatmentOverlay` draws external boluses like any
+            // No `isExternal` filter: `TreatmentsView` draws external boluses like any
             // other, so excluding them here reserved nothing and let a badge land on one.
             guard let bolus = event.bolus, let date = event.timestamp else { continue }
             let amount = (bolus.amount ?? 0 as NSDecimalNumber).decimalValue
@@ -282,7 +263,7 @@ struct PeakLabelsOverlay: View {
         }
     }
 
-    /// The carb marker as `TreatmentOverlay` draws it: the mirrored triangle, capped at
+    /// The carb marker as `TreatmentsView` draws it: the mirrored triangle, capped at
     /// `Config.maxCarbSize`, below the curve — and its label, which carbs always carry.
     private func appendCarbObstacles(in range: ClosedRange<Date>, to rects: inout [CGRect]) {
         // Fetched newest-first, like every carb query; the slice comes back ascending.
@@ -314,7 +295,7 @@ struct PeakLabelsOverlay: View {
         }
     }
 
-    /// The FPU dots as `TreatmentOverlay` draws them: brown circles on the baseline, carrying
+    /// The FPU dots as `TreatmentsView` draws them: brown circles on the baseline, carrying
     /// no label. They matter to a *nadir* badge, which is placed below its curve and so is the
     /// one that reaches down into the baseline they sit on.
     private func appendFPUObstacles(in range: ClosedRange<Date>, to rects: inout [CGRect]) {
@@ -330,7 +311,7 @@ struct PeakLabelsOverlay: View {
         for entry in entries {
             guard let date = entry.date else { continue }
             // `symbolSize` is an *area* in square points, not a bounding box, so the diameter
-            // is recovered from it — exactly as the overlay does when it draws them.
+            // is recovered from it — exactly as the chart does when it draws them.
             let area = (MainChartHelper.Config.fpuSize + CGFloat(entry.carbs) * MainChartHelper.Config.carbsScale) * 1.8
             let diameter = 2 * sqrt(max(area, 0) / .pi)
             rects.append(CGRect(

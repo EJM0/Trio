@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 struct GlucoseDailyDistributionChart: View {
@@ -109,7 +109,7 @@ struct GlucoseDailyDistributionChart: View {
                 barMark(x: day, y: day.veryHighPct, rangeName: "veryHigh")
             }
         }
-        .chartForegroundStyleScale([
+        .metalChartForegroundStyleScale([
             legend("veryLow"): Color.dynamicRed,
             legend("low"): Color.dynamicOrange,
             legend("inSmallRange"): Color.dynamicGreen,
@@ -117,7 +117,7 @@ struct GlucoseDailyDistributionChart: View {
             legend("high"): Color.dynamicBlue,
             legend("veryHigh"): Color.dynamicPurple
         ])
-        .chartXSelection(value: $selectedDate)
+        .metalChartXSelection(value: $selectedDate)
         // Keyed on whether a selection exists, not on which one: the popover and its
         // rule mark fade in and out, while a scrub between points leaves the marks alone.
         .animation(StatChartUtils.selectionAnimation, value: selectedDate == nil)
@@ -126,8 +126,8 @@ struct GlucoseDailyDistributionChart: View {
                 isDaySelected = newValue != nil
             }
         }
-        .chartYScale(domain: 0 ... 100)
-        .chartYAxis {
+        .metalChartYScale(domain: 0 ... 100)
+        .metalChartYAxis {
             AxisMarks(position: .trailing, values: [4, 25, 50, 75, 100]) { value in
                 if let percentage = value.as(Double.self) {
                     AxisValueLabel {
@@ -143,7 +143,7 @@ struct GlucoseDailyDistributionChart: View {
             position: $scrollPosition.animation(.easeInOut),
             from: state.dailyGlucoseDistributionStats.first?.date
         )
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Daily glucose distribution chart"))
     }
 

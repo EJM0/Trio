@@ -1,6 +1,6 @@
-import Charts
 import CoreData
 import LoopKitUI
+import MetalCharts
 import SwiftUI
 import Swinject
 import UIKit

@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// Static version of `GlucoseDailyPercentileChart` for PDF export. Shows every day in
@@ -77,7 +77,7 @@ struct GlucosePercentileByDayPDFChart: View {
             .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
             .foregroundStyle(by: .value("Range", "\(highLimit.formatted(withUnits: units))"))
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(values: .automatic) { value in
                 AxisGridLine()
                 AxisTick()
@@ -93,15 +93,15 @@ struct GlucosePercentileByDayPDFChart: View {
                 }
             }
         }
-        .chartXAxis {
+        .metalChartXAxis {
             AxisMarks(preset: .aligned, values: .stride(by: .day)) { value in
                 if let date = value.as(Date.self) {
                     StatChartUtils.axisMarkContent(for: date, selectedInterval: selectedInterval, font: .caption2)
                 }
             }
         }
-        .chartYScale(domain: glucoseYScaleDomain())
-        .chartForegroundStyleScale([
+        .metalChartYScale(domain: glucoseYScaleDomain())
+        .metalChartForegroundStyleScale([
             "0-100%": .blue.opacity(0.15),
             "10-90%": .blue.opacity(0.3),
             "25-75%": .blue.opacity(0.5),
@@ -110,7 +110,7 @@ struct GlucosePercentileByDayPDFChart: View {
             "\(timeInRangeType.topThreshold.formatted(withUnits: units))": .mint,
             "\(highLimit.formatted(withUnits: units))": .orange
         ])
-        .chartLegend(position: .bottom, spacing: 8)
+        .metalChartLegend(position: .bottom, spacing: 8)
     }
 
     private func percentileBarMark(

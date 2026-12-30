@@ -81,7 +81,7 @@ public func calculateHueBasedGlucoseColor(
 /// a reading sits.
 ///
 /// The static scheme has exactly one color per band, so anything drawing a *range* of readings in
-/// it — `GlucoseEpisodesOverlay`'s span bar — comes out flat and says nothing about the shape of
+/// it — `GlucoseEpisodesView`'s span bar — comes out flat and says nothing about the shape of
 /// the excursion. Ramping saturation and brightness while holding the hue gives that shape back
 /// without introducing the hues the user opted out of by not choosing the dynamic scheme.
 ///

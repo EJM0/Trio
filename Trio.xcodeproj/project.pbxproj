@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4D43000000000000000000C3 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B3 /* MetalCharts */; };
+		4D43000000000000000000C2 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B2 /* MetalCharts */; };
+		4D43000000000000000000C1 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B1 /* MetalCharts */; };
 		02998F956F78BF73EDE9C24E /* NightMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FDF272DA348FAC2F1C41AC /* NightMode.swift */; };
 		032E935130A5EAB982D84C2B /* ActivityClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3247963A5E1919B5555E9397 /* ActivityClassifier.swift */; };
 		03B15F4B3077CD4B00DFEBE4 /* SyaiKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03B15F4A3077CD4B00DFEBE4 /* SyaiKit.framework */; };
@@ -635,6 +638,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4D43000000000000000000C1 /* MetalCharts in Frameworks */,
 				03B15F4D3077CD5400DFEBE4 /* SyaiKitUI.framework in Frameworks */,
 				03B15F4B3077CD4B00DFEBE4 /* SyaiKit.framework in Frameworks */,
 				CE95BF632BA771BE00DC3DE3 /* LoopTestingKit.framework in Frameworks */,
@@ -694,6 +698,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4D43000000000000000000C2 /* MetalCharts in Frameworks */,
 				6B1A8D1B2B14D91600E76752 /* SwiftUI.framework in Frameworks */,
 				6B1A8D192B14D91600E76752 /* WidgetKit.framework in Frameworks */,
 			);
@@ -712,6 +717,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4D43000000000000000000C3 /* MetalCharts in Frameworks */,
 				3F03E3774458DE09574EE426 /* RileyLinkKit.framework in Frameworks */,
 				2C5E43301C03A878EBC89CAC /* RileyLinkBLEKit.framework in Frameworks */,
 				A7A50E000000000000000002 /* CryptoSwift in Frameworks */,
@@ -906,6 +912,7 @@
 			);
 			name = Trio;
 			packageProductDependencies = (
+				4D43000000000000000000B1 /* MetalCharts */,
 				3811DE0F25C9D37700A708ED /* Swinject */,
 				38B17B6525DD90E0005CAE3D /* SwiftDate */,
 				CEB434FC28B90B7C00B70274 /* SwiftCharts */,
@@ -960,6 +967,9 @@
 				3E1D6DF130B38609009336E6 /* LiveActivity */,
 			);
 			name = LiveActivityExtension;
+			packageProductDependencies = (/* MetalCharts */
+				4D43000000000000000000B2 /* MetalCharts */,
+			);
 			productName = LiveActivityExtension;
 			productReference = 6B1A8D172B14D91600E76752 /* LiveActivityExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -1007,6 +1017,7 @@
 			);
 			name = "Trio Watch App";
 			packageProductDependencies = (
+				4D43000000000000000000B3 /* MetalCharts */,
 				A7A50E000000000000000001 /* CryptoSwift */,
 			);
 			productName = "TrioWatch Watch App";
@@ -1097,6 +1108,7 @@
 			);
 			mainGroup = 388E594F25AD948C0019842D;
 			packageReferences = (
+				4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */,
 				3811DE0E25C9D37700A708ED /* XCRemoteSwiftPackageReference "Swinject" */,
 				38B17B6425DD90E0005CAE3D /* XCRemoteSwiftPackageReference "SwiftDate" */,
 				CEB434FB28B90B7C00B70274 /* XCRemoteSwiftPackageReference "SwiftCharts" */,
@@ -2037,6 +2049,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/EJM0/MetalCharts";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.2.1;
+			};
+		};
 		09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/twostraws/CodeScanner";
@@ -2128,6 +2148,21 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		4D43000000000000000000B3 /* MetalCharts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
+			productName = MetalCharts;
+		};
+		4D43000000000000000000B2 /* MetalCharts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
+			productName = MetalCharts;
+		};
+		4D43000000000000000000B1 /* MetalCharts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
+			productName = MetalCharts;
+		};
 		09FC6D0A2FEEBC3600CE99A2 /* CodeScanner */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */;

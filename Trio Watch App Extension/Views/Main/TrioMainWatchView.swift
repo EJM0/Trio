@@ -1,5 +1,5 @@
 import Accessibility
-import Charts
+import MetalCharts
 import SwiftUI
 import WatchKit
 

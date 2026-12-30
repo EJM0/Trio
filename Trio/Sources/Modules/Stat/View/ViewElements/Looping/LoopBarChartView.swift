@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 struct LoopBarChartView: View {
@@ -40,7 +40,7 @@ struct LoopBarChartView: View {
                     }
                 }
             }
-            .chartYAxis {
+            .metalChartYAxis {
                 AxisMarks { value in
                     if let category = value.as(String.self) {
                         AxisValueLabel {
@@ -50,7 +50,7 @@ struct LoopBarChartView: View {
                     }
                 }
             }
-            .chartXAxis {
+            .metalChartXAxis {
                 AxisMarks(preset: .aligned, position: .bottom) { value in
                     if let percentage = value.as(Double.self) {
                         if showsPerDayAverages {
@@ -63,10 +63,10 @@ struct LoopBarChartView: View {
                     }
                 }
             }
-            .chartXScale(domain: 0 ... 100)
+            .metalChartXScale(domain: 0 ... 100)
             .frame(height: 200)
             .padding()
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Looping performance bar chart"))
         }
     }

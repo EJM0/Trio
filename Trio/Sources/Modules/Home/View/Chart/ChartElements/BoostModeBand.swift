@@ -1,3 +1,4 @@
+import MetalCharts
 import SwiftUI
 
 /// What a band row needs to draw a state: its name, icon and colour, and whether it is the quiet everyday state.
@@ -223,16 +224,12 @@ enum BoostModeBand {
     }
 }
 
-/// The band, drawn by the chart shell like `TreatmentOverlay`: one `Canvas`, culled to the visible window and placed
-/// through the viewport, so a pan or pinch moves it without re-laying views or stretching its icons and names. Two
-/// rows, the mode and the meal state; each span is its colour with its icon and name at its start where they
-/// fit, the icon alone where only it fits, else the colour alone.
-struct BoostModeBandOverlay: View {
+/// The band under the glucose pane. Two rows, the mode and the meal state; each span is its colour, with its icon and
+/// name at its start where they fit, the icon alone where only it fits, else the colour alone.
+struct BoostModeBandChart: View {
     let modes: [BoostModeBand.Span<BoostBandMode>]
     let meals: [BoostModeBand.Span<BoostBandMeal>]
-    let viewport: ChartViewport
-    /// Top of the band in the chart stack, and its height: both rows and the gap between them.
-    let top: CGFloat
+    /// Both rows and the gap between them. The y domain is in points, so a row's values are its place.
     let height: CGFloat
 
     private static let rowGap: CGFloat = 2
@@ -241,33 +238,55 @@ struct BoostModeBandOverlay: View {
     private static let font = Font.caption2.weight(.semibold)
     private static let unbounded = CGSize(width: 10000, height: 100)
 
+    private var rowHeight: CGFloat { (height - Self.rowGap) / 2 }
+
     var body: some View {
-        Canvas(opaque: false, rendersAsynchronously: false) { context, _ in
-            let rowHeight = (height - Self.rowGap) / 2
-            draw(modes, in: &context, y: top, rowHeight: rowHeight)
-            draw(meals, in: &context, y: top + rowHeight + Self.rowGap, rowHeight: rowHeight)
+        Chart {
+            row(modes, bottom: rowHeight + Self.rowGap)
+            row(meals, bottom: 0)
+        }
+        .metalChartYScale(domain: 0 ... Double(height))
+        .metalChartXAxis(.hidden)
+        .metalChartYAxis(.hidden)
+        .metalChartLegend(.hidden)
+        // the names need the spans' widths on screen, which only the proxy knows
+        .metalChartOverlay { proxy in
+            Canvas { context, size in
+                drawNames(modes, in: &context, proxy: proxy, width: size.width, midY: rowHeight / 2)
+                drawNames(meals, in: &context, proxy: proxy, width: size.width, midY: height - rowHeight / 2)
+            }
         }
     }
 
-    private func draw<Mode: BoostBandStyle>(
+    private func row<Mode: BoostBandStyle>(_ spans: [BoostModeBand.Span<Mode>], bottom: CGFloat) -> some ChartContent {
+        ForEach(spans, id: \.start) { span in
+            RectangleMark(
+                xStart: .value("Start", span.start),
+                xEnd: .value("End", span.end),
+                yStart: .value("Bottom", Double(bottom)),
+                yEnd: .value("Top", Double(bottom + rowHeight))
+            )
+            .foregroundStyle(span.mode.color.opacity(span.mode.isQuiet ? 0.18 : 0.35))
+        }
+    }
+
+    private func drawNames<Mode: BoostBandStyle>(
         _ spans: [BoostModeBand.Span<Mode>],
         in context: inout GraphicsContext,
-        y: CGFloat,
-        rowHeight: CGFloat
+        proxy: ChartProxy,
+        width: CGFloat,
+        midY: CGFloat
     ) {
-        let visible = viewport.cullRange(marginPoints: 0)
-        for span in spans where span.end > visible.lowerBound && span.start < visible.upperBound {
+        for span in spans {
             // the span's own edges, off screen or not: the icon sits at its start and scrolls away with it
-            let left = viewport.x(for: span.start)
-            let rect = CGRect(x: left, y: y, width: max(viewport.x(for: span.end) - left, 1), height: rowHeight)
+            guard let left = proxy.position(forX: span.start), let right = proxy.position(forX: span.end),
+                  right > 0, left < width else { continue }
             let mode = span.mode
-            context.fill(Path(rect), with: .color(mode.color.opacity(mode.isQuiet ? 0.18 : 0.35)))
-
-            let room = rect.width - 2 * Self.padding
+            let room = right - left - 2 * Self.padding
             let icon = context.resolve(Text(Image(systemName: mode.icon)).font(Self.font).foregroundStyle(mode.color))
             let iconWidth = icon.measure(in: Self.unbounded).width
             guard iconWidth <= room else { continue }
-            let start = CGPoint(x: rect.minX + Self.padding, y: rect.midY)
+            let start = CGPoint(x: left + Self.padding, y: midY)
             context.draw(icon, at: start, anchor: .leading)
             let name = context.resolve(Text(mode.label).font(Self.font).foregroundStyle(mode.color))
             if iconWidth + Self.iconGap + name.measure(in: Self.unbounded).width <= room {

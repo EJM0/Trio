@@ -1,5 +1,5 @@
-import Charts
 import CoreData
+import MetalCharts
 import SwiftUI
 
 let calendar = Calendar.current
@@ -16,31 +16,13 @@ private enum ZoomSource {
     case dragAfterDoubleTap
 }
 
-/// What one canvas is laid out for: the slice of the domain it covers and the zoom it was laid
-/// out at, as chart time across one viewport width. A canvas is shown at any other zoom by
-/// stretching it (`MainChartView.canvasTransform`), so this can lag the zoom on screen while a
-/// fresh canvas is drawn out of sight.
-private struct CanvasLayout: Equatable {
-    var windowStart: Date
-    var windowEnd: Date
-    var secondsPerViewport: TimeInterval
-}
-
 /// The Home screen chart stack (basal / glucose / COB-IOB).
 ///
-/// Rendering strategy: the three charts are laid out ONCE per (data, zoom) change onto a
-/// wide fixed canvas spanning the full chart domain — the same render economics as the
-/// original ScrollView implementation, which is the only approach that stays smooth at
-/// real-world data volumes. Panning translates that canvas with a pure `.offset` transform
-/// (zero re-layout), driven by this shell's gesture layer: one-finger drag pans (with
-/// momentum), two-finger magnify zooms continuously, a double tap followed by a vertical
-/// drag zooms one-handed through that same path, and a stationary press inspects.
-/// Gestures work identically over all three strips, which also makes desync between the
-/// strips structurally impossible.
-///
-/// `MainChartCanvas` is deliberately a separate child view whose stored properties do NOT
-/// include the pan position; SwiftUI therefore skips its body while panning, so the chart
-/// content is never re-evaluated mid-gesture.
+/// The panes hold the marks of the whole domain; the visible window is only their x domain, set once around all of them
+/// (`AnimatedViewport`). A pan or a zoom changes that and nothing else, so the panes cannot drift apart, and
+/// `MainChartCanvas`, which does not know the window, is not evaluated again. The gestures belong to this shell and so work
+/// the same over all panes: a one-finger drag pans (with momentum), two fingers zoom, a double tap followed by a vertical
+/// drag zooms one-handed, and a resting finger inspects.
 struct MainChartView: View {
     var geo: GeometryProxy
     /// Height allocated to the chart stack by the Home layout (the flexible
@@ -73,59 +55,15 @@ struct MainChartView: View {
 
     // MARK: - Continuous zoom / pan state
 
-    /// Length of the visible x-axis window in seconds. Driven exclusively by the pinch gesture.
+    /// Length of the visible x-axis window in seconds.
     @State var visibleSeconds: TimeInterval = MainChartHelper.Config.defaultVisibleSeconds
 
-    /// Date at the leading (left) edge of the visible window. Owned by the gesture layer;
-    /// panning only changes this value, which translates the pre-laid-out canvas.
+    /// Date at the leading (left) edge of the visible window.
     @State var scrollPosition = Date.now
         .addingTimeInterval(-MainChartHelper.Config.defaultVisibleSeconds)
 
-    /// The two canvases. The one at `frontSlot` is on screen; the other is either idle or
-    /// being drawn out of sight at a newer layout, which replaces the front one once it has
-    /// drawn — see `requestCanvasLayout`. An idle one keeps its basal data but holds no charts
-    /// (`MainChartCanvas.isIdle`): charts at opacity 0 are still laid out on every state change,
-    /// and that doubled work held up the press-to-inspect timer. Each covers only its rendered
-    /// slice of the domain (visible ± `Config.renderWindowPadFactor` viewports), bounding canvas
-    /// width and per-layout cost no matter how long the data domain grows.
-    @State private var canvasSlots: [CanvasLayout?] = [
-        CanvasLayout(
-            windowStart: Date.now.addingTimeInterval(-MainChartHelper.Config.defaultVisibleSeconds * 2.5),
-            windowEnd: Date.now.addingTimeInterval(MainChartHelper.Config.defaultVisibleSeconds * 1.5),
-            secondsPerViewport: MainChartHelper.Config.defaultVisibleSeconds
-        ),
-        nil
-    ]
-    @State private var frontSlot = 0
-    /// The slot being drawn out of sight, until it is swapped to the front.
-    @State private var pendingSlot: Int?
-    /// A layout asked for while another was still being drawn. It follows as soon as that one
-    /// is swapped in, so a long pinch still swaps several times rather than restarting the wait
-    /// at every request and never swapping at all.
-    @State private var queuedCanvasLayout: CanvasLayout?
-    /// Per slot, whether its canvas has reported everything drawn (`CanvasReadyKey`).
-    @State private var slotReady = [false, false]
-    /// Swaps the pending canvas in once it has had time to draw.
-    @State private var canvasSwapTask: Task<Void, Never>?
-    /// While an animated scroll runs, the swap waits: a canvas inserted mid-animation would
-    /// start at the destination while the one on screen is still gliding there.
-    @State private var scrollAnimationEnds: Date?
-
-    /// Horizontal stretch applied while a pinch is live. The zoom itself is
-    /// committed once, on release; between touch-down and release the canvas
-    /// is only transformed, never re-laid.
-    @State private var pinchScale: CGFloat = 1
-
-    /// When a zoom gesture last asked for a fresh canvas, so the next request cannot follow it
-    /// sooner than `Config.pinchCommitMinInterval`.
-    @State private var lastZoomCommit: Date?
-
-    /// True from the moment a zoom gesture takes a touch until its closing commit. It is what
-    /// puts the render window on the narrow gesture-time pad — see `updateRenderWindow`.
-    /// Which gesture is driving the zoom right now, or nil when none is. Both write
-    /// the same `pinchAnchor` / `pinchScale` and commit through `finishZoomGesture`, so
-    /// this is the only thing that distinguishes them — and what the pan branch reads
-    /// to know the touch is not its own.
+    /// Which gesture is driving the zoom right now, or nil when none is. Both zoom through `zoom(to:)`, so this is the only
+    /// thing that distinguishes them, and what the pan branch reads to know the touch is not its own.
     @State private var zoomSource: ZoomSource?
 
     /// Captured at pinch start so the zoom stays anchored under the pinch centroid.
@@ -161,15 +99,6 @@ struct MainChartView: View {
     /// drag zoom engages).
     @State private var doubleTapCandidate = false
 
-    /// True while a double-tap-and-drag zoom owns the touch. The zoom drives the very
-    /// state a pinch does — `pinchAnchor`, `pinchScale`, `finishZoomGesture` — so this only
-    /// marks who is holding it.
-
-    /// When a double tap was last used up by something other than a preset jump — the drag
-    /// zoom engaging or ending, or the hold handing the touch to inspect — so the tap
-    /// recognizer cannot jump a preset on top of it. Expires by itself, so a later real
-    /// double tap still works.
-
     /// Where the touch currently being tracked began. `DragGesture` holds `startLocation`
     /// fixed for the life of one drag, so a change of it is the one reliable signal that a
     /// *new* touch has started — which is what the per-touch state has to be reset on.
@@ -189,17 +118,6 @@ struct MainChartView: View {
 
     /// Auto-pans the chart while a scrubbing finger rests in the viewport's edge zones.
     @State private var edgePanTask: Task<Void, Never>?
-
-    /// Measured plot rect of the COB/IOB pane (canvas y-coords) for overlay alignment.
-    @State private var cobIobPlotFrame: CGRect = .zero
-
-    /// The same for the glucose pane. Every shell layer that hangs off the curve — the dots,
-    /// the treatment markers, the peak badges, the excursion lane, the scrub highlight — maps
-    /// values through `glucoseYPosition(forDisplayValue:)`, and until this arrives that map
-    /// assumes the pane's plot fills the pane. Swift Charts used to guarantee agreement by
-    /// drawing the readings itself; now that they are drawn out here, the plot rect is measured
-    /// so the two cannot drift apart if the chart's own insets ever change.
-    @State private var glucosePlotFrame: CGRect = .zero
 
     /// Measured width of the pinned y-axis label column, published by `StaticYAxisChart`.
     /// Drives `trailingOverscan`, so the domain edge clears the labels exactly.
@@ -221,187 +139,109 @@ struct MainChartView: View {
     @State private var axisLabelHeight: CGFloat = 0
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                // Stable identities, so swapping which slot is in front changes two opacities and
-                // re-lays nothing.
-                ForEach(0 ..< 2, id: \.self) { slot in
-                    if let layout = canvasSlots[slot] {
-                        let transform = canvasTransform(for: layout)
-                        MainChartCanvas(
-                            state: state,
-                            units: units,
-                            highGlucose: highGlucose,
-                            lowGlucose: lowGlucose,
-                            currentGlucoseTarget: currentGlucoseTarget,
-                            glucoseColorScheme: glucoseColorScheme,
-                            displayXgridLines: displayXgridLines,
-                            displayYgridLines: displayYgridLines,
-                            thresholdLines: thresholdLines,
-                            visibleSeconds: layout.secondsPerViewport,
-                            windowStart: layout.windowStart,
-                            windowEnd: layout.windowEnd,
-                            canvasWidth: canvasWidth(for: layout),
-                            basalHeight: basalHeight,
-                            mainHeight: mainHeight,
-                            modeBandHeight: modeBandHeight,
-                            cobIobHeight: cobIobHeight,
-                            glucoseYDomain: paddedGlucoseYDomain,
-                            isIdle: slot != frontSlot && slot != pendingSlot
-                        )
-                        .equatable()
-                        .offset(x: transform.offset)
-                        .scaleEffect(x: transform.scale, y: 1, anchor: .topLeading)
-                        // Pending: not 0, since a fully transparent view may not be drawn at all,
-                        // and drawing it out of sight is the point.
-                        .opacity(slot == frontSlot ? 1 : 0.001)
-                        .onPreferenceChange(CanvasReadyKey.self) { slotReady[slot] = $0 }
-                    }
-                }
-
-                glucoseDotsOverlay
-
-                glucoseEpisodesOverlay
-
-                treatmentOverlay
-
-                boostModeBandOverlay
-            }
-            // Everything that scrolls fades out at the trailing edge once "now" is off screen
-            // — see `scrolledBackMask`. Grouped and masked rather than covered with a dark
-            // gradient: a scrim only dims what is under it, and the point is that the past
-            // *ends* here. The pinned axis labels, the peak badges and the scrub marks are
-            // outside this group and so stay at full strength, as they were when the fade was
-            // painted under them.
+        AnimatedViewport(viewport: viewport) { chartStack($0) }
+            .animatesOnlyGlides()
+            // The full zone: the panes fill all of it but the bottom strip, which carries
+            // the x-axis labels.
             .frame(width: viewportWidth, height: chartHeight, alignment: .topLeading)
-            .mask(alignment: .topLeading) { scrolledBackMask }
-
-            // Pinned y-axis labels over the glucose pane, ABOVE the scrolled-back gradient
-            // so the labels are never dimmed by it. Pure overlay; never re-lays the canvas.
-            // CRITICAL: the explicit viewport-width frame below is load-bearing. `.offset`
-            // does not shrink the canvas's *layout* bounds, so this ZStack is canvas-width
-            // (~9x the screen); an unconstrained sibling inherits that width and its
-            // trailing-aligned content renders thousands of points off-screen — which is
-            // exactly how three axis-overlay attempts rendered "nothing".
-            VStack(spacing: 0) {
-                Color.clear.frame(height: basalHeight)
-                StaticYAxisChart(
-                    yDomain: paddedGlucoseYDomain,
-                    units: units,
-                    displayYgridLines: displayYgridLines
-                )
-                .equatable()
-                .frame(height: mainHeight)
-                // Keep the axis labels off the screen edge — and off the cutout, when the
-                // phone is turned so that the pill sits on this side.
-                .padding(.trailing, MainChartHelper.Config.yAxisLabelInset + trailingInset)
-                Color.clear.frame(height: modeBandHeight + cobIobHeight)
+            .clipped()
+            .background(ChartHoldReader(onTouchDown: handleTouchDown, onHold: handleHold))
+            .onPreferenceChange(YAxisLabelGutterKey.self) { width in
+                let isFirstMeasurement = labelGutterWidth == 0
+                guard width > 0, abs(width - labelGutterWidth) > 0.5 else { return }
+                labelGutterWidth = width
+                // `onAppear` has already anchored using the fallback by the time this lands.
+                // Re-anchor once so the forecast sits flush immediately instead of after the
+                // next glucose tick; later changes just take effect on the next re-anchor, so
+                // a mid-session measurement can never yank a chart the user has panned.
+                if isFirstMeasurement {
+                    scrollToTrailingEdge()
+                }
             }
-            .frame(width: viewportWidth, height: stackHeight, alignment: .topLeading)
-            .allowsHitTesting(false)
-
-            xAxisOverlay
-                .allowsHitTesting(false)
-
-            // Last of the static content, so a badge is never dimmed by the scrolled-back
-            // gradient nor covered by the pinned axis labels — it is the one label that
-            // marks a specific reading, so it wins every overlap. Only the scrub's own
-            // marks, which are transient, sit above it.
-            peakLabelsOverlay
-
-            selectionOverlay
-                .allowsHitTesting(false)
-        }
-        // The full zone: the canvas fills all of it but the bottom strip, which carries
-        // the x-axis labels.
-        .frame(width: viewportWidth, height: chartHeight, alignment: .topLeading)
-        .clipped()
-        .background(ChartHoldReader(onTouchDown: handleTouchDown, onHold: handleHold))
-        .onPreferenceChange(CobIobPlotFrameKey.self) { cobIobPlotFrame = $0 }
-        .onPreferenceChange(GlucosePlotFrameKey.self) { glucosePlotFrame = $0 }
-        .onPreferenceChange(YAxisLabelGutterKey.self) { width in
-            let isFirstMeasurement = labelGutterWidth == 0
-            guard width > 0, abs(width - labelGutterWidth) > 0.5 else { return }
-            labelGutterWidth = width
-            // `onAppear` has already anchored using the fallback by the time this lands.
-            // Re-anchor once so the forecast sits flush immediately instead of after the
-            // next glucose tick; later changes just take effect on the next re-anchor, so
-            // a mid-session measurement can never yank a chart the user has panned.
-            if isFirstMeasurement {
-                scrollToTrailingEdge()
-                updateRenderWindow()
+            // Only ever grows into a real measurement: the pill is gone between scrubs, and
+            // letting the preference fall back to zero then would pop the next one into place
+            // uncentered for a frame.
+            .onPreferenceChange(SelectionTimeLabelWidthKey.self) { if $0 > 0 { selectionTimeLabelWidth = $0 } }
+            .onPreferenceChange(AxisLabelHeightKey.self) { if $0 > 0 { axisLabelHeight = $0 } }
+            .onPreferenceChange(AxisLabelWidthKey.self) { if $0 > 0 { axisLabelWidth = $0 } }
+            .contentShape(Rectangle())
+            .simultaneousGesture(panAndInspectGesture)
+            .simultaneousGesture(magnifyGesture)
+            // Overlaid after the gestures so its tap wins over the pan/inspect recognizer.
+            .overlay(alignment: .bottomTrailing) { scrollToNowButton }
+            .onDisappear {
+                momentumTask?.cancel()
+                inspectHoldTask?.cancel()
+                edgePanTask?.cancel()
+                if isDoubleTapZooming { endDoubleTapZoom() }
             }
-        }
-        // Only ever grows into a real measurement: the pill is gone between scrubs, and
-        // letting the preference fall back to zero then would pop the next one into place
-        // uncentered for a frame.
-        .onPreferenceChange(SelectionTimeLabelWidthKey.self) { if $0 > 0 { selectionTimeLabelWidth = $0 } }
-        .onPreferenceChange(AxisLabelHeightKey.self) { if $0 > 0 { axisLabelHeight = $0 } }
-        .onPreferenceChange(AxisLabelWidthKey.self) { if $0 > 0 { axisLabelWidth = $0 } }
-        .contentShape(Rectangle())
-        .simultaneousGesture(panAndInspectGesture)
-        .simultaneousGesture(magnifyGesture)
-        // Overlaid after the gestures so its tap wins over the pan/inspect recognizer.
-        .overlay(alignment: .bottomTrailing) { scrollToNowButton }
-        .onDisappear {
-            momentumTask?.cancel()
-            inspectHoldTask?.cancel()
-            edgePanTask?.cancel()
-            canvasSwapTask?.cancel()
-            if isDoubleTapZooming { endDoubleTapZoom() }
-        }
-        .onChange(of: scrollPosition) {
-            updateRenderWindow()
-        }
-        .onChange(of: visibleSeconds) {
-            updateRenderWindow(force: true)
-            // Feed the committed zoom back so the peak-picker granularity follows it.
-            state.chartVisibleHours = visibleSeconds / 3600
-            state.updateGlucosePeaks()
-        }
-        .onChange(of: state.glucoseFromPersistence.last?.glucose) {
-            state.updateStartEndMarkers()
-            scrollToTrailingEdge()
-            updateRenderWindow(inPlace: true)
-        }
-        .onChange(of: state.enactedAndNonEnactedDeterminations.first?.deliverAt) {
-            // The forward offset is anchored to this determination, so a new loop moves the
-            // domain's trailing edge even when the forecast is the same length as before.
-            state.updateStartEndMarkers()
-            scrollToTrailingEdge()
-            updateRenderWindow(inPlace: true)
-        }
-        .onChange(of: state.forecastDisplayType) {
-            // Cone and lines have different horizons — the band stops at the shortest curve,
-            // the lines run to the longest — so switching resizes the domain.
-            state.updateStartEndMarkers()
-            scrollToTrailingEdge()
-            updateRenderWindow(force: true)
-        }
-        .onChange(of: units) {
-            // TODO: - Refactor this to only update the Y Axis Scale
-            state.setupGlucoseArray()
-        }
-        .onAppear {
-            if !mainChartHasInitialized {
+            .onChange(of: visibleSeconds) { old, new in
+                state.chartVisibleHours = new / 3600
+                // The peak labels' granularity follows the zoom, in bands.
+                guard MainChartHelper.peakWindowHours(visibleHours: old / 3600)
+                    != MainChartHelper.peakWindowHours(visibleHours: new / 3600) else { return }
+                state.updateGlucosePeaks()
+            }
+            .onChange(of: state.glucoseFromPersistence.last?.glucose) {
                 state.updateStartEndMarkers()
                 scrollToTrailingEdge()
-                updateRenderWindow(force: true)
-                mainChartHasInitialized = true
             }
-        }
-        // The chart is a custom gesture canvas VoiceOver cannot explore; give it a
-        // spoken summary. (A full AXChartDescriptor audio graph is a follow-up that
-        // needs on-device VoiceOver verification to avoid misrepresenting trends.)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(chartAccessibilitySummary))
+            .onChange(of: state.enactedAndNonEnactedDeterminations.first?.deliverAt) {
+                // The forward offset is anchored to this determination, so a new loop moves the
+                // domain's trailing edge even when the forecast is the same length as before.
+                state.updateStartEndMarkers()
+                scrollToTrailingEdge()
+            }
+            .onChange(of: state.forecastDisplayType) {
+                // Cone and lines have different horizons — the band stops at the shortest curve,
+                // the lines run to the longest — so switching resizes the domain.
+                state.updateStartEndMarkers()
+                scrollToTrailingEdge()
+            }
+            .onChange(of: units) {
+                // TODO: - Refactor this to only update the Y Axis Scale
+                state.setupGlucoseArray()
+            }
+            .onAppear {
+                if !mainChartHasInitialized {
+                    state.updateStartEndMarkers()
+                    scrollToTrailingEdge()
+                    mainChartHasInitialized = true
+                }
+            }
+            // The chart is a custom gesture canvas VoiceOver cannot explore; give it a
+            // spoken summary and the glucose curve as an audio graph.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(chartAccessibilitySummary))
+            .accessibilityChartDescriptor(GlucoseAudioGraph(dots: state.glucoseDots, window: viewport.domain(), units: units))
+            .accessibilityScrollAction(scrollByPage)
+    }
+
+    /// VoiceOver's three-finger swipe: one window earlier or later, and says which time is on screen then.
+    private func scrollByPage(_ edge: Edge) {
+        // The edge the content moves to: a swipe to the left, or "next page", is `.leading`.
+        guard edge == .leading || edge == .trailing else { return }
+        momentumTask?.cancel()
+        scrollPosition = clampedLeadingEdge(
+            scrollPosition
+                .addingTimeInterval(edge == .leading ? visibleSeconds : -visibleSeconds)
+        )
+        let format = Date.FormatStyle().weekday(.wide).hour().minute()
+        let end = scrollPosition.addingTimeInterval(visibleSeconds)
+        AccessibilityNotification.PageScrolled("\(scrollPosition.formatted(format)) – \(end.formatted(format))").post()
     }
 
     /// Spoken summary of the visible glucose: latest value and the min–max range.
     private var chartAccessibilitySummary: String {
-        let visible = state.glucoseFromPersistence.filter { ($0.date ?? .distantPast) >= frontLayout.windowStart }
+        let visible = MainChartHelper.windowSlice(
+            state.glucoseFromPersistence,
+            from: scrollPosition,
+            through: scrollPosition.addingTimeInterval(visibleSeconds),
+            ascendingInput: true,
+            date: \.date
+        )
         let sample = visible.isEmpty ? state.glucoseFromPersistence : visible
-        guard let latest = sample.last else {
+        guard let latest = state.glucoseFromPersistence.last else {
             return String(localized: "Glucose chart, no data", comment: "Accessibility: empty chart")
         }
         let unitLabel = units.spokenValue
@@ -423,12 +263,61 @@ struct MainChartView: View {
     }
 }
 
+/// The same readings as the spoken summary: those on screen, or all of them if there are none.
+private struct GlucoseAudioGraph: AXChartDescriptorRepresentable {
+    let dots: [GlucoseDot]
+    let window: ClosedRange<Date>
+    let units: GlucoseUnits
+
+    /// Only called while VoiceOver is on.
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let visible = MainChartHelper.windowSlice(
+            dots,
+            from: window.lowerBound,
+            through: window.upperBound,
+            ascendingInput: true,
+            date: { $0.date }
+        )
+        let shown = visible.isEmpty ? dots : Array(visible)
+        let times = shown.map(\.date.timeIntervalSinceReferenceDate)
+        let values = shown.map { NSDecimalNumber(decimal: $0.value).doubleValue }
+        let (units, title) = (units, String(localized: "Glucose"))
+        return AXChartDescriptor(
+            title: title,
+            summary: nil,
+            xAxis: AXNumericDataAxisDescriptor(
+                title: String(localized: "Time"), range: Self.range(times), gridlinePositions: []
+            ) { Date(timeIntervalSinceReferenceDate: $0).formatted(date: .omitted, time: .shortened) },
+            yAxis: AXNumericDataAxisDescriptor(title: title, range: Self.range(values), gridlinePositions: []) {
+                $0.formatted(.number.precision(.fractionLength(units == .mgdL ? 0 : 1))) + " " + units.spokenValue
+            },
+            series: [AXDataSeriesDescriptor(
+                name: title,
+                isContinuous: true,
+                dataPoints: zip(times, values).map { AXDataPoint(x: $0, y: $1) }
+            )]
+        )
+    }
+
+    /// Never empty: a flat curve would leave the tones no range.
+    private static func range(_ values: [Double]) -> ClosedRange<Double> {
+        let low = values.min() ?? 0, high = values.max() ?? 0
+        return low ... max(high, low + 1)
+    }
+
+    /// SwiftUI keeps the descriptor and hands it back when the readings or the window have changed.
+    func updateChartDescriptor(_ descriptor: AXChartDescriptor) {
+        let new = makeChartDescriptor()
+        (descriptor.xAxis, descriptor.yAxis, descriptor.series) = (new.xAxis, new.yAxis, new.series)
+    }
+}
+
 // MARK: - Layout metrics
 
 extension MainChartView {
     private var viewportWidth: CGFloat { max(geo.size.width, 1) }
 
-    /// Height of the x-axis label strip below the canvas: one label, plus the gap that
+    /// Height of the x-axis label strip below the panes: one label, plus the gap that
     /// keeps it off the plot. Derived from the label's own measured height, so it grows
     /// with Dynamic Type instead of clipping.
     ///
@@ -453,182 +342,13 @@ extension MainChartView {
     var modeBandHeight: CGFloat { state.showsBoostModeBand ? 34 : 0 }
     var cobIobHeight: CGFloat { chartStackHeight * 0.24 }
 
-    /// The canvas on screen.
-    private var frontLayout: CanvasLayout {
-        canvasSlots[frontSlot] ?? canvasSlots.compactMap { $0 }.first ?? CanvasLayout(
-            windowStart: scrollPosition,
-            windowEnd: scrollPosition.addingTimeInterval(visibleSeconds),
-            secondsPerViewport: visibleSeconds
-        )
-    }
-
-    /// The newest layout asked for: the queued one, else the one being drawn out of sight, else
-    /// the one on screen. Coverage is judged against this, so a window already on its way is not
-    /// asked for again.
-    private var latestCanvasLayout: CanvasLayout {
-        queuedCanvasLayout ?? pendingSlot.flatMap { canvasSlots[$0] } ?? frontLayout
-    }
-
-    /// Width of a canvas laid out for `layout`.
-    private func canvasWidth(for layout: CanvasLayout) -> CGFloat {
-        let seconds = max(layout.windowEnd.timeIntervalSince(layout.windowStart), 1)
-        return viewportWidth * CGFloat(seconds / max(layout.secondsPerViewport, 1))
-    }
-
-    /// The visible span on screen, live stretch included.
-    private var effectiveVisibleSeconds: TimeInterval {
-        visibleSeconds / TimeInterval(pinchScale > 0 ? pinchScale : 1)
-    }
-
-    /// The stretch and shift that show a canvas laid out for `layout` exactly where the
-    /// overlays put the same dates, whatever zoom it was laid out at.
-    ///
-    /// The overlays map a date `d` to `x = aW + p·((d − S)/V·W − aW)` (`ChartViewport.x`), and the
-    /// canvas lays it out at `c = (d − Ws)/L·W`. Solving for `x` gives `x = k·c + t` with
-    /// `k = p·L/V` and `t = aW·(1 − p) + p·(Ws − S)/V·W`. A canvas laid out at the current zoom
-    /// with no pinch live has `k = 1` and `t` the plain scroll offset, as before. Applied as
-    /// `.offset(t / k)` inside `.scaleEffect(k)`, so the offset stays linear in the scroll
-    /// position and an animated scroll still glides.
-    private func canvasTransform(for layout: CanvasLayout) -> (scale: CGFloat, offset: CGFloat) {
-        let width = viewportWidth
-        let pinch = pinchAnchor == nil ? 1 : pinchScale
-        let anchor = pinchAnchor?.anchorFraction ?? 0
-        let scale = pinch * CGFloat(layout.secondsPerViewport / visibleSeconds)
-        let shift = anchor * width * (1 - pinch)
-            + pinch * CGFloat(layout.windowStart.timeIntervalSince(scrollPosition) / visibleSeconds) * width
-        guard scale > 0 else { return (1, shift) }
-        return (scale, shift / scale)
-    }
-
-    /// Asks for a new canvas when the visible window nears the edge of the one on its way, or
-    /// when `force` says the zoom or the domain changed. Between re-layouts, panning and zooming
-    /// stay pure transforms of the canvas on screen.
-    ///
-    /// `inPlace` is for new data: the canvas on screen is being re-laid for it anyway, so it takes
-    /// the new window in that same layout instead of a second canvas being laid out as well.
-    func updateRenderWindow(force: Bool = false, inPlace: Bool = false) {
-        // A zoom in flight re-lays the canvas at every commit, so it holds the window to what
-        // the gesture can actually expose; the closing commit restores the full pad.
-        let zooming = zoomSource != nil
-        let padFactor = zooming
-            ? MainChartHelper.Config.renderWindowPadFactorDuringZoom
-            : MainChartHelper.Config.renderWindowPadFactor
-        let seconds = effectiveVisibleSeconds
-        let pad = padFactor * seconds
-        let margin = MainChartHelper.Config.renderWindowMarginFactor * seconds
-        let domainStart = state.startMarker
-        let domainEnd = max(state.endMarker, domainStart.addingTimeInterval(1))
-        // Trailing overscan can push the visible window past the domain; the
-        // window itself never exceeds the domain, so compare clamped edges.
-        let leadingEdge = viewport.date(atViewportX: 0)
-        let visibleStart = max(leadingEdge, domainStart)
-        let visibleEnd = min(leadingEdge.addingTimeInterval(seconds), domainEnd)
-
-        let current = latestCanvasLayout
-        let nearLeft = visibleStart.timeIntervalSince(current.windowStart) < margin
-            && current.windowStart > domainStart
-        let nearRight = current.windowEnd.timeIntervalSince(visibleEnd) < margin
-            && current.windowEnd < domainEnd
-        let uncovered = visibleStart < current.windowStart || visibleEnd > current.windowEnd
-        guard force || nearLeft || nearRight || uncovered else { return }
-
-        // Mid-gesture, on the zoom grid, so a pinch that wobbles about one zoom does not ask
-        // for a fresh canvas at every wobble; at rest, exactly the zoom on screen.
-        var layoutSeconds = seconds
-        if zooming {
-            let ratio = MainChartHelper.Config.zoomStepRatio
-            let step = (log(seconds / MainChartHelper.Config.defaultVisibleSeconds) / log(ratio)).rounded()
-            layoutSeconds = MainChartHelper.Config.defaultVisibleSeconds * pow(ratio, step)
-        }
-        let layout = CanvasLayout(
-            windowStart: max(visibleStart.addingTimeInterval(-pad), domainStart),
-            windowEnd: min(visibleEnd.addingTimeInterval(pad), domainEnd),
-            secondsPerViewport: layoutSeconds
-        )
-        guard layout != current else { return }
-        if inPlace, pendingSlot == nil, layout.secondsPerViewport == current.secondsPerViewport {
-            canvasSlots[frontSlot] = layout
-            return
-        }
-        requestCanvasLayout(layout)
-    }
-
-    /// Lays `layout` out in the slot that is not on screen, and swaps it to the front once it
-    /// has had time to draw (`Config.canvasSwapDelay`). The front canvas keeps showing the
-    /// right picture meanwhile, stretched by `canvasTransform`, so the swap is between two
-    /// canvases showing the same thing and cannot be seen. A request while one is still being
-    /// drawn waits in `queuedCanvasLayout` and follows right after that swap.
-    private func requestCanvasLayout(_ layout: CanvasLayout) {
-        // Before the chart has drawn anything there is nothing to hide the first layout behind.
-        guard mainChartHasInitialized else {
-            canvasSwapTask?.cancel()
-            pendingSlot = nil
-            queuedCanvasLayout = nil
-            canvasSlots[frontSlot] = layout
-            canvasSlots[1 - frontSlot] = nil
-            slotReady[1 - frontSlot] = false
-            return
-        }
-        if pendingSlot != nil {
-            queuedCanvasLayout = layout
-            return
-        }
-        let back = 1 - frontSlot
-        canvasSlots[back] = layout
-        pendingSlot = back
-
-        let front = frontLayout
-        let leadingEdge = viewport.date(atViewportX: 0)
-        let frontCovers = leadingEdge >= front.windowStart
-            && leadingEdge.addingTimeInterval(effectiveVisibleSeconds) <= front.windowEnd
-        let delay = frontCovers
-            ? MainChartHelper.Config.canvasSwapDelay
-            : MainChartHelper.Config.canvasSwapDelayUncovered
-
-        canvasSwapTask?.cancel()
-        canvasSwapTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(delay))
-            // A canvas built for this swap loads its profile line asynchronously; give it up to a
-            // second, then a frame or two to draw what arrived. A reused one is ready already.
-            var waited: TimeInterval = 0
-            while !slotReady[back], waited < 1, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(16))
-                waited += 0.016
-            }
-            if waited > 0 { try? await Task.sleep(for: .milliseconds(34)) }
-            while let ends = scrollAnimationEnds, ends > Date.now, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(ends.timeIntervalSinceNow + 0.02))
-            }
-            guard !Task.isCancelled, pendingSlot == back else { return }
-            var swap = Transaction()
-            swap.disablesAnimations = true
-            withTransaction(swap) {
-                frontSlot = back
-                pendingSlot = nil
-            }
-            // The next layout goes straight into the slot just vacated. Without one it goes idle.
-            if let queued = queuedCanvasLayout {
-                queuedCanvasLayout = nil
-                if queued != frontLayout { requestCanvasLayout(queued) }
-            }
-        }
-    }
-
-    /// The time-to-x mapping every shell overlay draws with — one value, built once per body
-    /// pass, so no two layers can disagree about where a date sits. `ChartOverlayLayer`
-    /// interpolates its `visibleStart` for animated scrolls.
+    /// The slice of time on screen.
     var viewport: ChartViewport {
-        ChartViewport(
-            visibleStart: scrollPosition,
-            visibleSeconds: visibleSeconds,
-            viewportWidth: viewportWidth,
-            pinchScale: pinchScale,
-            pinchAnchorFraction: pinchAnchor?.anchorFraction
-        )
+        ChartViewport(visibleStart: scrollPosition, visibleSeconds: visibleSeconds, viewportWidth: viewportWidth)
     }
 
     /// Glucose y-domain padded above and below so values at the data extremes (and the carb
-    /// markers `TreatmentOverlay` pins to the old baseline) render fully instead of straddling the
+    /// markers `TreatmentsView` pins to the old baseline) render fully instead of straddling the
     /// plot edge. Also gives the plot visual breathing room at top and bottom.
     var paddedGlucoseYDomain: ClosedRange<Decimal> {
         let padding: Decimal = 25 // mg/dL
@@ -638,7 +358,7 @@ extension MainChartView {
     }
 }
 
-// MARK: - Selection lookup (shell-owned; the canvas knows nothing about selection)
+// MARK: - Selection lookup (the panes know nothing about the selection)
 
 extension MainChartView {
     var selectedGlucose: GlucoseStored? {
@@ -653,58 +373,186 @@ extension MainChartView {
     }
 }
 
-// MARK: - Selection overlay (rendered in the shell, never re-lays the canvas)
+// MARK: - The stack
 
 extension MainChartView {
     private var stackHeight: CGFloat { basalHeight + mainHeight + modeBandHeight + cobIobHeight }
 
-    /// Top of the x-axis label strip — which is simply the bottom of the canvas, since
-    /// the strip is taken off the zone before the panes split what is left. Nothing
-    /// reserves height inside the COB/IOB pane any more, so its plot ends here too.
-    var axisStripTop: CGFloat { stackHeight }
+    /// Everything that depends on the visible window, for one frame of it.
+    private func chartStack(_ viewport: ChartViewport) -> some View {
+        let panes = viewport.widened(by: MainChartHelper.Config.chartOverscan)
 
-    private func glucoseYPosition(for glucose: GlucoseStored) -> CGFloat {
-        glucoseYPosition(forDisplayValue: units == .mgdL ? Decimal(glucose.glucose) : Decimal(glucose.glucose).asMmolL)
+        return ZStack(alignment: .topLeading) {
+            MainChartCanvas(
+                state: state,
+                units: units,
+                highGlucose: highGlucose,
+                lowGlucose: lowGlucose,
+                currentGlucoseTarget: currentGlucoseTarget,
+                glucoseColorScheme: glucoseColorScheme,
+                displayXgridLines: displayXgridLines,
+                displayYgridLines: displayYgridLines,
+                showGlucoseEpisodes: showGlucoseEpisodes,
+                thresholdLines: thresholdLines,
+                strideHours: MainChartHelper.xAxisStrideHours(visibleSeconds: visibleSeconds),
+                visibleGapSeconds: visibleGapSeconds,
+                basalHeight: basalHeight,
+                mainHeight: mainHeight,
+                modeBandHeight: modeBandHeight,
+                cobIobHeight: cobIobHeight,
+                glucoseYDomain: paddedGlucoseYDomain
+            )
+            .equatable()
+            .modifier(PanePlacement(panes: panes, viewport: viewport))
+            // Only what scrolls fades out, see `scrolledBackMask`; everything below stays at full strength.
+            .frame(height: chartHeight, alignment: .topLeading)
+            .mask(alignment: .topLeading) { scrolledBackMask(viewport) }
+
+            // The pinned y-axis labels of the glucose pane.
+            StaticYAxisChart(
+                yDomain: paddedGlucoseYDomain,
+                units: units,
+                displayYgridLines: displayYgridLines
+            )
+            .equatable()
+            .frame(height: mainHeight)
+            // Keep the axis labels off the screen edge — and off the cutout, when the
+            // phone is turned so that the pill sits on this side.
+            .padding(.trailing, MainChartHelper.Config.yAxisLabelInset + trailingInset)
+            .padding(.top, basalHeight)
+
+            xAxisStrip(viewport)
+
+            // Above the axis labels: a badge marks a specific reading, so it wins every overlap but the scrub's.
+            peakLabels(panes)
+                .modifier(PanePlacement(panes: panes, viewport: viewport))
+
+            selectionMarks
+                .modifier(PanePlacement(panes: panes, viewport: viewport))
+        }
+        .frame(width: viewportWidth, height: chartHeight, alignment: .topLeading)
+        .allowsHitTesting(false)
     }
 
-    /// Where a value in the chart's display units sits in the glucose pane. Shared by every
-    /// layer that hangs off the curve, so none of them can disagree with another about where a
-    /// reading is.
+    /// How long a gap between two basal bars has to be to show: about a point wide. In powers of two, so that zooming
+    /// changes it a few times rather than on every frame.
+    private var visibleGapSeconds: TimeInterval {
+        pow(2, log2(max(viewport.secondsPerPoint, 1)).rounded())
+    }
+
+    /// Peak and nadir badges.
+    @ViewBuilder private func peakLabels(_ panes: ChartViewport) -> some View {
+        if state.showGlucosePeaks {
+            let yDomain = paddedGlucoseYDomain
+            Chart {
+                // a chart needs content; what is drawn here is the overlay
+                RuleMark(y: .value("Bottom", yDomain.lowerBound)).foregroundStyle(Color.clear)
+            }
+            .metalChartYScale(domain: yDomain)
+            .metalChartXAxis(.hidden)
+            .metalChartYAxis(.hidden)
+            .metalChartOverlay { proxy in
+                PeakLabelsOverlay(
+                    peaks: state.glucosePeaks,
+                    glucoseData: state.glucoseDots,
+                    insulinData: state.insulinFromPersistence,
+                    carbData: state.carbsFromPersistence,
+                    fpuData: state.fpusFromPersistence,
+                    fpuBaseline: units == .mgdL ? state.minYAxisValue : state.minYAxisValue.asMmolL,
+                    units: units,
+                    highGlucose: highGlucose,
+                    lowGlucose: lowGlucose,
+                    glucoseColorScheme: glucoseColorScheme,
+                    currentGlucoseTarget: currentGlucoseTarget,
+                    viewport: panes,
+                    yPosition: { proxy.position(forY: yDomain.clamp($0)) ?? 0 },
+                    bolusDisplayThreshold: state.bolusDisplayThreshold,
+                    smbBolusDisplayCutoff: state.smbBolusDisplayCutoff
+                )
+            }
+            .frame(height: mainHeight)
+            .padding(.top, basalHeight)
+        }
+    }
+
+    /// The rule through all panes and the selected values on it. The readout itself is drawn by Home in the meal slot
+    /// (`ChartSelectionRow`), never over the chart.
     ///
-    /// Mapped through the pane's *measured* plot rect, exactly as `cobIobYPosition` does: the
-    /// glucose readings are no longer marks inside that chart, so nothing but this makes them
-    /// land on its grid lines and its forecast. The pane's own top and height stand in until
-    /// the canvas publishes the rect, which is right to a point or two — the pane's axes are
-    /// hidden and grid-only, so its plot does fill it today. This is what keeps that from
-    /// being an assumption.
-    func glucoseYPosition(forDisplayValue value: Decimal) -> CGFloat {
-        let domain = paddedGlucoseYDomain
-        let span = domain.upperBound - domain.lowerBound
-        let fraction = span == 0 ? 0.5 :
-            Double(truncating: ((value - domain.lowerBound) / span) as NSDecimalNumber)
-        let plotTop = glucosePlotFrame == .zero ? basalHeight : glucosePlotFrame.minY
-        let plotHeight = glucosePlotFrame == .zero ? mainHeight : glucosePlotFrame.height
-        return plotTop + plotHeight * CGFloat(1 - min(max(fraction, 0), 1))
+    /// The bottom pane's dots sit at the glucose reading's time, like the rule, not at the determination's own: the two
+    /// can be 150 s apart, and at tight zoom the dots would visibly float off the rule.
+    @ViewBuilder private var selectionMarks: some View {
+        if let selectedGlucose, let date = selectedGlucose.date {
+            // Every access searches the determinations again.
+            let determination = selectedDetermination
+            let yDomain = paddedGlucoseYDomain
+            let mgdl = Decimal(selectedGlucose.glucose)
+            let cobIobDomain = MainChartHelper.cobIobYDomain(
+                minCob: state.minValueCobChart,
+                maxCob: state.maxValueCobChart,
+                minIob: state.minValueIobChart,
+                maxIob: state.maxValueIobChart,
+                minIsf: state.minValueIsfChart,
+                maxIsf: state.maxValueIsfChart
+            )
+
+            ZStack(alignment: .topLeading) {
+                Chart {
+                    RuleMark(x: .value("Time", date))
+                        .lineStyle(.init(lineWidth: 2))
+                        .foregroundStyle(Color.tabBar)
+                }
+                .frame(height: stackHeight)
+
+                Chart {
+                    selectionDot(
+                        at: date,
+                        value: yDomain.clamp(units == .mgdL ? mgdl : mgdl.asMmolL),
+                        color: selectionMarkColor(
+                            for: selectedGlucose,
+                            highGlucose: highGlucose,
+                            lowGlucose: lowGlucose,
+                            currentGlucoseTarget: currentGlucoseTarget,
+                            glucoseColorScheme: glucoseColorScheme
+                        )
+                    )
+                }
+                .metalChartYScale(domain: yDomain)
+                .frame(height: mainHeight)
+                .padding(.top, basalHeight)
+
+                if let determination {
+                    Chart {
+                        selectionDot(at: date, value: Double(determination.cob), color: Color.orange.opacity(0.8))
+                        selectionDot(
+                            at: date,
+                            value: MainChartHelper.scaledIobAmount(determination.iob?.doubleValue ?? 0),
+                            color: Color.darkerBlue.opacity(0.8)
+                        )
+                        if let isf = determination.insulinSensitivity?.doubleValue {
+                            selectionDot(at: date, value: isf, color: Color.white.opacity(0.8))
+                        }
+                    }
+                    .metalChartYScale(domain: cobIobDomain)
+                    .frame(height: cobIobHeight)
+                    .padding(.top, basalHeight + mainHeight + modeBandHeight)
+                }
+            }
+            .metalChartXAxis(.hidden)
+            .metalChartYAxis(.hidden)
+        }
     }
 
-    private func cobIobYPosition(forChartValue value: Double) -> CGFloat {
-        let domain = MainChartHelper.cobIobYDomain(
-            minCob: state.minValueCobChart,
-            maxCob: state.maxValueCobChart,
-            minIob: state.minValueIobChart,
-            maxIob: state.maxValueIobChart,
-            minIsf: state.minValueIsfChart,
-            maxIsf: state.maxValueIsfChart
-        )
-        let span = domain.upperBound - domain.lowerBound
-        let fraction = span == 0 ? 0.5 : (value - domain.lowerBound) / span
-        // This pane's chart reserves room for the stack's hour labels, so its plot is
-        // shorter than the pane; mapping over the full height drops the dots below the
-        // lines. The published rect is already in canvas coordinates; fall back to the
-        // pane's own top until the canvas publishes it.
-        let plotTop = cobIobPlotFrame == .zero ? basalHeight + mainHeight + modeBandHeight : cobIobPlotFrame.minY
-        let plotHeight = cobIobPlotFrame == .zero ? cobIobHeight : cobIobPlotFrame.height
-        return plotTop + plotHeight * CGFloat(1 - min(max(fraction, 0), 1))
+    @ChartContentBuilder private func selectionDot<Value: Plottable>(
+        at date: Date,
+        value: Value,
+        color: Color
+    ) -> some ChartContent {
+        PointMark(x: .value("Time", date), y: .value("Value", value))
+            .symbolSize(CGSize(width: 15, height: 15))
+            .foregroundStyle(color)
+        PointMark(x: .value("Time", date), y: .value("Value", value))
+            .symbolSize(CGSize(width: 6, height: 6))
+            .foregroundStyle(Color.primary)
     }
 
     /// True while the visible window sits entirely in the past, i.e. "now" is off to the
@@ -718,12 +566,9 @@ extension MainChartView {
     @ViewBuilder private var scrollToNowButton: some View {
         if isScrolledBack {
             ChartOverlayButton(systemImage: "arrow.right") {
-                // `onChange(of: scrollPosition)` re-anchors the render window for us; the canvas
-                // swap waits for the glide to finish (see `scrollAnimationEnds`).
-                scrollAnimationEnds = Date.now.addingTimeInterval(0.25)
-                withAnimation(.easeOut(duration: 0.25)) {
-                    scrollToTrailingEdge()
-                }
+                var glide = Transaction(animation: .easeOut(duration: 0.25))
+                glide.glidesChart = true
+                withTransaction(glide) { scrollToTrailingEdge() }
             }
             // Stacked directly above the chart's info button, which `HomeRootView` overlays
             // on this same box: 32pt tall, sitting 16pt off the bottom (6pt padding + 10pt
@@ -743,12 +588,11 @@ extension MainChartView {
     /// erasing the edge outright: enough alpha is left that the curve is still followable into
     /// it, so this reads as the data thinning out rather than as a hole in the chart.
     ///
-    /// A mask, not the dark scrim it used to be. A scrim tints whatever is under it — which
-    /// looks like a shadow *on* the chart, and gets worse the busier the chart is — where a
-    /// mask takes the content's own alpha down, so the marks genuinely fade away. It spans the
-    /// whole zone, x-axis strip included: stopping at the canvas would leave a seam across the
-    /// fade.
-    private var scrolledBackMask: some View {
+    /// It also ends the panes where the chart's domain ends, so that no threshold or target line runs on under the pinned
+    /// axis labels.
+    private func scrolledBackMask(_ viewport: ChartViewport) -> some View {
+        let domainStart = max(viewport.x(for: state.startMarker), 0)
+        let domainEnd = min(viewport.x(for: state.endMarker), viewportWidth)
         let trailingEdge = scrollPosition.addingTimeInterval(visibleSeconds)
         let secondsBehindNow = Date.now.timeIntervalSince(trailingEdge)
         let strength = isScrolledBack ? min(1.0, secondsBehindNow / 1800) : 0
@@ -767,230 +611,28 @@ extension MainChartView {
             endPoint: .trailing
         )
         .frame(width: viewportWidth, height: chartHeight)
+        .clipShape(Path(CGRect(x: domainStart, y: 0, width: max(domainEnd - domainStart, 0), height: chartHeight)))
     }
 
     /// Width of the trailing fade.
     private static let fadeWidth: CGFloat = 120
+}
 
-    /// Vertical indicator + point highlights for the current selection. Positions are
-    /// computed with the same linear maps the canvas charts use. The readout itself is
-    /// drawn by Home in the meal slot (`ChartSelectionRow`), never over the chart.
-    @ViewBuilder private var selectionOverlay: some View {
-        if let selectedGlucose, let selectionDate = selectedGlucose.date {
-            let x = viewport.x(for: selectionDate)
-            if x >= 0, x <= viewportWidth {
-                let markColor = selectionMarkColor(
-                    for: selectedGlucose,
-                    highGlucose: highGlucose,
-                    lowGlucose: lowGlucose,
-                    currentGlucoseTarget: currentGlucoseTarget,
-                    glucoseColorScheme: glucoseColorScheme
-                )
-                let glucoseY = glucoseYPosition(for: selectedGlucose)
-                // Every access rescans the determinations. Resolve it once per frame.
-                let determination = selectedDetermination
+/// Puts a chart that is wider than the viewport by the overscan in its place, and gives it the visible window.
+private struct PanePlacement: ViewModifier {
+    let panes: ChartViewport
+    let viewport: ChartViewport
 
-                // Vertical indicator through all three panes. It stops at the bottom of
-                // the COB/IOB plot rather than running the full stack height: below that
-                // line is the x-axis strip, which during a scrub carries the selection's
-                // own time label — the rule would otherwise strike straight through it.
-                let ruleHeight = max(axisStripTop, 1)
-                Rectangle()
-                    .fill(Color.tabBar)
-                    .frame(width: 2, height: ruleHeight)
-                    .position(x: x, y: ruleHeight / 2)
-
-                // Selected glucose highlight.
-                Circle().fill(markColor)
-                    .frame(width: 15, height: 15)
-                    .position(x: x, y: glucoseY)
-                Circle().fill(Color.primary)
-                    .frame(width: 6, height: 6)
-                    .position(x: x, y: glucoseY)
-
-                // Bottom-pane dots stay on the rule, at the same x as the glucose dot.
-                //
-                // Upstream draws them at the determination's own `deliverAt` instead, to keep
-                // them on a stepped line. This fork's COB/IOB/ISF marks are plain `LineMark`s
-                // with the default linear interpolation (`drawCOBIOBChart`), so that buys
-                // nothing here and costs alignment: the rule sits at the *glucose* reading's
-                // timestamp while the determination lookup accepts anything within ±150 s, so the
-                // two anchors disagree by up to 150 s and the dots visibly float off the rule
-                // — worst at tight zoom, where 150 s is a large fraction of the viewport.
-                // Between determinations ~5 min apart these values move little, so pinning to
-                // the rule leaves the dots on the line segment anyway.
-
-                // Selected COB / (scaled) IOB dots on the bottom pane.
-                if let determination {
-                    let y = cobIobYPosition(forChartValue: Double(determination.cob))
-                    Circle().fill(Color.orange.opacity(0.8))
-                        .frame(width: 15, height: 15)
-                        .position(x: x, y: y)
-                    Circle().fill(Color.primary)
-                        .frame(width: 6, height: 6)
-                        .position(x: x, y: y)
-                }
-                if let determination {
-                    let scaled = MainChartHelper.scaledIobAmount(determination.iob?.doubleValue ?? 0)
-                    let y = cobIobYPosition(forChartValue: scaled)
-                    Circle().fill(Color.darkerBlue.opacity(0.8))
-                        .frame(width: 15, height: 15)
-                        .position(x: x, y: y)
-                    Circle().fill(Color.primary)
-                        .frame(width: 6, height: 6)
-                        .position(x: x, y: y)
-                }
-
-                // Selected ISF dot, drawn on the shared COB/IOB axis.
-                if let isf = determination?.insulinSensitivity?.doubleValue {
-                    let y = cobIobYPosition(forChartValue: isf)
-                    Circle().fill(Color.white.opacity(0.8))
-                        .frame(width: 15, height: 15)
-                        .position(x: x, y: y)
-                    Circle().fill(Color.primary)
-                        .frame(width: 6, height: 6)
-                        .position(x: x, y: y)
-                }
-            }
-        }
+    func body(content: Content) -> some View {
+        content
+            .metalChartXScale(domain: panes.domain())
+            .frame(width: panes.viewportWidth)
+            .offset(x: (viewport.viewportWidth - panes.viewportWidth) / 2)
+            .frame(width: viewport.viewportWidth, alignment: .leading)
     }
 }
 
-// MARK: - Glucose points (drawn outside the pinch transform)
-
-extension MainChartView {
-    /// The glucose readings. In the shell rather than as marks in the canvas so that a
-    /// committed zoom does not have to re-lay ~900 `PointMark`s, and so the live-pinch
-    /// `scaleEffect` cannot squash the dots into ellipses — see `GlucoseDotsOverlay`.
-    ///
-    /// Handed the whole pre-resolved series: it culls to the visible window itself, and the
-    /// slice is a few hundred plain structs either way.
-    @ViewBuilder var glucoseDotsOverlay: some View {
-        ChartOverlayLayer(viewport: viewport, height: stackHeight) { viewport in
-            GlucoseDotsOverlay(
-                points: state.glucoseDots,
-                isSmoothingEnabled: state.isSmoothingEnabled,
-                viewport: viewport,
-                yPosition: { glucoseYPosition(forDisplayValue: $0) }
-            )
-        }
-    }
-}
-
-// MARK: - Excursion markers (drawn outside the pinch transform)
-
-extension MainChartView {
-    /// Sustained high/low brackets in the lane above the data. In the shell for the reasons
-    /// `GlucoseEpisodesOverlay` documents: inside the canvas the pinch stretched the bar and
-    /// its duration label, and the marks re-laid on every committed zoom step.
-    @ViewBuilder var glucoseEpisodesOverlay: some View {
-        if showGlucoseEpisodes {
-            ChartOverlayLayer(viewport: viewport, height: stackHeight) { viewport in
-                GlucoseEpisodesOverlay(
-                    episodes: state.glucoseEpisodes,
-                    glucoseDots: state.glucoseDots,
-                    units: units,
-                    highGlucose: highGlucose,
-                    lowGlucose: lowGlucose,
-                    currentGlucoseTarget: currentGlucoseTarget,
-                    glucoseColorScheme: glucoseColorScheme,
-                    maxYAxisValue: state.maxYAxisValue,
-                    historyStart: state.startMarker,
-                    viewport: viewport,
-                    yPosition: { glucoseYPosition(forDisplayValue: $0) }
-                )
-            }
-        }
-    }
-}
-
-// MARK: - Treatment overlay (markers drawn outside the pinch transform)
-
-extension MainChartView {
-    /// Bolus, carb and FPU markers with their labels. Rendered here rather than as marks in
-    /// the canvas so the live-pinch `scaleEffect` cannot stretch them — see `TreatmentOverlay`.
-    ///
-    /// Handed the series whole. They used to be pre-sliced to the render window here, which
-    /// cost four `windowSlice` passes — allocating, and touching a Core Data date per element,
-    /// over arrays spanning up to the whole 72 h — on *every* pan, pinch and scrub frame,
-    /// because this body re-runs on each of them (`MainChartCanvas` has `.equatable()` to sit
-    /// those out; an overlay taking closures cannot). The overlay culls to the visible window
-    /// by binary search itself, and every lookup it does on these arrays is a binary search
-    /// too, so the outer slice bought nothing it does not already do per frame.
-    @ViewBuilder var treatmentOverlay: some View {
-        ChartOverlayLayer(viewport: viewport, height: stackHeight) { viewport in
-            TreatmentOverlay(
-                glucose: state.glucoseDots,
-                insulin: state.insulinFromPersistence,
-                carbs: state.carbsFromPersistence,
-                fpus: state.fpusFromPersistence,
-                units: units,
-                bolusDisplayThreshold: state.bolusDisplayThreshold,
-                smbBolusDisplayCutoff: state.smbBolusDisplayCutoff,
-                fpuBaseline: units == .mgdL ? state.minYAxisValue : state.minYAxisValue.asMmolL,
-                viewport: viewport,
-                yPosition: { glucoseYPosition(forDisplayValue: $0) }
-            )
-        }
-    }
-}
-
-// MARK: - Boost band (drawn outside the pinch transform)
-
-extension MainChartView {
-    /// Boost's mode and meal rows under the glucose pane. In the shell for `treatmentOverlay`'s reasons: inside the
-    /// canvas the pinch stretched their icons and names, every span was a view of its own laid out across the whole
-    /// 72 h, and each new cycle redrew the canvas.
-    @ViewBuilder var boostModeBandOverlay: some View {
-        if modeBandHeight > 0 {
-            ChartOverlayLayer(viewport: viewport, height: stackHeight) { viewport in
-                BoostModeBandOverlay(
-                    modes: state.boostModeSpans,
-                    meals: state.boostMealSpans,
-                    viewport: viewport,
-                    top: basalHeight + mainHeight,
-                    height: modeBandHeight
-                )
-            }
-        }
-    }
-}
-
-// MARK: - Peak / nadir badges (drawn outside the pinch transform)
-
-extension MainChartView {
-    /// Peak and nadir badges. In the shell rather than a `.chartOverlay` so the live-pinch
-    /// `scaleEffect` cannot stretch them, and so they can be culled to what is on screen —
-    /// see `PeakLabelsOverlay`.
-    ///
-    /// Handed the series whole, for the reason `treatmentOverlay` above spells out: the
-    /// obstacle scan already reaches into them by binary search, per peak neighbourhood.
-    @ViewBuilder var peakLabelsOverlay: some View {
-        if state.showGlucosePeaks {
-            ChartOverlayLayer(viewport: viewport, height: stackHeight) { viewport in
-                PeakLabelsOverlay(
-                    peaks: state.glucosePeaks,
-                    glucoseData: state.glucoseDots,
-                    insulinData: state.insulinFromPersistence,
-                    carbData: state.carbsFromPersistence,
-                    fpuData: state.fpusFromPersistence,
-                    fpuBaseline: units == .mgdL ? state.minYAxisValue : state.minYAxisValue.asMmolL,
-                    units: units,
-                    highGlucose: highGlucose,
-                    lowGlucose: lowGlucose,
-                    glucoseColorScheme: glucoseColorScheme,
-                    currentGlucoseTarget: currentGlucoseTarget,
-                    viewport: viewport,
-                    yPosition: { glucoseYPosition(forDisplayValue: $0) },
-                    bolusDisplayThreshold: state.bolusDisplayThreshold,
-                    smbBolusDisplayCutoff: state.smbBolusDisplayCutoff
-                )
-            }
-        }
-    }
-}
-
-// MARK: - X-axis overlay (hour labels / scrub time, pinned to the viewport)
+// MARK: - X-axis strip (hour labels / scrub time)
 
 /// Width of the scrub's time label, reported up to the shell so it can be clamped inside
 /// the viewport. Zero (no label on screen) never overwrites a real measurement.
@@ -1030,15 +672,13 @@ extension MainChartView {
     /// the hour labels gone for the duration, the moving label has the strip to itself and
     /// cannot collide with them.
     ///
-    /// Drawn by the shell rather than by the pane's axis (which is now grid lines only):
-    /// the canvas is deliberately not re-evaluated during a gesture, so an axis component
-    /// could not swap its labels mid-scrub without giving that up.
-    @ViewBuilder var xAxisOverlay: some View {
+    /// Not the pane's axis, whose labels could not make way for the scrub's.
+    private func xAxisStrip(_ viewport: ChartViewport) -> some View {
         let isScrubbing = selection != nil
         let labelHeight = axisStripHeight - MainChartHelper.Config.xAxisLabelTopGap
-        let labelY = axisStripTop + MainChartHelper.Config.xAxisLabelTopGap + labelHeight / 2
+        let labelY = stackHeight + MainChartHelper.Config.xAxisLabelTopGap + labelHeight / 2
 
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             axisLabelTemplate
 
             HourAxisLabels(
@@ -1049,10 +689,8 @@ extension MainChartView {
             .opacity(isScrubbing ? 0 : 1)
             .animation(.easeInOut(duration: 0.2), value: isScrubbing)
 
-            selectionTimeLabel(y: labelY)
+            selectionTimeLabel(viewport, y: labelY)
         }
-        // Load-bearing, exactly as for the pinned y-axis above: an unconstrained sibling
-        // in this ZStack inherits the canvas's (~9x screen) layout width.
         .frame(width: viewportWidth, height: chartHeight, alignment: .topLeading)
     }
 
@@ -1090,7 +728,7 @@ extension MainChartView {
     /// Bold is the only difference from an hour label, so it is legible as the live value
     /// while it has the strip to itself. Near a viewport edge it slides just far enough to
     /// stay whole: the label is the one part of the readout that must never be half-cut.
-    @ViewBuilder private func selectionTimeLabel(y: CGFloat) -> some View {
+    @ViewBuilder private func selectionTimeLabel(_ viewport: ChartViewport, y: CGFloat) -> some View {
         if let selectedGlucose, let selectionDate = selectedGlucose.date {
             let x = viewport.x(for: selectionDate)
             if x >= 0, x <= viewportWidth {
@@ -1114,19 +752,9 @@ extension MainChartView {
     }
 }
 
-/// The hour labels of the x-axis strip, in their own view so that they can be `Animatable`.
-///
-/// Same reason `TreatmentOverlay` and `PeakLabelsOverlay` are: the "jump to now" button
-/// wraps `scrollToTrailingEdge()` in `withAnimation`, and the canvas glides there because
-/// it moves under an animatable `.offset`. A `Date` handed to a view is not animatable at
-/// all, so labels positioned from the shell's `scrollPosition` — already at its final
-/// value when the animation starts — snapped straight to the destination hours while the
-/// grid lines they name slid under them. Interpolating the leading edge here re-runs this
-/// body each frame, so the hours travel with the chart.
-private struct HourAxisLabels: View, Animatable {
-    /// The marks are laid out over the visible span plus the overscan below. `var`, because
-    /// `animatableData` interpolates the leading edge inside it.
-    var viewport: ChartViewport
+/// The hour labels of the x-axis strip.
+private struct HourAxisLabels: View {
+    let viewport: ChartViewport
 
     /// Centre line of the label strip, measured by the shell.
     let labelY: CGFloat
@@ -1134,16 +762,6 @@ private struct HourAxisLabels: View, Animatable {
     /// Measured width of the widest label form, from the shell's template. Only the
     /// overscan uses it.
     let labelWidth: CGFloat
-
-    /// The leading edge as a scalar SwiftUI can interpolate — see the note above.
-    ///
-    /// This is the one layer that keeps its own `Animatable` conformance rather than sitting
-    /// inside a `ChartOverlayLayer`: it is a component *within* the x-axis strip, which has
-    /// its own frame and stacks it against the scrub's time label, not a top-level overlay.
-    var animatableData: Double {
-        get { viewport.animatableTime }
-        set { viewport.animatableTime = newValue }
-    }
 
     var body: some View {
         ForEach(hourMarks, id: \.self) { date in
@@ -1166,15 +784,12 @@ private struct HourAxisLabels: View, Animatable {
         (labelWidth > 0 ? labelWidth : 56) / 2 + 1
     }
 
-    /// Hour marks for the visible window plus that overscan — not the whole render window,
-    /// which is ~9x wider and whose off-screen labels would be pure layout cost. The
-    /// shell's frame clips, so the overscanned ones simply slide out of view.
+    /// Hour marks for the visible window plus that overscan.
     private var hourMarks: [Date] {
-        let range = viewport.cullRange(marginPoints: overscanPoints)
-        return MainChartHelper.hourAxisMarks(
-            over: range,
+        MainChartHelper.hourAxisMarks(
+            over: viewport.domain(margin: overscanPoints),
             calendar: calendar,
-            visibleSeconds: viewport.visibleSeconds
+            strideHours: MainChartHelper.xAxisStrideHours(visibleSeconds: viewport.visibleSeconds)
         )
     }
 }
@@ -1243,11 +858,8 @@ extension MainChartView {
         let fraction = min(max(x / viewportWidth, 0), 1)
         let anchorDate = scrollPosition.addingTimeInterval(visibleSeconds * TimeInterval(fraction))
         momentumTask?.cancel()
-        // Snap, like pinch commits: animating the zoom animates canvasWidth,
-        // which re-lays the canvas every animation frame.
         visibleSeconds = next
         scrollPosition = clampedLeadingEdge(anchorDate.addingTimeInterval(-next * TimeInterval(fraction)))
-        updateRenderWindow(force: true)
     }
 
     /// Mirror of `trailingOverscan` for the leading edge: keeps domain-start content clear of
@@ -1283,9 +895,7 @@ extension MainChartView {
     }
 
     /// One-finger gesture: movement pans (with momentum on release). A press held in place is
-    /// `ChartHoldReader`'s: it latches into inspect and scrubs until the finger lifts. Selection is rendered by a shell
-    /// overlay and panning only mutates `scrollPosition` (a transform), so neither path
-    /// ever re-lays the canvas.
+    /// `ChartHoldReader`'s: it latches into inspect and scrubs until the finger lifts.
     private var panAndInspectGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
@@ -1490,9 +1100,7 @@ extension MainChartView {
     }
 
     /// While scrubbing, a finger resting in the viewport's edge zones auto-pans the chart
-    /// so the scrub can continue into off-screen data. Speed scales with edge depth; only
-    /// `scrollPosition` (a transform) and the overlay selection are mutated, so this runs
-    /// at frame rate without touching the canvas.
+    /// so the scrub can continue into off-screen data. Speed scales with edge depth.
     private func manageEdgePan(atViewportX x: CGFloat) {
         let zone = MainChartHelper.Config.edgePanZoneWidth
         let inZone = x < zone || x > viewportWidth - zone
@@ -1535,8 +1143,7 @@ extension MainChartView {
         return min(max(position, 0), 1)
     }
 
-    /// Deceleration after a flick. Mutates only `scrollPosition` (a transform), so each
-    /// frame costs a GPU translation — the same cost profile as live panning.
+    /// Deceleration after a flick.
     ///
     /// Friction scales with how far out the zoom is. Exponential decay has a long tail, and
     /// a tail that reads as a graceful coast at 1 h reads as the chart drifting on its own
@@ -1568,15 +1175,14 @@ extension MainChartView {
     }
 
     /// Two-finger pinch drives the zoom level continuously, anchored under the pinch
-    /// centroid. Zoom changes re-lay the canvas, so commits are quantized to a geometric
-    /// grid (`Config.zoomStepRatio`) to bound the number of re-layouts per pinch.
+    /// centroid.
     private var magnifyGesture: some Gesture {
         MagnifyGesture(minimumScaleDelta: 0.01)
             .onChanged { value in
                 momentumTask?.cancel()
                 // A second finger landing cancels the drag zoom's touch outright — no
-                // `onEnded` ever arrives — so close it out here, or its anchor and stretch
-                // would outlive the gesture and leave the canvas permanently distorted.
+                // `onEnded` ever arrives — so close it out here, or its anchor
+                // would outlive the gesture.
                 if isDoubleTapZooming { endDoubleTapZoom() }
                 if pinchAnchor == nil {
                     zoomSource = .pinch
@@ -1589,18 +1195,8 @@ extension MainChartView {
                 }
                 guard let pinch = pinchAnchor, value.magnification > 0 else { return }
 
-                // Live pinch previews as a transform: stretch the already-
-                // laid-out canvas about the centroid. Pinch out
-                // (magnification > 1) narrows the visible window, i.e. zooms
-                // in. Once the stretch drifts past the commit threshold, a
-                // crisp re-layout is committed mid-gesture and the transform
-                // continues from that new baseline.
-                let proposed = min(
-                    max(pinch.visibleAtStart / TimeInterval(value.magnification), MainChartHelper.Config.minVisibleSeconds),
-                    MainChartHelper.Config.maxVisibleSeconds
-                )
-                pinchScale = CGFloat(visibleSeconds / proposed)
-                relayoutMidGestureIfStretched()
+                // Pinch out (magnification > 1) narrows the visible window, i.e. zooms in.
+                zoom(to: pinch.visibleAtStart / TimeInterval(value.magnification))
             }
             .onEnded { _ in
                 guard pinchAnchor != nil else { return }
@@ -1608,45 +1204,21 @@ extension MainChartView {
             }
     }
 
-    /// While a zoom gesture runs, asks for a crisp canvas at the zoom under the fingers once the
-    /// canvas on its way has been stretched far enough (`shouldCommitMidGesture`). The committed
-    /// zoom itself is left alone until the gesture ends: the canvas is drawn out of sight and
-    /// swapped in by `requestCanvasLayout`, and the live stretch keeps both it and the overlays
-    /// under the fingers in the meantime.
-    private func relayoutMidGestureIfStretched() {
-        guard pinchAnchor != nil else { return }
-        let stretch = CGFloat(latestCanvasLayout.secondsPerViewport / effectiveVisibleSeconds)
-        guard shouldCommitMidGesture(stretch: stretch) else { return }
-        lastZoomCommit = Date.now
-        updateRenderWindow(force: true)
-    }
-
-    /// Ends a zoom gesture: commits exactly the zoom under the fingers, anchored where the
-    /// gesture was, and asks for a canvas at it with the full pad.
-    ///
-    /// Exactly, not rounded to the zoom grid: rounding made the chart jump by up to half a grid
-    /// step as the fingers lifted. With the anchor kept under the same viewport x, the committed
-    /// state maps every date to where the stretch already had it, so nothing moves.
-    private func finishZoomGesture() {
-        guard let pinch = pinchAnchor else {
-            zoomSource = nil
-            pinchScale = 1
-            return
-        }
-        let committed = min(
-            max(effectiveVisibleSeconds, MainChartHelper.Config.minVisibleSeconds),
+    /// Shows `seconds` of the chart, within the limits, with the date the gesture began on still under the fingers.
+    private func zoom(to seconds: TimeInterval) {
+        guard let pinch = pinchAnchor else { return }
+        visibleSeconds = min(
+            max(seconds, MainChartHelper.Config.minVisibleSeconds),
             MainChartHelper.Config.maxVisibleSeconds
         )
-        // Cleared first, so the request below gets the full pad rather than the gesture's.
-        zoomSource = nil
-        visibleSeconds = committed
         scrollPosition = clampedLeadingEdge(
-            pinch.anchorDate.addingTimeInterval(-committed * TimeInterval(pinch.anchorFraction))
+            pinch.anchorDate.addingTimeInterval(-visibleSeconds * TimeInterval(pinch.anchorFraction))
         )
-        pinchScale = 1
+    }
+
+    private func finishZoomGesture() {
+        zoomSource = nil
         pinchAnchor = nil
-        lastZoomCommit = Date.now
-        updateRenderWindow(force: true)
     }
 
     /// Whether a touch starting here is the second tap of a double tap: close enough in
@@ -1668,10 +1240,7 @@ extension MainChartView {
         return hypot(location.x - last.location.x, location.y - last.location.y) <= MainChartHelper.Config.doubleTapSlop
     }
 
-    /// Takes over the touch and installs exactly the state a pinch installs, anchored under
-    /// the double tap instead of under a centroid. From here the drag feeds
-    /// `relayoutMidGestureIfStretched` like the pinch does, so the live stretch, the mid-gesture re-layouts
-    /// and every overlay that reads `pinchScale` behave identically.
+    /// Takes over the touch and zooms as a pinch does, anchored under the double tap instead of under a centroid.
     private func beginDoubleTapZoom(atViewportX x: CGFloat) {
         momentumTask?.cancel()
         inspectHoldTask?.cancel()
@@ -1690,33 +1259,7 @@ extension MainChartView {
     /// Maps vertical travel onto the zoom: dragging up zooms in, down zooms out.
     private func updateDoubleTapZoom(translationY dy: CGFloat) {
         guard let pinch = pinchAnchor else { return }
-        let proposed = min(
-            max(
-                zoomWindow(from: pinch.visibleAtStart, dragDown: dy),
-                MainChartHelper.Config.minVisibleSeconds
-            ),
-            MainChartHelper.Config.maxVisibleSeconds
-        )
-        pinchScale = CGFloat(visibleSeconds / proposed)
-        relayoutMidGestureIfStretched()
-    }
-
-    /// Whether the live stretch has drifted far enough — and long enough since the last one —
-    /// to be worth a crisp re-layout while the gesture is still running.
-    ///
-    /// `stretch` is `visibleSeconds / proposed`, so above 1 is zooming in (the canvas is
-    /// magnified) and below 1 is zooming out. Both call sites, the pinch and the
-    /// double-tap-drag, feed the same zoom state, so they share this. The gesture's *end*
-    /// never asks: it commits unconditionally.
-    private func shouldCommitMidGesture(stretch: CGFloat) -> Bool {
-        let driftedIn = stretch > MainChartHelper.Config.pinchCommitScaleDriftIn
-        let driftedOut = stretch < 1 / MainChartHelper.Config.pinchCommitScaleDriftOut
-        guard driftedIn || driftedOut else { return false }
-        // A stretch this far out has outrun the canvas; the rate limit yields to it.
-        let ceiling = MainChartHelper.Config.pinchCommitDriftCeiling
-        if stretch > ceiling || stretch < 1 / ceiling { return true }
-        guard let last = lastZoomCommit else { return true }
-        return Date.now.timeIntervalSince(last) >= MainChartHelper.Config.pinchCommitMinInterval
+        zoom(to: zoomWindow(from: pinch.visibleAtStart, dragDown: dy))
     }
 
     /// The visible window a drag of `dy` points (positive = down = out) reaches from a
@@ -1752,7 +1295,7 @@ extension MainChartView {
         return tightest * pow(2, min(max(doublings, 0), span))
     }
 
-    /// Commits whatever the stretch is still previewing and hands the touch back.
+    /// Hands the touch back.
     private func endDoubleTapZoom() {
         finishZoomGesture() // clears `zoomSource`
         lastTapEnd = nil
@@ -1761,12 +1304,6 @@ extension MainChartView {
 
 // MARK: - Pinned y-axis overlay
 
-/// Chart that renders only the glucose y-axis — the original `mainChartYAxis` content,
-/// verbatim — at a fixed position over the scrolling canvas. This is the successor of the
-/// old "dummy chart" overlay. It rendered "nothing" during this refactor only because its
-/// container inherited the canvas's layout width and drew the trailing labels thousands of
-/// points off-screen; with the container pinned to the viewport (see the load-bearing frame
-/// at the call site), the pattern works as it always did.
 /// Width the pinned y-axis labels occupy at the trailing edge of the glucose pane.
 ///
 /// Measured rather than assumed: the labels are an overlay floating over a full-width plot,
@@ -1781,6 +1318,7 @@ struct YAxisLabelGutterKey: PreferenceKey {
     }
 }
 
+/// A chart that draws only the glucose y-axis, pinned over the scrolling panes.
 struct StaticYAxisChart: View {
     let yDomain: ClosedRange<Decimal>
     let units: GlucoseUnits
@@ -1795,12 +1333,12 @@ struct StaticYAxisChart: View {
             PointMark(x: .value("Edge", 1.0), y: .value("Max", yDomain.upperBound))
                 .opacity(0)
         }
-        .chartXScale(domain: 0.0 ... 1.0)
-        .chartYScale(domain: yDomain)
-        .chartXAxis(.hidden)
-        .chartYAxis { mainChartYAxis }
-        .chartLegend(.hidden)
-        .chartOverlay { proxy in
+        .metalChartXScale(domain: 0.0 ... 1.0)
+        .metalChartYScale(domain: yDomain)
+        .metalChartXAxis(.hidden)
+        .metalChartYAxis { mainChartYAxis }
+        .metalChartLegend(.hidden)
+        .metalChartOverlay { proxy in
             GeometryReader { geo in
                 // Everything to the right of the plot is label column.
                 Color.clear.preference(
@@ -1894,8 +1432,9 @@ private struct ChartHoldReader: UIViewRepresentable {
     }
 }
 
-// MARK: - Canvas (laid out once per data / zoom change; translated while panning)
+// MARK: - Panes
 
+/// The panes with the marks of the whole domain. Which part of it they show is their x domain, which comes from around them.
 struct MainChartCanvas: View {
     var state: Home.StateModel
     var units: GlucoseUnits
@@ -1905,72 +1444,41 @@ struct MainChartCanvas: View {
     var glucoseColorScheme: GlucoseColorScheme
     var displayXgridLines: Bool
     var displayYgridLines: Bool
+    var showGlucoseEpisodes: Bool
     var thresholdLines: Bool
-    var visibleSeconds: TimeInterval
-    /// Rendered slice of the domain; all panes share this x-scale.
-    var windowStart: Date
-    var windowEnd: Date
-    var canvasWidth: CGFloat
+    /// Hours between two vertical grid lines.
+    var strideHours: Int
+    /// A gap between two basal bars shorter than this is too narrow to see.
+    var visibleGapSeconds: TimeInterval
     var basalHeight: CGFloat
     var mainHeight: CGFloat
     var modeBandHeight: CGFloat
     var cobIobHeight: CGFloat
     var glucoseYDomain: ClosedRange<Decimal>
-    /// Neither on screen nor being drawn: keeps its basal data current but holds no charts.
-    var isIdle: Bool
 
     @State var basalProfiles: [BasalProfile] = []
     @State var preparedTempBasals: [PreparedTempBasal] = []
-    /// Cached, not computed: Swift Charts reads this once per mark, so rescanning both series per read is quadratic.
+    /// Cached, not computed: it is read once per mark, so rescanning both series per read is quadratic.
     @State var basalDomainMax: Double = 0.1
-    /// Whether the profile line, which loads asynchronously, has arrived. Published through
-    /// `CanvasReadyKey`, so the shell swaps a new canvas in only once it is complete.
-    @State var basalsReady = false
 
     // Computed (not stored) on purpose: stored properties participate in SwiftUI's
     // change detection, and a stored reference initialized per-init could mark this view
-    // as "changed" on every parent body evaluation — i.e. on every pan frame — defeating
-    // the body skip this whole architecture depends on.
+    // as "changed" on every parent body evaluation, i.e. on every pan frame.
     var context: NSManagedObjectContext { CoreDataStack.shared.persistentContainer.viewContext }
 
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.calendar) var calendar
 
-    var upperLimit: Decimal {
-        units == .mgdL ? 400 : 22.2
-    }
-
-    /// Kept in the fetch's own descending order: `drawCOBIOBChart` de-duplicates entries
-    /// sharing a `deliverAt` by keeping the first it meets, which is the correct one only
-    /// in that order.
-    var windowedDeterminations: [OrefDetermination] {
-        MainChartHelper.windowSlice(
-            state.enactedAndNonEnactedDeterminations,
-            from: windowStart, through: windowEnd,
-            ascendingInput: false, ascendingOutput: false, date: \.deliverAt
-        )
-    }
-
-    /// Coordinate space for plot-frame preferences; pane-local plot rects let the
-    /// shell's selection overlay match the charts' real plot areas.
-    static let coordinateSpaceName = "mainChartCanvas"
-
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            if !isIdle {
-                VStack(spacing: 0) {
-                    basalChart
-                    mainChart
-                    // the Boost band is drawn by the shell, see `boostModeBandOverlay`
-                    Color.clear.frame(height: modeBandHeight)
-                    cobIobChart
-                }
+        VStack(spacing: 0) {
+            basalChart
+            mainChart
+            if modeBandHeight > 0 {
+                BoostModeBandChart(modes: state.boostModeSpans, meals: state.boostMealSpans, height: modeBandHeight)
+                    .frame(height: modeBandHeight)
             }
+            cobIobChart
         }
-        .frame(width: canvasWidth)
-        .coordinateSpace(name: Self.coordinateSpaceName)
-        .preference(key: CanvasReadyKey.self, value: basalsReady)
-        // On the canvas rather than the basal chart, so an idle canvas follows them too.
         .onChange(of: state.tempBasals) {
             calculateBasals()
             calculateTempBasals()
@@ -1986,32 +1494,6 @@ struct MainChartCanvas: View {
             // without pump history nothing else fills the profile line
             calculateBasals()
         }
-    }
-}
-
-/// Whether a canvas has everything it draws, including the asynchronously loaded profile line.
-struct CanvasReadyKey: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) {
-        value = value || nextValue()
-    }
-}
-
-/// Plot-area rect of the COB/IOB pane in canvas coordinates (y is offset-independent).
-struct CobIobPlotFrameKey: PreferenceKey {
-    static let defaultValue = CGRect.zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
-    }
-}
-
-/// The same for the glucose pane — what the shell's overlays map values through.
-struct GlucosePlotFrameKey: PreferenceKey {
-    static let defaultValue = CGRect.zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
     }
 }
 
@@ -2064,28 +1546,45 @@ extension MainChartCanvas {
                 lastDeterminationDate: state.determinationsFromPersistence.first?.deliverAt ?? .distantPast,
                 chartEndDate: state.endMarker
             )
-        }
-        .frame(width: canvasWidth, height: mainHeight)
-        .chartXScale(domain: windowStart ... windowEnd)
-        .chartXAxis { mainChartXAxis }
-        .chartYAxis(.hidden)
-        .chartYScale(domain: glucoseYDomain)
-        .chartLegend(.hidden)
-        // Publish the plot rect for the shell's overlays, rebased into canvas coordinates —
-        // the same measurement the COB/IOB pane makes, and for the same reason.
-        .chartOverlay { proxy in
-            GeometryReader { geo in
-                if let plotAnchor = proxy.plotFrame {
-                    let chartFrame = geo.frame(in: .named(MainChartCanvas.coordinateSpaceName))
-                    let plotLocal = geo[plotAnchor]
-                    Color.clear.preference(
-                        key: GlucosePlotFrameKey.self,
-                        value: plotLocal.offsetBy(dx: chartFrame.minX, dy: chartFrame.minY)
-                    )
-                }
+
+            GlucoseDotsView(
+                points: state.glucoseDots,
+                isSmoothingEnabled: state.isSmoothingEnabled,
+                yDomain: glucoseYDomain
+            )
+
+            if showGlucoseEpisodes {
+                GlucoseEpisodesView(
+                    episodes: state.glucoseEpisodes,
+                    glucoseDots: state.glucoseDots,
+                    units: units,
+                    highGlucose: highGlucose,
+                    lowGlucose: lowGlucose,
+                    currentGlucoseTarget: currentGlucoseTarget,
+                    glucoseColorScheme: glucoseColorScheme,
+                    maxYAxisValue: state.maxYAxisValue,
+                    historyStart: state.startMarker
+                )
             }
+
+            TreatmentsView(
+                glucose: state.glucoseDots,
+                insulin: state.insulinFromPersistence,
+                carbs: state.carbsFromPersistence,
+                fpus: state.fpusFromPersistence,
+                units: units,
+                bolusDisplayThreshold: state.bolusDisplayThreshold,
+                smbBolusDisplayCutoff: state.smbBolusDisplayCutoff,
+                fpuBaseline: units == .mgdL ? state.minYAxisValue : state.minYAxisValue.asMmolL,
+                yDomain: glucoseYDomain
+            )
         }
-        .chartForegroundStyleScale([
+        .frame(height: mainHeight)
+        .metalChartXAxis { mainChartXAxis }
+        .metalChartYAxis(.hidden)
+        .metalChartYScale(domain: glucoseYDomain)
+        .metalChartLegend(.hidden)
+        .metalChartForegroundStyleScale([
             "iob": Color.insulin,
             "uam": Color.uam,
             "zt": Color.zt,
@@ -2096,9 +1595,8 @@ extension MainChartCanvas {
 
 // MARK: - Change detection
 
-/// Explicit equality so SwiftUI provably skips the canvas body during panning/momentum
-/// (which only change the shell's offset). Data updates still propagate: they arrive via
-/// Observation tracking of `state`, which invalidates the body independently of this check.
+/// Explicit equality, so that a pan, which only changes the x domain around the panes, skips their body. New data still
+/// arrives: `state` is observed.
 extension MainChartCanvas: Equatable {
     static func == (lhs: MainChartCanvas, rhs: MainChartCanvas) -> Bool {
         lhs.state === rhs.state &&
@@ -2110,16 +1608,14 @@ extension MainChartCanvas: Equatable {
             lhs.displayXgridLines == rhs.displayXgridLines &&
             lhs.displayYgridLines == rhs.displayYgridLines &&
             lhs.thresholdLines == rhs.thresholdLines &&
-            lhs.visibleSeconds == rhs.visibleSeconds &&
-            lhs.windowStart == rhs.windowStart &&
-            lhs.windowEnd == rhs.windowEnd &&
-            lhs.canvasWidth == rhs.canvasWidth &&
+            lhs.showGlucoseEpisodes == rhs.showGlucoseEpisodes &&
+            lhs.strideHours == rhs.strideHours &&
+            lhs.visibleGapSeconds == rhs.visibleGapSeconds &&
             lhs.basalHeight == rhs.basalHeight &&
             lhs.mainHeight == rhs.mainHeight &&
             lhs.modeBandHeight == rhs.modeBandHeight &&
             lhs.cobIobHeight == rhs.cobIobHeight &&
-            lhs.glucoseYDomain == rhs.glucoseYDomain &&
-            lhs.isIdle == rhs.isIdle
+            lhs.glucoseYDomain == rhs.glucoseYDomain
     }
 }
 

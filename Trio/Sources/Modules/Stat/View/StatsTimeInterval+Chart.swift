@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// A window is the half-open span of whole calendar days a chart shows, `start ..< end`.
@@ -102,11 +102,11 @@ extension View {
         from earliest: Date?
     ) -> some View {
         let window = interval.window(at: position.wrappedValue)
-        return chartScrollableAxes(.horizontal)
-            .chartScrollPosition(x: position)
-            .chartScrollTargetBehavior(.valueAligned(matching: DateComponents(hour: 0), majorAlignment: .page))
-            .chartXVisibleDomain(length: window.upperBound.timeIntervalSince(window.lowerBound))
-            .chartXScale(domain: interval.scrollDomain(from: earliest))
-            .chartXAxis { interval.axisMarks }
+        return metalChartScrollableAxes(.horizontal)
+            .metalChartScrollPosition(x: position)
+            .metalChartScrollTargetBehavior(.valueAligned(matching: DateComponents(hour: 0), majorAlignment: .page))
+            .metalChartXVisibleDomain(length: window.upperBound.timeIntervalSince(window.lowerBound))
+            .metalChartXScale(domain: interval.scrollDomain(from: earliest))
+            .metalChartXAxis { interval.axisMarks }
     }
 }

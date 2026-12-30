@@ -460,7 +460,10 @@ extension WatchLoanHost {
     private func dropPodLink(_ pump: LoanPump, for next: String) async {
         guard !env.isForeground(), activity?.isExpired != true, let link = pump.podLink else { return }
         guard let signal = link.signal, signal > WatchLoopPolicy.weakPodSignal else {
-            WatchLogger.shared.info(.loop, "Pod link kept for the \(next): signal \(link.signal.map { "\($0) dBm" } ?? "unknown")")
+            WatchLogger.shared.info(
+                .loop,
+                "Pod link kept for the \(next): signal \(link.signal.map { "\($0) dBm" } ?? "unknown")"
+            )
             return
         }
         guard podLinkCost(link) == 0 else {
