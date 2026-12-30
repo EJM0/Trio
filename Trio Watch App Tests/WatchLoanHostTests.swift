@@ -1624,6 +1624,71 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test("External insulin from iPhone is counted and never reaches the pump") func phoneExternalInsulin(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan(glucose: 160)
+        await world.reading(160)
+        let iobBefore = try #require(world.host.lastOutputs?.iob.first?.iob)
+        let given = world.clock.addingTimeInterval(-60)
+        let request = try world.phoneRequest(
+            .externalInsulin(units: Decimal(string: "2.37")!, carbs: 20, at: given)
+        )
+        await world.host.receive(request)
+        await world.host.receive(request)
+
+        #expect(world.phoneResults.allSatisfy { $0 == .done })
+        #expect(world.pump?.commands.contains { $0.hasPrefix("bolus") } == false)
+        let history = world.host.records.loopRecords(bolusIncrement: 0.05).pumpHistory.filter { $0.isExternal == true }
+        #expect(history.count == 1 && history.first?.amount == Decimal(string: "2.37"))
+        #expect(world.host.records.snapshot.carbs.map(\.carbs) == [20])
+        let iobAfter = try #require(world.host.lastOutputs?.iob.first?.iob)
+        #expect(iobAfter - iobBefore > 2, "the cycle after it counts it")
+
+        let sent = world.transport.batches.flatMap(\.pumpEvents).filter(\.dose.manuallyEntered)
+        #expect(sent.first?.dose.isMutable == false)
+        #expect(world.violations.isEmpty)
+    }
+
+    @Test("External insulin over the limit or for another loan is not saved") func externalInsulinRefused(
+    ) async throws {
+        let world = LoanFixture()
+        try await world.startLoan()
+        await world.host.receive(try world.phoneRequest(
+            .externalInsulin(units: 31, carbs: 20, at: world.clock)
+        ))
+        await world.host.receive(try world.phoneRequest(
+            .externalInsulin(units: 1, carbs: 0, at: world.clock), epoch: 2
+        ))
+        #expect(world.phoneResults.count == 2)
+        #expect(world.phoneResults.allSatisfy { if case .refused = $0 { true } else { false } })
+        #expect(!world.host.records.snapshot.pumpEvents.values.contains { $0.record.dose.manuallyEntered })
+        #expect(world.host.records.snapshot.carbs.isEmpty)
+    }
+
+    @Test("An external dose of the same size never confirms a pump bolus") func externalIsNotThePumps() async throws {
+        let files = LoanFixture().files
+        let store = WatchLoanRecordStore(files: files)
+        let now = Date()
+        let intent = WatchDoseIntent(
+            id: UUID(),
+            kind: .bolus(units: 2, automatic: false),
+            createdAt: now,
+            epoch: 1,
+            addsInsulin: true
+        )
+        try await WatchLoanFiles.io {
+            try store.reset(epoch: 1, pulseUnits: 0.05)
+            try store.storeExternalInsulin(units: 2, at: now, id: UUID(), carbs: nil, now: now)
+        }
+        #expect(!store.kitRecorded(intent))
+        try await WatchLoanFiles.io {
+            try store.book(intent)
+            try store.storeExternalInsulin(units: 2, at: now, id: UUID(), carbs: nil, now: now)
+        }
+        #expect(store.snapshot.pumpEvents.count == 3, "the booking stays next to both")
+    }
+
     @Test("The watch's bolus checks refuse a bolus from iPhone and never leave it waiting for the crown") func phoneBolusChecks(
     ) async throws {
         let world = LoanFixture()

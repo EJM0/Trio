@@ -910,6 +910,52 @@ import Testing
         #expect(events.filter { $0.syncIdentifier == nil }.count == 2, "Nil identifiers must not be constrained")
     }
 
+    @Test(
+        "External insulin the watch booked is stored as if logged on the phone, next to a pump bolus of the same second"
+    ) func testExternalInsulinFromWatch() async throws {
+        let date = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 600).rounded())
+        func record(_ units: Double, external: Bool, id: String) -> WatchLoanRecordBatch.PumpEventRecord {
+            let dose = DoseEntry(
+                type: .bolus,
+                startDate: date,
+                value: units,
+                unit: .units,
+                deliveredUnits: units,
+                automatic: false,
+                manuallyEntered: external
+            )
+            let raw = Data(id.utf8)
+            let event = NewPumpEvent(date: date, dose: dose, raw: raw, title: id)
+            return .init(date: date, raw: raw, title: id, dose: event.dose!)
+        }
+        let batch = WatchLoanRecordBatch(
+            version: 1,
+            batchID: UUID(),
+            epoch: 1,
+            sentAt: Date(),
+            pumpEvents: [
+                record(1, external: false, id: "pump"),
+                record(2.37, external: true, id: "external-a"),
+                record(4, external: true, id: "external-b")
+            ],
+            carbs: [],
+            deletedCarbIDs: [],
+            glucose: []
+        )
+        let received = try WatchLoanRecordBatch.decode(batch.encoded())
+        for _ in 0 ..< 2 {
+            try await storage.storePumpEvents(received.storablePumpEvents, replacePendingEvents: false)
+        }
+        await storage.storeExternalInsulinEvent(amount: Decimal(string: "2.37")!, timestamp: date)
+
+        let rows = try await fetchAllEvents()
+        #expect(rows.count == 4, "no dose hides another, none is stored twice")
+        let external = rows.filter { $0.bolus?.isExternal == true }
+        let amounts = external.compactMap { $0.bolus?.amount as? Decimal }.sorted()
+        #expect(amounts == [Decimal(string: "2.37")!, Decimal(string: "2.37")!, 4], "not rounded to pump steps")
+        #expect(external.allSatisfy { $0.bolus?.isSMB == false && $0.peakTime == nil && $0.actionDuration == nil })
+    }
+
     @Test("External insulin is born finalized with a sync identifier") func testExternalInsulinBornFinal() async throws {
         await storage.storeExternalInsulinEvent(amount: 1.5, timestamp: Date().addingTimeInterval(-5.minutes.timeInterval))
 

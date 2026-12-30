@@ -118,6 +118,8 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
     var bolus: BolusProgress = .idle
     /// The manual bolus the pump is giving, for the phone and the progress screen.
     var bolusDelivery: WatchLoanBolusProgress?
+    /// The last external insulin entry once decided, for the watch's own screen.
+    var externalInsulinOutcome: ExternalInsulinOutcome?
     /// The bolus waiting for `confirmBolus()` while `bolus` is `.needsConfirmation`.
     @ObservationIgnored var pendingBolus: (units: Decimal, checks: Set<BolusSafetyCheck>, issuedAt: Date)?
     var isCycleRunning = false

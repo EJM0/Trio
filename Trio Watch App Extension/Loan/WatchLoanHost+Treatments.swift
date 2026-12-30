@@ -285,6 +285,61 @@ extension WatchLoanHost {
         return saved
     }
 
+    struct ExternalInsulinOutcome: Equatable {
+        let id: UUID
+        /// Nil once saved.
+        let problem: String?
+    }
+
+    /// Insulin the pump didn't give, with optional carbs: counted from the next cycle on, never sent to the pump.
+    /// Nil when saved, else why not. `decided` hears it before the cycle.
+    @discardableResult func addExternalInsulin(
+        _ units: Decimal,
+        carbs: Decimal = 0,
+        at date: Date? = nil,
+        id: UUID = UUID(),
+        decided: ((String?) -> Void)? = nil
+    ) async -> String? {
+        var problem: String? = String(
+            localized: "Trio on Watch could not save it. Nothing was done.",
+            comment: "Refusal of a request from iPhone during Trio on Watch"
+        )
+        await serially {
+            guard case .holding = self.state, let snapshot = self.snapshot, units > 0 else { return }
+            let limit = snapshot.oref.pumpSettings.maxBolus * PumpSettings.maxExternalFactor
+            guard units <= limit else {
+                problem = String(
+                    localized: "More than the limit of \(WatchLoanAlerts.insulin(limit)) for external insulin. Nothing was saved.",
+                    comment: "Refusal of an external insulin entry during Trio on Watch; the value is insulin with its unit"
+                )
+                return
+            }
+            let now = self.env.now()
+            let at = min(date ?? now, now)
+            let (records, entry) = (self.records, carbs > 0 ? Self.carbsEntry(carbs, at: date ?? now) : nil)
+            do {
+                try await WatchLoanFiles.io {
+                    try records.storeExternalInsulin(
+                        units: units, at: at, id: id, carbs: entry, now: now
+                    )
+                }
+                problem = nil
+                WatchLogger.shared.info(
+                    .treatments,
+                    "External insulin of \(units) U logged, carbs \(carbs) g"
+                )
+                await self.sendRecordsWhileHolding()
+            } catch {
+                WatchLogger.shared.error(.treatments, "Storing external insulin failed", error: error)
+                self.alerts.postNotSaved()
+            }
+        }
+        externalInsulinOutcome = .init(id: id, problem: problem)
+        decided?(problem)
+        if problem == nil { await runCycle(trigger: .user) }
+        return problem
+    }
+
     static func carbsEntry(_ grams: Decimal, at date: Date) -> CarbsEntry {
         OrefInputs.carbsEntry(id: UUID(), date: date, carbs: grams.nearestDouble, fat: 0, protein: 0, isFPU: false)
     }
@@ -431,6 +486,10 @@ extension WatchLoanHost {
             await requestBolus(units: rounded, carbs: carbs) { answer(self.bolusOutcomeForPhone(carbsSaved: $0)) }
         case let .carbs(grams, at):
             await addCarbs(grams, at: at) { answer($0 ? .done : .refused(reason: notSaved)) }
+        case let .externalInsulin(units, carbs, at):
+            await addExternalInsulin(units, carbs: carbs, at: at, id: request.requestID) { problem in
+                answer(problem.map { .refused(reason: $0) } ?? .done)
+            }
         case let .startAdjustment(kind, presetID):
             let notStarted = String(
                 localized: "Apple Watch could not start it. Only presets that existed when Trio on Watch started can be used.",
@@ -506,6 +565,7 @@ extension WatchLoanHost {
         switch treatment {
         case let .bolus(units, carbs): return "bolus \(units) U, carbs \(carbs) g"
         case let .carbs(grams, _): return "carbs \(grams) g"
+        case let .externalInsulin(units, carbs, _): return "external \(units) U, carbs \(carbs) g"
         case let .startAdjustment(kind, _): return "start \(kind.rawValue)"
         case .cancelOverride: return "cancel override"
         case .cancelTempTarget: return "cancel temp target"

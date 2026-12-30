@@ -52,6 +52,7 @@ import Testing
         #expect(await center.send(.bolus(units: 2, carbs: 10)) == nil)
         #expect(watch.sent == [.bolus(units: 1, carbs: 0)])
         #expect(center.canSend(.cancelOverride))
+        #expect(!center.canSend(.externalInsulin(units: 2, carbs: 0, at: Date())))
         watch.answer?.resume(returning: .noAnswer)
         _ = await first.value
     }

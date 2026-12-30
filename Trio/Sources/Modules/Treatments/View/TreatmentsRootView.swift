@@ -494,12 +494,10 @@ extension Treatments {
                 mealTimeReminderRow()
             }
 
-            if !state.watchHasPump {
-                HStack {
-                    Text("External Insulin")
-                    Spacer()
-                    Toggle("", isOn: $state.externalInsulin).toggleStyle(CheckboxToggleStyle())
-                }
+            HStack {
+                Text("External Insulin")
+                Spacer()
+                Toggle("", isOn: $state.externalInsulin).toggleStyle(CheckboxToggleStyle())
             }
         }
 
