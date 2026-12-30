@@ -218,11 +218,13 @@ import WatchKit
     private func enterMealBolus() {
         watchState.carbsAmount = 20
         watchState.bolusAmount = 3.0
+        watchState.isExternalInsulin = true
         watchState.confirmationProgress = 0.5
         watchState.markEntryEdited(at: entryStart)
     }
 
     private func expectEntryCleared() {
+        #expect(!watchState.isExternalInsulin, "the next entry is for the pump again")
         #expect(watchState.bolusAmount == 0)
         #expect(watchState.carbsAmount == 0)
         #expect(watchState.confirmationProgress == 0)

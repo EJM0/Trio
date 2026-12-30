@@ -145,7 +145,8 @@ struct RecentDosesView: View {
                     .font(.footnote)
             }
             ForEach(doses, id: \.date) { dose in
-                let kind = dose.isAutomatic
+                let kind = dose.isExternal ? String(localized: "External", comment: "Watch: insulin the pump didn't give")
+                    : dose.isAutomatic
                     ? String(localized: "SMB", comment: "Watch recent doses: automatic bolus")
                     : String(localized: "Bolus", comment: "Watch recent doses: manual bolus")
                 let state = dose.isUnconfirmed
@@ -200,6 +201,55 @@ struct LoanCarbsSavedView: View {
             outcome = TrioOnWatchSource.carbsSaved(since: saved.requestedAt)
             WKInterfaceDevice.current().play(outcome == true ? .success : .failure)
             guard outcome == true else { return }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if !Task.isCancelled { navigationPath.removeLast(navigationPath.count) }
+        }
+    }
+}
+
+/// External insulin being saved on the watch, for the navigation stack.
+struct LoanExternalInsulin: Hashable {
+    let id: UUID
+}
+
+/// Waits for the save however long it takes: "not saved" too early would make the user log it twice.
+struct LoanExternalInsulinView: View {
+    @Binding var navigationPath: NavigationPath
+    let entry: LoanExternalInsulin
+
+    @State private var outcome: WatchLoanHost.ExternalInsulinOutcome?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let problem = outcome?.problem {
+                Image(systemName: "xmark").font(.title2).foregroundStyle(Color.loopRed)
+                    .accessibilityHidden(true)
+                Text(problem)
+                Button(String(localized: "OK", comment: "Dismiss button")) { navigationPath.removeLast(navigationPath.count) }
+            } else if outcome != nil {
+                Image(systemName: "checkmark.circle").font(.title2).foregroundStyle(Color.loopGreen)
+                    .accessibilityHidden(true)
+                Text(String(localized: "External insulin saved on your watch.", comment: "Watch: saved while in control"))
+            } else {
+                ProgressView()
+                Text(String(localized: "Saving external insulin…", comment: "Watch: being saved while in control"))
+            }
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .contain)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden)
+        .task {
+            while !Task.isCancelled, outcome == nil {
+                if let latest = WatchLoanRuntime.host?.externalInsulinOutcome, latest.id == entry.id {
+                    outcome = latest
+                } else {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+            }
+            guard let outcome else { return }
+            WKInterfaceDevice.current().play(outcome.problem == nil ? .success : .failure)
+            guard outcome.problem == nil else { return }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if !Task.isCancelled { navigationPath.removeLast(navigationPath.count) }
         }
