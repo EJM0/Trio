@@ -19,6 +19,8 @@ protocol LoanPump: PumpManager, ExclusiveDeviceControl, PumpDeliveryOdometer {
     var dropsPartialPulses: Bool { get }
     /// The pump stopped with an error or ended: it delivers nothing more.
     var deliveredUnitsAreFinal: Bool { get }
+    /// Returns once the delegate has handled every call the kit made before now, such as booking a dose.
+    func delegateCallsFinished() async
 }
 
 extension LoanPump {
@@ -37,7 +39,7 @@ extension MedtrumPumpManager: LoanPump {
 
 /// Builds the one pump manager the watch keeps: once from the grant, afterwards only from its own saved state.
 struct LoanPumpFactory {
-    var adopt: (SharedDeviceConfiguration, [String: Any]?) -> LoanPump?
+    var adopt: (SharedPluginConfiguration, [String: Any]?) -> LoanPump?
     var restore: ([String: Any]) -> LoanPump?
 
     /// Saved with the kit's state so a relaunch rebuilds the same kit. States saved without it are Omnipod's.
@@ -72,8 +74,8 @@ struct LoanPumpFactory {
     )
 }
 
-/// The kit's callbacks for the host. Kit state is saved on the kit's queue before the callback returns.
-final class WatchLoanPumpDelegate: PumpManagerDelegate {
+/// The kit's callbacks for the host, one at a time and in order. Kit state is saved before the callback returns.
+final class WatchLoanPumpDelegate {
     weak var host: WatchLoanHost?
     private let files: WatchLoanFiles
     private let records: WatchLoanRecordStore
@@ -86,7 +88,8 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
         self.now = now
     }
 
-    func pumpManagerDidUpdateState(_ pumpManager: PumpManager) {
+    // async keeps the file write off the main thread, from where MedtrumKit reports
+    func pumpManagerDidUpdateState(_ pumpManager: PumpManager) async {
         do {
             try files.savePlist(LoanPumpFactory.savedState(of: pumpManager), to: .pumpState)
         } catch {
@@ -102,15 +105,13 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
         _: PumpManager,
         hasNewPumpEvents events: [NewPumpEvent],
         lastReconciliation _: Date?,
-        replacePendingEvents: Bool,
-        completion: @escaping (Error?) -> Void
-    ) {
+        replacePendingEvents: Bool
+    ) async throws {
         do {
             try records.storePumpEvents(events, replacePendingEvents: replacePendingEvents, at: now())
-            completion(nil)
         } catch {
             WatchLogger.shared.error(.pump, "Storing pump events failed", error: error)
-            completion(error)
+            throw error
         }
     }
 
@@ -139,19 +140,14 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
     func pumpManager(
         _: PumpManager,
         didReadReservoirValue units: Double,
-        at date: Date,
-        completion: @escaping (Result<
-            (newValue: ReservoirValue, lastValue: ReservoirValue?, areStoredValuesContinuous: Bool),
-            Error
-        >)
-            -> Void
-    ) {
+        at date: Date
+    ) async throws -> (newValue: ReservoirValue, lastValue: ReservoirValue?, areStoredValuesContinuous: Bool) {
         // the kit keeps the level in its own status; like the phone, the watch keeps no reservoir history
-        completion(.success((
+        (
             newValue: LoanReservoirValue(startDate: date, unitVolume: units),
             lastValue: nil,
             areStoredValuesContinuous: true
-        )))
+        )
     }
 
     func pumpManager(_: PumpManager, didAdjustPumpClockBy adjustment: TimeInterval) {
@@ -160,11 +156,10 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
 
     func pumpManager(
         _: PumpManager,
-        didRequestBasalRateScheduleChange _: BasalRateSchedule,
-        completion: @escaping (Error?) -> Void
-    ) {
+        didRequestBasalRateScheduleChange _: BasalRateSchedule
+    ) async throws {
         // schedules are the phone's; the watch never changes them
-        completion(WatchLoanHostError.notStored)
+        throw WatchLoanHostError.notStored
     }
 
     func startDateToFilterNewPumpEvents(for _: PumpManager) -> Date { now().addingTimeInterval(-WatchLoopPolicy.recordsRetention)
@@ -186,6 +181,12 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
         if type == .connection, message.hasPrefix("[disconnect]") {
             Task { @MainActor [weak host] in host?.podLinkEnded(message) }
         }
+        // shortcut: matched on MedtrumKit's log lines, the only place it tells; use a kit callback if it gets one
+        if message.contains("Disconnected during the connect sequence") {
+            Task { @MainActor [weak host] in host?.notePumpLink(cut: true) }
+        } else if message.hasSuffix("Connected to pump!") {
+            Task { @MainActor [weak host] in host?.notePumpLink(cut: false) }
+        }
         completion?(nil)
     }
 
@@ -203,6 +204,10 @@ final class WatchLoanPumpDelegate: PumpManagerDelegate {
     func lookupAllUnacknowledgedUnretracted(managerIdentifier _: String) async throws -> [PersistedAlert] { [] }
     func recordRetractedAlert(_: Alert, at _: Date) async throws {}
 }
+
+/// Kept apart from the class: LoopKit's alert store protocol is on the main actor, and conforming at the class would put
+/// every callback there, with its file writes.
+extension WatchLoanPumpDelegate: PumpManagerDelegate {}
 
 private struct LoanReservoirValue: ReservoirValue {
     let startDate: Date

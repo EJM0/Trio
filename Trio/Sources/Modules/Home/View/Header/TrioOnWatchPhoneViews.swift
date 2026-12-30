@@ -133,7 +133,7 @@ struct WatchRequestRow: View {
 }
 
 extension WatchLoanBolusProgress {
-    /// In place of "Bolusing" while `awaitsEnd`.
+    /// In place of "Bolusing" while `isAwaitingPump(at:)`.
     static var checkingLabel: String {
         String(
             localized: "Checking with pump",
@@ -159,7 +159,7 @@ extension WatchLoanCoordinator.TreatmentRelayResult {
                 localized: "The pump did not confirm. Check recent doses on your watch before trying again.",
                 comment: "Trio on Watch: the pump did not confirm a request from iPhone"
             )
-        case .noAnswer where treatment.isLiveOnly || treatment.lifetime != nil:
+        case .noAnswer where treatment.isLiveOnly || treatment.isInsulin || treatment.lifetime != nil:
             return String(
                 localized: "Not confirmed yet. Check your watch before trying again.",
                 comment: "Trio on Watch: no answer to a bolus, a preset, suspend or resume from iPhone"

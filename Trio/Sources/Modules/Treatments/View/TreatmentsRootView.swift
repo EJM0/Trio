@@ -188,17 +188,15 @@ extension Treatments {
             // subheadline in one row: at body size both labels need ~330 pt, a 6.1" iPhone row has ~321 pt
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
-                    if !state.watchHasPump {
-                        externalInsulinToggle
-                        Spacer(minLength: 8)
-                        Divider().frame(height: 22)
-                        Spacer(minLength: 8)
-                    }
+                    externalInsulinToggle
+                    Spacer(minLength: 8)
+                    Divider().frame(height: 22)
+                    Spacer(minLength: 8)
                     remindToggle
                 }
                 .font(.subheadline)
                 VStack(alignment: .leading, spacing: 12) {
-                    if !state.watchHasPump { externalInsulinToggle }
+                    externalInsulinToggle
                     remindToggle
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -649,7 +647,7 @@ extension Treatments {
 
             if state.mealTimeReminderEnabled {
                 mealTimeReminderRow()
-            } else if !state.watchHasPump {
+            } else {
                 externalInsulinToggle
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1102,7 +1100,7 @@ extension Treatments {
             let progress = shownBolusProgress
             let bolusTotal = watchBolus?.units ?? state.lastPumpBolus?.bolus?.amount as Decimal?
             let bolusFraction = (bolusTotal ?? 0) * progress
-            let isCheckingWatchBolus = watchBolus?.awaitsEnd == true
+            let isCheckingWatchBolus = watchBolus?.isAwaitingPump(at: Date()) == true
             let bolusString: String = {
                 guard let bolusTotal = bolusTotal else { return String(localized: "Bolus In Progress...") }
                 let amount: String = bolusTotal.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")

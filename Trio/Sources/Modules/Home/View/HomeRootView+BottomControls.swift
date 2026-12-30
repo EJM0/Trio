@@ -474,7 +474,7 @@ extension Home.RootView {
         let watchBolus = state.bolusProgress == nil ? state.watchBolus : nil
         if let bolusTotal = watchBolus?.units ?? state.lastPumpBolus?.bolus?.amount?.decimalValue {
             let bolusFraction = progress * bolusTotal
-            let isCheckingWatchBolus = watchBolus?.awaitsEnd == true
+            let isCheckingWatchBolus = watchBolus?.isAwaitingPump(at: Date()) == true
             let bolusGiven: String = (bolusProgressFormatter.string(from: bolusFraction as NSNumber) ?? "0")
                 + String(localized: " of ", comment: "Bolus string partial message: 'x U of y U' in home view")
             let bolusAmount: String = bolusTotal.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
@@ -909,8 +909,12 @@ extension Home.RootView {
     @ViewBuilder func bottomControls() -> some View {
         VStack(spacing: HomeLayout.bottomZonePadding) {
             Group {
-                if let progress = state.bolusProgress ?? state.watchBolus?.fraction {
+                if let progress = state.bolusProgress {
                     bolusView(progress)
+                } else if let watchBolus = state.watchBolus {
+                    TimelineView(.periodic(from: watchBolus.startedAt, by: 1)) { context in
+                        bolusView(watchBolus.fraction(at: context.date))
+                    }
                 } else if let request = watchRequests?.shown {
                     watchRequestView(request)
                 } else {

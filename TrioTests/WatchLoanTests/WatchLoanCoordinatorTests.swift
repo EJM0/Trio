@@ -284,7 +284,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
                         title: "Bolus",
                         dose: DoseEntry(
                             type: .bolus, startDate: date, endDate: date.addingTimeInterval(dose.units * 40),
-                            value: dose.units, unit: .units, decisionId: nil, deliveredUnits: dose.units
+                            value: dose.units, unit: .units, doseId: nil, deliveredUnits: dose.units
                         )
                     )
                 },
@@ -640,7 +640,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
             rig.double.refreshSucceeds = readSucceeds
             rig.double.status.bolusState = .inProgress(DoseEntry(
                 type: .bolus, startDate: rig.clock.now, endDate: rig.clock.now.addingTimeInterval(20), value: 0.5,
-                unit: .units, decisionId: nil
+                unit: .units, doseId: nil
             ))
             let (double, transport) = (rig.double, rig.transport)
             rig.host.idle = {
@@ -1417,18 +1417,39 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         }
         // 2 U in 80 s
         try await report(
-            WatchLoanBolusProgress(units: 2, delivered: 0, startedAt: F.now, endsAt: F.now.addingTimeInterval(80)),
+            WatchLoanBolusProgress(units: 2, delivered: 0, startedAt: F.now, duration: 80),
             at: 0
         )
         let halfway = try #require(await shown(at: 40))
         #expect(halfway.fraction == 0.5)
-        #expect(!halfway.awaitsEnd)
-        #expect(await shown(at: 80)?.awaitsEnd == true, "over by the clock, not by the watch")
-        #expect(await shown(at: 169)?.awaitsEnd == true)
+        #expect(!halfway.isAwaitingPump(at: F.now.addingTimeInterval(40)))
+        #expect(await shown(at: 80)?.isAwaitingPump(at: F.now.addingTimeInterval(80)) == true, "over by the clock, not by the watch")
+        #expect(await shown(at: 169)?.isAwaitingPump(at: F.now.addingTimeInterval(169)) == true)
         #expect(await shown(at: 170) == nil, "no report came")
 
         try await report(nil, at: 30)
         #expect(await shown(at: 40) == nil, "stopped while the phone was away")
+    }
+
+    @Test("The watch's bolus moves by the clock, then waits for the pump; an older watch's keeps its report") func bolusClock(
+    ) throws {
+        var bolus = WatchLoanBolusProgress(units: 2, delivered: 0.5, startedAt: F.now)
+        #expect(bolus.fraction(at: F.now.addingTimeInterval(60)) == bolus.fraction)
+        #expect(!bolus.isAwaitingPump(at: F.now.addingTimeInterval(3600)))
+
+        bolus.duration = 80
+        #expect(bolus.fraction(at: F.now.addingTimeInterval(-5)) == 0)
+        #expect(bolus.fraction(at: F.now.addingTimeInterval(40)) == 0.5)
+        #expect(!bolus.isAwaitingPump(at: F.now.addingTimeInterval(79)))
+        #expect(bolus.fraction(at: F.now.addingTimeInterval(200)) == 1)
+        #expect(bolus.isAwaitingPump(at: F.now.addingTimeInterval(80)))
+        #expect(bolus.shownUntil == F.now.addingTimeInterval(80 + 90), "time for the watch to ask the pump")
+
+        let old = try JSONDecoder().decode(
+            WatchLoanBolusProgress.self,
+            from: Data(#"{"units": 2, "delivered": 0.5, "startedAt": 0}"#.utf8)
+        )
+        #expect(old.duration == nil)
     }
 
     // MARK: The pump double
@@ -1494,7 +1515,7 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         double.status.deliveryIsUncertain = true
         #expect(refusal() == .deliveryUncertain)
         double.status.bolusState = .inProgress(DoseEntry(
-            type: .bolus, startDate: now, endDate: now.addingTimeInterval(60), value: 1, unit: .units, decisionId: nil
+            type: .bolus, startDate: now, endDate: now.addingTimeInterval(60), value: 1, unit: .units, doseId: nil
         ))
         #expect(refusal() == .bolusRunning)
     }

@@ -31,32 +31,39 @@ struct WatchLoanBolusProgress: Codable, Equatable {
     var delivered: Decimal
     /// When the pump took it; the phone's cancel names the bolus by this.
     var startedAt: Date
-    /// When the pump should have given all of it. Nil from a watch app that doesn't send it yet.
-    var endsAt: Date? = nil
+    /// The pump's own estimate, in seconds; nil from older watch builds.
+    var duration: TimeInterval? = nil
 
     var fraction: Decimal { units > 0 ? min(1, delivered / units) : 0 }
 
-    private var expectedEnd: Date {
-        endsAt ?? startedAt.addingTimeInterval(60 * NSDecimalNumber(decimal: units).doubleValue)
+    /// By the clock, so the phone's bar moves while the watch app sleeps; the pump gives it at a steady rate.
+    func fraction(at now: Date) -> Decimal {
+        guard let duration, duration > 0 else { return fraction }
+        return min(1, max(0, Decimal(now.timeIntervalSince(startedAt) / duration)))
+    }
+
+    /// `delivered` by the clock: a new value for the screens as it goes on.
+    func estimated(at now: Date) -> Self {
+        var estimate = self
+        estimate.delivered = units * fraction(at: now)
+        return estimate
+    }
+
+    /// It should be over by now, but the pump hasn't said so yet.
+    func isAwaitingPump(at now: Date) -> Bool {
+        duration.map { now.timeIntervalSince(startedAt) >= $0 } ?? false
     }
 
     /// How long the phone waits past the expected end for the watch's report.
     static let endReportGrace: TimeInterval = 90
 
-    /// The phone stops showing it then. That doesn't confirm the bolus: elapsed time doesn't prove delivery.
-    var shownUntil: Date { expectedEnd.addingTimeInterval(Self.endReportGrace) }
-
-    /// Counted by the clock, as the pump gives a bolus evenly: the watch app can sleep meanwhile.
-    func estimated(at now: Date) -> Self {
-        let duration = expectedEnd.timeIntervalSince(startedAt)
-        let share = duration > 0 ? min(1, max(0, now.timeIntervalSince(startedAt) / duration)) : 1
-        var estimate = self
-        estimate.delivered = units * Decimal(share)
-        return estimate
+    /// The phone stops showing it then, in case the watch's report that it ended never arrived. The watch asks
+    /// the pump `WatchLoopPolicy.bolusEndMargin` after the estimated end, and its answer needs time to get here.
+    var shownUntil: Date {
+        startedAt.addingTimeInterval(
+            duration.map { $0 + Self.endReportGrace } ?? 120 + 60 * NSDecimalNumber(decimal: units).doubleValue
+        )
     }
-
-    /// Of an estimate: the pump should be done, but the watch hasn't reported the end.
-    var awaitsEnd: Bool { delivered >= units }
 
     /// The batch clock drops sub-seconds.
     func isSame(startedAt other: Date) -> Bool { abs(startedAt.timeIntervalSince(other)) < 1 }

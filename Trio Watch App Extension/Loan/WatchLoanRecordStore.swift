@@ -110,7 +110,7 @@ final class WatchLoanRecordStore {
                 endDate: intent.createdAt,
                 value: value,
                 unit: .units,
-                decisionId: nil,
+                doseId: nil,
                 deliveredUnits: value,
                 automatic: automatic
             )
@@ -121,7 +121,7 @@ final class WatchLoanRecordStore {
                 endDate: intent.createdAt.addingTimeInterval(TimeInterval(minutes * 60)),
                 value: Double(truncating: rate as NSNumber),
                 unit: .unitsPerHour,
-                decisionId: nil,
+                doseId: nil,
                 automatic: true
             )
         case .resume,
@@ -146,7 +146,7 @@ final class WatchLoanRecordStore {
         let raw = Data("trio-watch-copy-check-\(Int(date.timeIntervalSince1970))".utf8)
         let dose = DoseEntry(
             type: .bolus, startDate: date, endDate: date, value: units, unit: .units,
-            decisionId: nil, deliveredUnits: units, automatic: true
+            doseId: nil, deliveredUnits: units, automatic: true
         )
         let event = NewPumpEvent(date: date, dose: dose, raw: raw, title: "Insulin the copy doesn't explain")
         guard let key = event.dose?.syncIdentifier, let booked = event.dose else { return }
@@ -157,6 +157,39 @@ final class WatchLoanRecordStore {
                 bookedIntent: false,
                 acknowledged: true
             )
+        }
+    }
+
+    /// Insulin the pump didn't give, with the carbs entered next to it: both or neither. The same `id` is stored once.
+    func storeExternalInsulin(
+        units: Decimal,
+        at date: Date,
+        id: UUID,
+        carbs: CarbsEntry?,
+        now: Date
+    ) throws {
+        let raw = Data("trio-watch-external-\(id.uuidString)".utf8)
+        let dose = DoseEntry(
+            type: .bolus,
+            startDate: date,
+            value: units.nearestDouble,
+            unit: .units,
+            doseId: nil,
+            deliveredUnits: units.nearestDouble,
+            automatic: false,
+            manuallyEntered: true
+        )
+        let event = NewPumpEvent(date: date, dose: dose, raw: raw, title: "External insulin")
+        guard let external = event.dose, let key = external.syncIdentifier else { throw WatchLoanHostError.notStored }
+        try mutate { contents in
+            guard contents.pumpEvents[key] == nil else { return }
+            contents.pumpEvents[key] = WatchLoanStoredPumpEvent(
+                record: .init(date: date, raw: raw, title: event.title, dose: external),
+                storedAt: now,
+                bookedIntent: false,
+                acknowledged: false
+            )
+            if let carbs { contents.carbs.insert(carbs, at: 0) }
         }
     }
 
