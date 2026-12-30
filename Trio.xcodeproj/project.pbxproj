@@ -7,9 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		4D43000000000000000000C3 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B3 /* MetalCharts */; };
-		4D43000000000000000000C2 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B2 /* MetalCharts */; };
-		4D43000000000000000000C1 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B1 /* MetalCharts */; };
 		02998F956F78BF73EDE9C24E /* NightMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FDF272DA348FAC2F1C41AC /* NightMode.swift */; };
 		032E935130A5EAB982D84C2B /* ActivityClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3247963A5E1919B5555E9397 /* ActivityClassifier.swift */; };
 		03B15F4B3077CD4B00DFEBE4 /* SyaiKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03B15F4A3077CD4B00DFEBE4 /* SyaiKit.framework */; };
@@ -82,6 +79,9 @@
 		4A3C7DA31A04D14F83DC2957 /* (null) in Sources */ = {isa = PBXBuildFile; };
 		4AFC85655B6AA98A0C959F2D /* PostExerciseRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183892722B49A6018645F874 /* PostExerciseRecovery.swift */; };
 		4C8FB9B88D1E3F3048E359A1 /* DynIsf.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63E8362C1C690634B3A760A /* DynIsf.swift */; };
+		4D43000000000000000000C1 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B1 /* MetalCharts */; };
+		4D43000000000000000000C2 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B2 /* MetalCharts */; };
+		4D43000000000000000000C3 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B3 /* MetalCharts */; };
 		4E0C7A000000000000000001 /* NocturneSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 4E0C7A000000000000000002 /* NocturneSDK */; };
 		515F844F2C1CF3DD756F6FE8 /* OmnipodKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B6E925122EB3932A0076D719 /* OmnipodKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		51B012820CBDA5471BFE742B /* SafetyGates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621F1DA0758AAA87D5E16203 /* SafetyGates.swift */; };
@@ -967,7 +967,7 @@
 				3E1D6DF130B38609009336E6 /* LiveActivity */,
 			);
 			name = LiveActivityExtension;
-			packageProductDependencies = (/* MetalCharts */
+			packageProductDependencies = (
 				4D43000000000000000000B2 /* MetalCharts */,
 			);
 			productName = LiveActivityExtension;
@@ -1559,14 +1559,12 @@
 				BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER)";
 				CODE_SIGN_ENTITLEMENTS = Trio/Resources/Trio.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = $APP_BUILD_NUMBER;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPER_TEAM = "$(DEVELOPER_TEAM)";
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = R38MGGHZ58;
-				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = R38MGGHZ58;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = Trio/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
@@ -1587,7 +1585,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = Critical;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -1608,13 +1605,11 @@
 				BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER)";
 				CODE_SIGN_ENTITLEMENTS = Trio/Resources/Trio.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = $APP_BUILD_NUMBER;
 				DEVELOPER_TEAM = "$(DEVELOPER_TEAM)";
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = R38MGGHZ58;
-				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = R38MGGHZ58;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = Trio/Resources/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
@@ -1635,7 +1630,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = Critical;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -2049,14 +2043,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/EJM0/MetalCharts";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.2.1;
-			};
-		};
 		09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/twostraws/CodeScanner";
@@ -2129,6 +2115,14 @@
 				minimumVersion = 1.22.0;
 			};
 		};
+		4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/EJM0/MetalCharts";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.2.1;
+			};
+		};
 		4E0C7A000000000000000003 /* XCRemoteSwiftPackageReference "nocturne-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/nightscout/nocturne-swift";
@@ -2148,21 +2142,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		4D43000000000000000000B3 /* MetalCharts */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
-			productName = MetalCharts;
-		};
-		4D43000000000000000000B2 /* MetalCharts */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
-			productName = MetalCharts;
-		};
-		4D43000000000000000000B1 /* MetalCharts */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
-			productName = MetalCharts;
-		};
 		09FC6D0A2FEEBC3600CE99A2 /* CodeScanner */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */;
@@ -2207,6 +2186,21 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 3EA5210000000000000000B3 /* XCRemoteSwiftPackageReference "BigInt" */;
 			productName = BigInt;
+		};
+		4D43000000000000000000B1 /* MetalCharts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
+			productName = MetalCharts;
+		};
+		4D43000000000000000000B2 /* MetalCharts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
+			productName = MetalCharts;
+		};
+		4D43000000000000000000B3 /* MetalCharts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */;
+			productName = MetalCharts;
 		};
 		4E0C7A000000000000000002 /* NocturneSDK */ = {
 			isa = XCSwiftPackageProductDependency;
