@@ -190,6 +190,16 @@ struct WatchRequest: Identifiable, Equatable {
         return result
     }
 
+    /// For callers that can't wait long, such as Shortcuts. Nil when there is no answer yet; the request goes on.
+    func send(_ treatment: WatchLoanTreatment, waitingUpTo seconds: Int) async -> Result? {
+        var result: Result?
+        Task { result = await send(treatment) }
+        for _ in 0 ..< seconds * 4 where result == nil {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return result
+    }
+
     func dismiss(_ id: UUID) {
         requests.removeAll { $0.id == id }
     }

@@ -57,6 +57,17 @@ import Testing
         _ = await first.value
     }
 
+    @Test("A Shortcut stops waiting, the request goes on") func shortWait() async throws {
+        let watch = Watch()
+        let center = make(watch)
+        let external = WatchLoanTreatment.externalInsulin(units: 2, carbs: 0, at: Date())
+        #expect(await center.send(external, waitingUpTo: 1) == nil)
+        #expect(center.shown?.isRunning == true)
+        watch.answer?.resume(returning: .noAnswer)
+        try await wait { center.problem != nil }
+        #expect(center.problem?.problem?.hasPrefix("Not confirmed") == true)
+    }
+
     @Test("A refused or unconfirmed request stays until the user dismisses it", arguments: [
         WatchLoanCoordinator.TreatmentRelayResult.answered(.refused(reason: "Why")), .answered(.unconfirmed), .noAnswer, .notSent
     ]) func problemsStay(result: WatchLoanCoordinator.TreatmentRelayResult) async throws {
