@@ -1423,7 +1423,10 @@ final class FakeLoanHost: WatchLoanPhoneHost {
         let halfway = try #require(await shown(at: 40))
         #expect(halfway.fraction == 0.5)
         #expect(!halfway.isAwaitingPump(at: F.now.addingTimeInterval(40)))
-        #expect(await shown(at: 80)?.isAwaitingPump(at: F.now.addingTimeInterval(80)) == true, "over by the clock, not by the watch")
+        #expect(
+            await shown(at: 80)?.isAwaitingPump(at: F.now.addingTimeInterval(80)) == true,
+            "over by the clock, not by the watch"
+        )
         #expect(await shown(at: 169)?.isAwaitingPump(at: F.now.addingTimeInterval(169)) == true)
         #expect(await shown(at: 170) == nil, "no report came")
 
