@@ -25,6 +25,7 @@ final class ServiceAssembly: Assembly {
             LiveActivityManager(resolver: r)
         }
         container.register(IOBService.self) { r in BaseIOBService(resolver: r) }
+        container.register(ScaleManager.self) { r in BaseScaleManager(resolver: r) }
         container.register(MealTimeReminderService.self) { r in BaseMealTimeReminderService(resolver: r) }
             .inObjectScope(.container)
         container.register(BolusSafetyValidator.self) { r in BaseBolusSafetyValidator(resolver: r) }

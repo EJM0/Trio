@@ -103,6 +103,7 @@
 		4B2E5E56B4A54D5EA8608486 /* LoopKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3818AA4C274C26A300843DB3 /* LoopKit.framework */; };
 		A4CEF7BBB9594AD1A935A000 /* LoopKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3818AA4C274C26A300843DB3 /* LoopKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1EB5165261AB48C3AB179F12 /* G7SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3B4BA75E2D8DBD690069D5B8 /* G7SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		09FC6D0B2FEEBC3600CE99A2 /* CodeScanner in Frameworks */ = {isa = PBXBuildFile; productRef = 09FC6D0A2FEEBC3600CE99A2 /* CodeScanner */; };
 		4D43000000000000000000C1 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B1 /* MetalCharts */; };
 		4D43000000000000000000C2 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B2 /* MetalCharts */; };
 		4D43000000000000000000C3 /* MetalCharts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D43000000000000000000B3 /* MetalCharts */; };
@@ -476,6 +477,7 @@
 				E0CC2C5C275B9F0F00A7BC71 /* HealthKit.framework in Frameworks */,
 				CE95BF5D2BA770C300DC3DE3 /* LoopKitUI.framework in Frameworks */,
 				3E28F2AB2EB5337F00FB9EEB /* ConnectIQ in Frameworks */,
+				09FC6D0B2FEEBC3600CE99A2 /* CodeScanner in Frameworks */,
 				4D43000000000000000000C1 /* MetalCharts in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -678,6 +680,7 @@
 				5E12FE112EBC0000000000B1 /* RoundWhiteDiscKit */,
 				3EA5210000000000000000A2 /* ASN1 */,
 				3EA5210000000000000000B2 /* BigInt */,
+				09FC6D0A2FEEBC3600CE99A2 /* CodeScanner */,
 				4D43000000000000000000B1 /* MetalCharts */,
 			);
 			productName = Trio;
@@ -867,6 +870,7 @@
 				3B47C60E2DA0A28F00B0E5EF /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				3E28F2A92EB5337F00FB9EEB /* XCRemoteSwiftPackageReference "connectiq-companion-app-sdk-ios" */,
 				5E12FE112EBC0000000000B0 /* XCLocalSwiftPackageReference "RoundWhiteDiscKit" */,
+				09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */,
 				4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */,
 			);
 			productRefGroup = 388E595925AD948C0019842D /* Products */;
@@ -1770,6 +1774,14 @@
 				minimumVersion = 1.22.0;
 			};
 		};
+		09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/twostraws/CodeScanner";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.5.2;
+			};
+		};
 		4D43000000000000000000B0 /* XCRemoteSwiftPackageReference "MetalCharts" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EJM0/MetalCharts";
@@ -1825,6 +1837,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 3EA5210000000000000000B3 /* XCRemoteSwiftPackageReference "BigInt" */;
 			productName = BigInt;
+		};
+		09FC6D0A2FEEBC3600CE99A2 /* CodeScanner */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 09FC6D092FEEB6B400CE99A2 /* XCRemoteSwiftPackageReference "CodeScanner" */;
+			productName = CodeScanner;
 		};
 		4D43000000000000000000B1 /* MetalCharts */ = {
 			isa = XCSwiftPackageProductDependency;

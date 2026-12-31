@@ -8105,6 +8105,9 @@
         }
       }
     },
+    "%.1fg carbs/100g" : {
+
+    },
     "%.2f U" : {
       "comment" : "Insulin amount in units in the meal-time reminder summary",
       "localizations" : {
@@ -8635,6 +8638,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ - 0.5 × (%2$@ - %3$@) = %4$@"
+          }
+        }
+      }
+    },
+    "%@ · %.1fg carbs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$.1fg carbs"
           }
         }
       }
@@ -14950,6 +14963,138 @@
         }
       }
     },
+    "%1$d days %2$d hours" : {
+      "comment" : "Accessibility: pod time",
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d jours %2$d heures"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d dager %2$d timer"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d dagen %2$d uur"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d dni %2$d godz"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d dias %2$d horas"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$d days %2$d hours"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d ngày %2$d giờ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d 天 %2$d 小时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d 天 %2$d 小時"
+          }
+        }
+      }
+    },
     "%1$d hours %2$d minutes" : {
       "comment" : "Accessibility: pod time",
       "extractionState" : "stale",
@@ -15212,6 +15357,9 @@
           }
         }
       }
+    },
+    "%d days" : {
+      "comment" : "Stats range picker footer: how many whole days the range covers"
     },
     "%d hours" : {
       "comment" : "Accessibility: pod time",
@@ -25655,6 +25803,9 @@
         }
       }
     },
+    "^[%lld item](inflect: true)" : {
+
+    },
     "→" : {
       "localizations" : {
         "bg" : {
@@ -34175,6 +34326,9 @@
         }
       }
     },
+    "A plate of %@, food photography" : {
+
+    },
     "A pre-condition to have Temp Targets adjust Sensitivity is that the respective Target Behavior settings High Temp Target Raises Sensitivity or Low Temp Target Lowers Sensitivity are set to enabled." : {
       "localizations" : {
         "bg" : {
@@ -36402,6 +36556,9 @@
           }
         }
       }
+    },
+    "Actions" : {
+
     },
     "Activate" : {
       "comment" : "A button that activates a preset.",
@@ -43403,6 +43560,9 @@
           }
         }
       }
+    },
+    "Add to List" : {
+
     },
     "Add to Treatments" : {
       "localizations" : {
@@ -56099,6 +56259,9 @@
           }
         }
       }
+    },
+    "Amount you're eating" : {
+
     },
     "Amplitude:" : {
       "localizations" : {
@@ -68827,6 +68990,9 @@
         }
       }
     },
+    "Barcode AI Scanner" : {
+
+    },
     "Barcode Scanner" : {
 
     },
@@ -81495,6 +81661,9 @@
         }
       }
     },
+    "Calibrate" : {
+
+    },
     "Calibration" : {
       "localizations" : {
         "bg" : {
@@ -81885,6 +82054,9 @@
         }
       }
     },
+    "Calibration Weight (g)" : {
+
+    },
     "Calibrationinfo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82151,6 +82323,12 @@
           }
         }
       }
+    },
+    "Camera access is required to scan barcodes." : {
+
+    },
+    "Camera permissions were denied. Enable them in Settings to continue." : {
+
     },
     "Can't find the default Nightscout Profile." : {
       "comment" : "Import ErrorImport Error",
@@ -93336,6 +93514,9 @@
         }
       }
     },
+    "Choose Photo" : {
+
+    },
     "Choose the preferred lower threshold for Time in Range statistics across all charts and displays. This applies to both Time in Range (TIR, upper threshold of %@) and Time in Tight Range (TITR, upper threshold of %@)." : {
       "comment" : "Explains that the lower threshold applies to both TIR and TITR",
       "localizations" : {
@@ -95570,6 +95751,9 @@
         }
       }
     },
+    "Clear search" : {
+
+    },
     "Clears the local App Attest key, registered flag, and forbidden flag. The next telemetry send will re-attest from scratch. Use only if telemetry is stuck." : {
       "localizations" : {
         "bg" : {
@@ -96228,6 +96412,9 @@
           }
         }
       }
+    },
+    "Closest scale first. Each scale shows its code on its display when switched on." : {
+
     },
     "COB" : {
       "localizations" : {
@@ -102141,6 +102328,9 @@
           }
         }
       }
+    },
+    "Connected Scale" : {
+
     },
     "Connected Services" : {
       "localizations" : {
@@ -124767,6 +124957,9 @@
         }
       }
     },
+    "Delete this preset?" : {
+
+    },
     "Delete Variant" : {
       "localizations" : {
         "bg" : {
@@ -134165,6 +134358,9 @@
         }
       }
     },
+    "Do not allow logging of FTUs." : {
+
+    },
     "Do not enable this feature until you have optimized your CR (carb ratio) setting." : {
       "localizations" : {
         "bg" : {
@@ -139810,6 +140006,9 @@
         }
       }
     },
+    "Edit Item" : {
+
+    },
     "Edit Meal" : {
       "comment" : "Bolus View Meal Edit Meal Button",
       "localizations" : {
@@ -140070,6 +140269,9 @@
           }
         }
       }
+    },
+    "Edit Preset" : {
+
     },
     "Edit settings json" : {
       "extractionState" : "manual",
@@ -141401,6 +141603,12 @@
           }
         }
       }
+    },
+    "Enable Barcode Scanner" : {
+
+    },
+    "Enable camera access to start scanning." : {
+
     },
     "Enable device connectivity" : {
       "localizations" : {
@@ -145478,6 +145686,9 @@
           }
         }
       }
+    },
+    "Enables barcode scanning to import nutritional data directly in the app." : {
+
     },
     "Enables this temp target" : {
       "comment" : "Accessibility hint",
@@ -165161,6 +165372,9 @@
         }
       }
     },
+    "Flash" : {
+
+    },
     "Flatline" : {
       "localizations" : {
         "bg" : {
@@ -167248,6 +167462,9 @@
         }
       }
     },
+    "For users who only want to log carbs via the barcode scanner and not FTUs (fats, proteins, and fibers)." : {
+
+    },
     "For write data to Apple Health you must give permissions in Settings > Health > Data Access" : {
       "comment" : "Show when have not permissions for writing to Health",
       "extractionState" : "manual",
@@ -168556,6 +168773,9 @@
           }
         }
       }
+    },
+    "Forget Scale" : {
+
     },
     "Formula" : {
       "comment" : "Which dyn ISF function to use",
@@ -170020,6 +170240,9 @@
         }
       }
     },
+    "g carbs" : {
+
+    },
     "g/U" : {
       "comment" : " grams per Unit",
       "localizations" : {
@@ -171070,6 +171293,9 @@
           }
         }
       }
+    },
+    "Generate Image" : {
+
     },
     "Generate Secret" : {
       "localizations" : {
@@ -191639,6 +191865,9 @@
         }
       }
     },
+    "If \"Only Allow Carbs from Barcode Scanner\" is enabled, logging FTUs (fats, proteins, and fibers) is disabled." : {
+
+    },
     "If an active override preset is edited, the changes will also apply to the currently running override. However, if you edit the currently running override directly, the preset stays unchanged." : {
       "localizations" : {
         "bg" : {
@@ -205750,6 +205979,9 @@
         }
       }
     },
+    "It also enables you to submit corrected nutrition values from edited scanned items back to the OpenFoodFacts database, helping improve data quality for everyone." : {
+
+    },
     "It can handle small gaps in data and ignores sensor error values. It needs 4 readings in a row, each arriving within 12 minutes of the one before it, to work properly. Only CGM readings are smoothed—manual entries are not changed." : {
       "localizations" : {
         "bg" : {
@@ -217836,6 +218068,15 @@
         }
       }
     },
+    "Logging in to OpenFoodFacts helps avoid stricter rate limits that apply to anonymous users." : {
+
+    },
+    "Login" : {
+
+    },
+    "Login failed. Check username/password." : {
+
+    },
     "Long-press the + button on the home screen to enact a quick-pick treatment." : {
       "comment" : "Long-press the + button on the home screen to enact a quick-pick treatment.",
       "localizations" : {
@@ -217966,6 +218207,9 @@
           }
         }
       }
+    },
+    "Looking up product…" : {
+
     },
     "Loop" : {
       "localizations" : {
@@ -232199,6 +232443,12 @@
         }
       }
     },
+    "meal manager" : {
+
+    },
+    "Meal Manager" : {
+
+    },
     "Meal Presets" : {
       "localizations" : {
         "bg" : {
@@ -239055,6 +239305,9 @@
           }
         }
       }
+    },
+    "ml" : {
+
     },
     "mmol/L" : {
       "comment" : "The short unit display string for millimoles of glucose per liter",
@@ -246422,6 +246675,9 @@
         }
       }
     },
+    "No items yet" : {
+
+    },
     "No Libre Transmitter Selected" : {
       "comment" : "No Libre Transmitter Selected",
       "extractionState" : "manual",
@@ -247216,6 +247472,9 @@
           }
         }
       }
+    },
+    "No presets yet" : {
+
     },
     "No profile; cannot determine basal." : {
       "localizations" : {
@@ -257871,6 +258130,15 @@
         }
       }
     },
+    "Nutrition (per 100g)" : {
+
+    },
+    "Nutrition (per 100ml)" : {
+
+    },
+    "Nutritional data may be slightly inaccurate if manufacturers change product recipes over time. Please verify values on first scan. If you find incorrect data, edit it and submit the correction to the Open Food Facts database in their app to help improve data quality for everyone." : {
+
+    },
     "ø" : {
       "localizations" : {
         "bg" : {
@@ -259830,6 +260098,12 @@
           }
         }
       }
+    },
+    "One portion fewer" : {
+
+    },
+    "One portion more" : {
+
     },
     "One-Page Overview" : {
       "localizations" : {
@@ -263001,6 +263275,9 @@
         }
       }
     },
+    "OpenFoodFacts Login" : {
+
+    },
     "Opens a picker to change the target" : {
       "comment" : "Accessibility hint",
       "localizations" : {
@@ -264441,6 +264718,9 @@
         }
       }
     },
+    "Opens Trio's Barcode scanner for scanning processed food" : {
+
+    },
     "Opt out" : {
       "localizations" : {
         "bg" : {
@@ -264570,6 +264850,9 @@
           }
         }
       }
+    },
+    "Optional: Add your OpenFoodFacts login in the sub-options below to reduce rate limits for anonymous requests and to upload corrections for wrong nutritional values directly to the OpenFoodFacts database." : {
+
     },
     "Optionally sync with Nightscout and enter essentials." : {
       "comment" : "Description of the Prepare Trio onboarding chapter.",
@@ -269170,6 +269453,9 @@
         }
       }
     },
+    "Pair a Scale" : {
+
+    },
     "Pair Pod" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -269703,6 +269989,9 @@
           }
         }
       }
+    },
+    "Paired Scale" : {
+
     },
     "Pairing Failed" : {
       "localizations" : {
@@ -270361,6 +270650,9 @@
           }
         }
       }
+    },
+    "Password" : {
+
     },
     "Past 24 Hours " : {
       "comment" : "Duration displayed in statPanel",
@@ -275108,6 +275400,9 @@
         }
       }
     },
+    "Please enter username and password." : {
+
+    },
     "Please enter your credentials:" : {
       "localizations" : {
         "bg" : {
@@ -279596,6 +279891,9 @@
           }
         }
       }
+    },
+    "Product Name" : {
+
     },
     "profile" : {
       "localizations" : {
@@ -293096,6 +293394,9 @@
         }
       }
     },
+    "Remove Photo" : {
+
+    },
     "Rename" : {
       "localizations" : {
         "bg" : {
@@ -294397,6 +294698,9 @@
           }
         }
       }
+    },
+    "Requesting camera access…" : {
+
     },
     "Require Adjustments Confirmation" : {
       "localizations" : {
@@ -299266,6 +299570,9 @@
         }
       }
     },
+    "s" : {
+      "comment" : "Alarm length in seconds"
+    },
     "Safety" : {
       "comment" : "Extra Safety Features when using dyn ISF",
       "extractionState" : "manual",
@@ -299664,6 +299971,9 @@
           }
         }
       }
+    },
+    "Save a meal you eat often and it will be one tap away." : {
+
     },
     "Save and continue" : {
       "comment" : "Save Carbs and continue to bolus recommendation",
@@ -302204,6 +302514,15 @@
         }
       }
     },
+    "Scale battery" : {
+
+    },
+    "Scale reading" : {
+
+    },
+    "Scale Settings" : {
+
+    },
     "Scales down your basal rate to 50% at this value." : {
       "localizations" : {
         "bg" : {
@@ -302333,6 +302652,12 @@
           }
         }
       }
+    },
+    "Scan barcodes or search to add items." : {
+
+    },
+    "Scan QR codes to enter carbs." : {
+
     },
     "Scenario" : {
       "localizations" : {
@@ -304444,6 +304769,9 @@
         }
       }
     },
+    "Search foods..." : {
+
+    },
     "Search Results" : {
       "localizations" : {
         "bg" : {
@@ -304574,6 +304902,9 @@
         }
       }
     },
+    "Search your meal presets to add items." : {
+
+    },
     "Searching for the transmitter" : {
       "localizations" : {
         "bg" : {
@@ -304703,6 +305034,9 @@
           }
         }
       }
+    },
+    "Searching…" : {
+
     },
     "Second line on Trio Glucose, Trio Gauge and Trio Chart." : {
       "localizations" : {
@@ -316577,6 +316911,9 @@
         }
       }
     },
+    "Show %lld more results" : {
+
+    },
     "Show All" : {
       "comment" : "Name of the bolus display threshold option that shows all bolus amounts.",
       "localizations" : {
@@ -319718,6 +320055,9 @@
           }
         }
       }
+    },
+    "Shows the portion stepper" : {
+
     },
     "Sigmoid" : {
       "localizations" : {
@@ -330119,6 +330459,9 @@
         }
       }
     },
+    "Start Scanning" : {
+
+    },
     "Start Temp Target" : {
       "localizations" : {
         "bg" : {
@@ -339299,6 +339642,9 @@
         }
       }
     },
+    "Take Picture" : {
+
+    },
     "Tap a bolus amount, a carb amount, or both, then slide to confirm. Face ID or Touch ID is always required before a bolus is enacted." : {
       "comment" : "A description of how to use the quick-pick treatments feature.",
       "localizations" : {
@@ -340340,6 +340686,9 @@
         }
       }
     },
+    "tap to confirm" : {
+
+    },
     "Tap to Enable Bluetooth in iOS Settings" : {
       "localizations" : {
         "bg" : {
@@ -340606,6 +340955,12 @@
           }
         }
       }
+    },
+    "Tare scale" : {
+
+    },
+    "Tare Scale" : {
+
     },
     "Target" : {
       "localizations" : {
@@ -345368,6 +345723,9 @@
           }
         }
       }
+    },
+    "The camera could not be accessed." : {
+
     },
     "The carbs could not be logged. Please try again." : {
       "comment" : "Alert body when a carbs-only quick pick fails to save",
@@ -357650,6 +358008,9 @@
           }
         }
       }
+    },
+    "This device can't read barcodes with the camera." : {
+
     },
     "This difference exists because situations like exercise often need a much larger insulin reduction than Autosens would detect during a normal daily routine." : {
       "localizations" : {
@@ -370183,6 +370544,9 @@
         }
       }
     },
+    "To add more than one food item, scan again. You can edit or remove each item in the list view." : {
+
+    },
     "To bolus anyway, dial crown." : {
       "localizations" : {
         "bg" : {
@@ -373062,6 +373426,9 @@
           }
         }
       }
+    },
+    "Total %.1f g carbs" : {
+
     },
     "Total Daily Dose" : {
       "comment" : "Live Activity widget icon label for Total Daily Dose",
@@ -385767,6 +386134,9 @@
         }
       }
     },
+    "Try logging in with your OpenFoodFacts account to reduce rate limits." : {
+
+    },
     "Turn this setting on to give basal adjustments more agility. Keep this setting off if your basal needs are not highly variable." : {
       "localizations" : {
         "bg" : {
@@ -387870,6 +388240,9 @@
         }
       }
     },
+    "Unable to reach OpenFoodFacts. Please try again." : {
+
+    },
     "Unable to render payload." : {
       "localizations" : {
         "bg" : {
@@ -388665,6 +389038,9 @@
           }
         }
       }
+    },
+    "Unit" : {
+
     },
     "Unit override" : {
       "extractionState" : "manual",
@@ -389852,6 +390228,9 @@
         }
       }
     },
+    "Unknown product" : {
+
+    },
     "Unsuspend If No Temp" : {
       "comment" : "Unsuspend If No Temp",
       "localizations" : {
@@ -390504,6 +390883,16 @@
         }
       }
     },
+    "Update" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisieren"
+          }
+        }
+      }
+    },
     "update available" : {
       "comment" : "Accessibility: version status",
       "localizations" : {
@@ -390913,6 +391302,12 @@
           }
         }
       }
+    },
+    "Update OpenFoodFactsDB" : {
+
+    },
+    "Update Preset" : {
+
     },
     "Update Required" : {
       "comment" : "Title for critical update alert",
@@ -392752,6 +393147,9 @@
         }
       }
     },
+    "Upload to OpenFoodFacts failed" : {
+
+    },
     "Upload Watch Readings to Nightscout" : {
       "localizations" : {
         "bg" : {
@@ -392881,6 +393279,9 @@
           }
         }
       }
+    },
+    "Uploaded to OpenFoodFacts" : {
+
     },
     "Uploads to Tidepool are paused. Tap to log in." : {
       "localizations" : {
@@ -395255,6 +395656,9 @@
         }
       }
     },
+    "Use scale reading" : {
+
+    },
     "Use Sigmoid Function" : {
       "comment" : "Headline Use Sigmoid Function",
       "extractionState" : "manual",
@@ -396043,6 +396447,9 @@
           }
         }
       }
+    },
+    "Username" : {
+
     },
     "Uses a combined range of all possible forecasts from the OpenAPS lines and provides you with a range of possible forecasts. This option has shown to reduce confusion and stress around algorithm forecasts by providing a less concerning visual representation." : {
       "localizations" : {
@@ -402237,6 +402644,9 @@
         }
       }
     },
+    "We couldn’t find this barcode in OpenFoodFacts. Maybe add the product to OpenFoodFacts via the App." : {
+
+    },
     "We recommend reviewing them carefully — Trio will guide you step-by-step." : {
       "localizations" : {
         "bg" : {
@@ -402894,6 +403304,9 @@
           }
         }
       }
+    },
+    "Weight" : {
+
     },
     "Weight of 24-hr TDD against 10-day TDD." : {
       "localizations" : {

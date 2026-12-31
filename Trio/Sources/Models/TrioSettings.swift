@@ -94,6 +94,13 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var displayGlucoseForecasts: Bool = false
     var bolusShortcut: BolusShortcutLimit = .notAllowed
     var timeInRangeType: TimeInRangeType = .timeInTightRange
+    var mealManagerScannerEnabled: Bool = false
+    var mealManagerOnlyCarbs: Bool = false
+    var openFoodFactsUsername: String = ""
+    var openFoodFactsPassword: String = ""
+    /// CoreBluetooth identifier of the paired scale; empty when none is paired.
+    var scaleID: String = ""
+    var scaleName: String = ""
     var homeStatsPanelFace: HomeStatsPanelFace = .timeInRange
     var homeStatsPanelRange: HomeStatsPanelRange = .today
     var requireAdjustmentsConfirmation: Bool = false
@@ -429,6 +436,45 @@ extension TrioSettings: Decodable {
 
         if let timeInRangeType = try? container.decode(TimeInRangeType.self, forKey: .timeInRangeType) {
             settings.timeInRangeType = timeInRangeType
+        }
+        if let mealManagerScannerEnabled = try? container.decode(
+            Bool.self, forKey: .mealManagerScannerEnabled
+        )
+        {
+            settings.mealManagerScannerEnabled = mealManagerScannerEnabled
+        } else if let legacyValue = decodeLegacyBool(from: decoder, legacyKey: "barcodeScannerEnabled") {
+            // Migrate the pre-rename "barcodeScannerEnabled" key so existing users keep their opt-in.
+            settings.mealManagerScannerEnabled = legacyValue
+        }
+
+        if let mealManagerOnlyCarbs = try? container.decode(
+            Bool.self, forKey: .mealManagerOnlyCarbs
+        )
+        {
+            settings.mealManagerOnlyCarbs = mealManagerOnlyCarbs
+        } else if let legacyValue = decodeLegacyBool(from: decoder, legacyKey: "barcodeScannerOnlyCarbs") {
+            // Migrate the pre-rename "barcodeScannerOnlyCarbs" key.
+            settings.mealManagerOnlyCarbs = legacyValue
+        }
+
+        if let openFoodFactsUsername = try? container.decode(
+            String.self, forKey: .openFoodFactsUsername
+        ) {
+            settings.openFoodFactsUsername = openFoodFactsUsername
+        }
+
+        if let openFoodFactsPassword = try? container.decode(
+            String.self, forKey: .openFoodFactsPassword
+        ) {
+            settings.openFoodFactsPassword = openFoodFactsPassword
+        }
+
+        if let scaleID = try? container.decode(String.self, forKey: .scaleID) {
+            settings.scaleID = scaleID
+        }
+
+        if let scaleName = try? container.decode(String.self, forKey: .scaleName) {
+            settings.scaleName = scaleName
         }
 
         if let homeStatsPanelFace = try? container.decode(HomeStatsPanelFace.self, forKey: .homeStatsPanelFace) {

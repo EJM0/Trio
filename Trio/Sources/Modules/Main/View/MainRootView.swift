@@ -18,6 +18,8 @@ extension Main {
                 .sheet(item: $state.modal) { modal in
                     NavigationView { modal.view }
                         .navigationViewStyle(StackNavigationViewStyle())
+                        // Treatments in the system colors; has to sit out here to reach its list buttons too
+                        .tint([.treatmentView, .treatmentWithScanner].contains(modal.screen) ? nil : Color.tabBar)
                 }
                 .sheet(item: $state.secondaryModal) { wrapper in
                     wrapper.view
