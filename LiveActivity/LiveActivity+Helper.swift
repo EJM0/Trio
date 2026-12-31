@@ -5,7 +5,7 @@
 //  Created by Cengiz Deniz on 17.10.24.
 //
 import ActivityKit
-import Charts
+import MetalCharts
 import SwiftUI
 import WidgetKit
 

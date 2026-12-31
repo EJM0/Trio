@@ -103,8 +103,10 @@ extension Home {
         var eA1cDisplayUnit: EstimatedA1cDisplayUnit = .percent
         var displayXgridLines: Bool = false
         var displayYgridLines: Bool = false
+        var showGlucoseEpisodes: Bool = true
         var thresholdLines: Bool = false
         var bolusDisplayThreshold: BolusDisplayThreshold = .allUnits
+        var bolusDisplayThresholdMultiplier: Decimal = 1.3
         var hours: Int16 = 6
         var totalBolus: Decimal = 0
         var isLoopStatusPresented: Bool = false
@@ -112,7 +114,26 @@ extension Home {
         var roundedTotalBolus: String = ""
         var selectedTab: Int = 0
         var waitForSuggestion: Bool = false
+        var showGlucosePeaks: Bool = false
+        var glucosePeaks: [(date: Date, glucose: Int16, type: ExtremumType)] = []
+        /// What the current `glucosePeaks` were derived from, so a zoom commit that changes
+        /// neither the readings nor the picker's granularity can skip the whole pass — see
+        /// `updateGlucosePeaks()`.
+        @ObservationIgnored var lastPeakInputs: PeakInputs?
+        /// Committed pinch-zoom window in hours, fed back by the chart shell so the
+        /// peak picker granularity follows the zoom (successor of the time buttons).
+        var chartVisibleHours: Double = MainChartHelper.Config.defaultVisibleSeconds / 3600
         var glucoseFromPersistence: [GlucoseStored] = []
+        /// The same readings, resolved for drawing — display-unit value, dynamic colour and
+        /// smoothed value all pre-computed. Rebuilt only when the readings or one of the
+        /// colour inputs move (`rebuildGlucoseDots()`), so the chart's per-frame draw loop
+        /// never touches Core Data. See `GlucoseDot`.
+        var glucoseDots: [GlucoseDot] = []
+        /// Sustained highs and lows to mark on the chart, refreshed on every glucose update.
+        var glucoseEpisodes: [GlucoseEpisode] = []
+        /// Finds them, and keeps them in Core Data across updates and relaunches until they
+        /// age out of the chart's 72 h history.
+        @ObservationIgnored let episodeStore = GlucoseEpisodeStore()
         var latestTwoGlucoseValues: [GlucoseStored] = []
         var carbsFromPersistence: [CarbEntryStored] = []
         var fpusFromPersistence: [CarbEntryStored] = []
@@ -198,6 +219,10 @@ extension Home {
         var minForecast: [Int] = []
         var maxForecast: [Int] = []
         var minCount: Int = 12 // count of Forecasts drawn in 5 min distances, i.e. 12 means a min of 1 hour
+        /// Highest `index` across every stored forecast curve — the horizon of the longest
+        /// prediction, in 5-minute steps. Sets how far right the chart reaches in `.lines`
+        /// mode, where whole curves are drawn rather than the shortest-curve band.
+        var maxForecastIndex: Int = 0
         var forecastDisplayType: ForecastDisplayType = .cone
 
         var minYAxisValue: Decimal = 39
@@ -208,6 +233,18 @@ extension Home {
 
         var minValueIobChart: Decimal = 0
         var maxValueIobChart: Decimal = 5
+
+        // ISF shares the COB/IOB axis. Buffered like the bounds above so neither the chart
+        // nor the selection overlay ever walks the determinations (and faults Core Data)
+        // while rendering; 0...0 means "no ISF data" and leaves the domain untouched.
+        var minValueIsfChart: Decimal = 0
+        var maxValueIsfChart: Decimal = 0
+
+        /// Bolus amount a label must exceed in `.aboveAverageSMBFactor` mode (average SMB ×
+        /// multiplier). `nil` means "no cutoff" — either another threshold mode is active or
+        /// there are no SMBs to average. Recomputed only when pump history or the setting
+        /// changes, never while drawing.
+        var smbBolusDisplayCutoff: Decimal?
 
         let viewContext = CoreDataStack.shared.persistentContainer.viewContext
 
@@ -748,7 +785,12 @@ extension Home {
             eA1cDisplayUnit = settingsManager.settings.eA1cDisplayUnit
             displayXgridLines = settingsManager.settings.xGridLines
             displayYgridLines = settingsManager.settings.yGridLines
+            showGlucoseEpisodes = settingsManager.settings.showGlucoseEpisodes
             bolusDisplayThreshold = settingsManager.settings.bolusDisplayThreshold
+            bolusDisplayThresholdMultiplier = settingsManager.settings.bolusDisplayThresholdMultiplier
+            // the insulin fetch may have run before the setting was loaded
+            updateSMBBolusDisplayCutoff()
+            showGlucosePeaks = settingsManager.settings.showGlucosePeaks
             thresholdLines = settingsManager.settings.rulerMarks
             showCarbsRequiredBadge = settingsManager.settings.showCarbsRequiredBadge
             enableQuickPickTreatments = settingsManager.settings.enableQuickPickTreatments
@@ -908,7 +950,11 @@ extension Home {
             await MainActor.run {
                 self.bgTargets = bgTargets
                 self.targetProfiles = targetProfiles
-                if let currentTarget { self.currentGlucoseTarget = currentTarget }
+                if let currentTarget {
+                    self.currentGlucoseTarget = currentTarget
+                    // The target is one of the dynamic colour's inputs.
+                    self.rebuildGlucoseDots()
+                }
             }
         }
 
@@ -1052,8 +1098,20 @@ extension Home.StateModel:
         glucoseColorScheme = settingsManager.settings.glucoseColorScheme
         displayXgridLines = settingsManager.settings.xGridLines
         displayYgridLines = settingsManager.settings.yGridLines
+        showGlucoseEpisodes = settingsManager.settings.showGlucoseEpisodes
         thresholdLines = settingsManager.settings.rulerMarks
+        showGlucosePeaks = settingsManager.settings.showGlucosePeaks
+        updateGlucosePeaks()
         bolusDisplayThreshold = settingsManager.settings.bolusDisplayThreshold
+        bolusDisplayThresholdMultiplier = settingsManager.settings.bolusDisplayThresholdMultiplier
+        Task { @MainActor in
+            updateSMBBolusDisplayCutoff()
+            // The thresholds above define what counts as an excursion.
+            updateGlucoseEpisodes()
+            // The display unit and all four dynamic-colour inputs are settings, so the
+            // pre-resolved points have to be derived again from here.
+            rebuildGlucoseDots()
+        }
         showCarbsRequiredBadge = settingsManager.settings.showCarbsRequiredBadge
         enableQuickPickTreatments = settingsManager.settings.enableQuickPickTreatments
         forecastDisplayType = settingsManager.settings.forecastDisplayType

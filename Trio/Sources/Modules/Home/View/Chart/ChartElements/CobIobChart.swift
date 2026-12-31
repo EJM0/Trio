@@ -1,5 +1,5 @@
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 
 extension MainChartCanvas {
@@ -10,28 +10,11 @@ extension MainChartCanvas {
             drawIobProjection()
             drawCobProjection()
         }
-        .chartLegend(.hidden)
-        .frame(width: canvasWidth, height: cobIobHeight)
-        .chartXScale(domain: windowStart ... windowEnd)
-        .chartXAxis { basalChartXAxis }
-        .chartYAxis { cobIobChartYAxis }
-        .chartYScale(domain: combinedYDomain())
-        // report the pane's true plot rect: the hour labels reserve space inside
-        // the pane frame, so the plot is shorter than cobIobHeight. The overlay
-        // (chart-sized, NOT plot-sized) resolves the plot anchor and rebases it
-        // into canvas coordinates for the shell's selection dots.
-        .chartOverlay { proxy in
-            GeometryReader { geo in
-                if let plotAnchor = proxy.plotFrame {
-                    let chartFrame = geo.frame(in: .named(MainChartCanvas.coordinateSpaceName))
-                    let plotLocal = geo[plotAnchor]
-                    Color.clear.preference(
-                        key: CobIobPlotFrameKey.self,
-                        value: plotLocal.offsetBy(dx: chartFrame.minX, dy: chartFrame.minY)
-                    )
-                }
-            }
-        }
+        .metalChartLegend(.hidden)
+        .frame(height: cobIobHeight)
+        .metalChartXAxis { mainChartXAxis }
+        .metalChartYAxis { cobIobChartYAxis }
+        .metalChartYScale(domain: combinedYDomain())
     }
 
     func combinedYDomain() -> ClosedRange<Double> {
@@ -39,7 +22,9 @@ extension MainChartCanvas {
             minCob: state.minValueCobChart,
             maxCob: state.maxValueCobChart,
             minIob: state.minValueIobChart,
-            maxIob: state.maxValueIobChart
+            maxIob: state.maxValueIobChart,
+            minIsf: state.minValueIsfChart,
+            maxIsf: state.maxValueIsfChart
         )
     }
 
@@ -48,7 +33,7 @@ extension MainChartCanvas {
         // We sometimes get two determinations when editing carbs, one without the entry-to-be-edited and then another one after editing the entry.
         // We are fetching determinations in descending order, so the first one is the latter determination (with correct amounts), so keeping the first one encountered.
         var seenDates = Set<Date>()
-        let filteredDeterminations = windowedDeterminations.filter { item in
+        let filteredDeterminations = state.enactedAndNonEnactedDeterminations.filter { item in
             if let date = item.deliverAt {
                 if seenDates.contains(date) {
                     // Already seen this date – filter it out.
@@ -70,6 +55,8 @@ extension MainChartCanvas {
 
             // Fixed styles + explicit series identity replace foregroundStyle(by:)/
             // position(by:), which dragged every mark through scale resolution.
+            // `.unstacked` is required: dropping position(by:) let the default stacking
+            // pile the IOB area on top of the COB area instead of on the baseline.
             LineMark(x: .value("Time", date), y: .value("Value", amountCOB), series: .value("Series", "COB"))
                 .foregroundStyle(Color.orange)
             AreaMark(
@@ -96,6 +83,14 @@ extension MainChartCanvas {
             .opacity(0.2)
             LineMark(x: .value("Time", date), y: .value("Amount", amountIOB), series: .value("Series", "IOB"))
                 .foregroundStyle(Color.darkerBlue)
+
+            // MARK: - ISF line (no fill)
+
+            let isfValue = item.insulinSensitivity?.doubleValue ?? 0
+
+            LineMark(x: .value("Time", date), y: .value("ISF", isfValue), series: .value("Series", "ISF"))
+                .foregroundStyle(Color.white)
+                .lineStyle(StrokeStyle(lineWidth: 1))
         }
     }
 
@@ -118,7 +113,7 @@ extension MainChartCanvas {
     func drawIobProjection() -> some ChartContent {
         let anchor = projectionAnchor
         let points = bridged(
-            state.iobProjection.filter { $0.date >= anchor && $0.date <= windowEnd },
+            state.iobProjection.filter { $0.date >= anchor && $0.date <= state.endMarker },
             anchor: anchor,
             anchorValue: state.enactedAndNonEnactedDeterminations.first?.iob?.doubleValue
         )
@@ -147,7 +142,7 @@ extension MainChartCanvas {
     func drawCobProjection() -> some ChartContent {
         let anchor = projectionAnchor
         let points = bridged(
-            state.cobProjection.filter { $0.date >= anchor && $0.date <= windowEnd },
+            state.cobProjection.filter { $0.date >= anchor && $0.date <= state.endMarker },
             anchor: anchor,
             anchorValue: state.enactedAndNonEnactedDeterminations.first.map { Double($0.cob) }
         )

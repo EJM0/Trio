@@ -4,7 +4,7 @@
 //
 //  Created by Marvin Polscheit on 19.03.25.
 //
-import Charts
+import MetalCharts
 import SwiftUI
 import UIKit
 
@@ -135,17 +135,17 @@ struct BasalProfileStepView: View {
             }
         }
         .id(refreshUI) // Force chart update
-        .chartXAxis {
+        .metalChartXAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisValueLabel(format: .dateTime.hour())
                 AxisGridLine(centered: true, stroke: StrokeStyle(lineWidth: 1, dash: [2, 4]))
             }
         }
-        .chartXScale(
+        .metalChartXScale(
             domain: Calendar.current.startOfDay(for: now) ... Calendar.current.startOfDay(for: now)
                 .addingTimeInterval(60 * 60 * 24)
         )
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisValueLabel()
                 AxisGridLine(centered: true, stroke: StrokeStyle(lineWidth: 1, dash: [2, 4]))

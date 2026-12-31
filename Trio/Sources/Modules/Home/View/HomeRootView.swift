@@ -10,6 +10,8 @@ extension Home {
 
         @Environment(\.managedObjectContext) var moc
         @Environment(\.colorScheme) var colorScheme
+        @Environment(\.verticalSizeClass) var verticalSizeClass
+        @Environment(\.layoutDirection) var layoutDirection
         @Environment(AppState.self) var appState
 
         @State var state = StateModel()
@@ -41,16 +43,20 @@ extension Home {
         @State var isRefreshArmed = false
         @State var isForcingLoop = false
         @State var notificationsDisabled = false
-        /// Date under the finger while the chart is scrubbed, else nil. Owned here because the
-        /// readout lives in the meal slot, outside the chart.
+        /// Date under the finger while the main chart is being scrubbed, else nil. Owned
+        /// here because the readout lives in the meal slot, outside the chart.
         @State var chartSelection: Date? = nil
-        /// Last scrub position that resolved to a reading / a determination. The readout renders
-        /// from these, so holes decay instead of flickering the slot (see `updateChartReadout`).
+        /// Last scrub position that resolved to a glucose reading / to a determination. The
+        /// readout renders from these, not from `chartSelection`, so holes in either series
+        /// decay instead of flickering the slot (see `updateChartReadout`).
         /// They outlive the readout itself — it needs values to fade out with.
         @State var chartReadoutDate: Date? = nil
         @State var chartReadoutDeterminationDate: Date? = nil
         /// Whether the readout owns the meal slot. The one thing the fade is keyed on.
         @State var isChartReadoutVisible = false
+        /// Where the display cutout sits, and how wide it is. Re-read on every rotation
+        /// (see `HousingInsetsReader`); zero in portrait.
+        @State var housingInsets = HousingInsets()
 
         @FetchRequest(fetchRequest: OverrideStored.fetch(
             NSPredicate.lastActiveOverride,
@@ -63,6 +69,13 @@ extension Home {
             ascending: false,
             fetchLimit: 1
         )) var latestTempTarget: FetchedResults<TempTargetStored>
+
+        /// iPhone held sideways. A compact height is the phone-landscape signal specifically:
+        /// iPad stays regular in both orientations, so it keeps the full dashboard.
+        ///
+        /// Gates the whole landscape treatment — chart-only layout, no tab bar, no treatment
+        /// button (see `HomeRootView+Landscape`).
+        var isLandscapeChart: Bool { verticalSizeClass == .compact }
 
         var historySFSymbol: String {
             "book.pages"
@@ -85,6 +98,7 @@ extension Home {
                     glucoseColorScheme: state.glucoseColorScheme,
                     displayXgridLines: state.displayXgridLines,
                     displayYgridLines: state.displayYgridLines,
+                    showGlucoseEpisodes: state.showGlucoseEpisodes,
                     thresholdLines: state.thresholdLines,
                     state: state,
                     selection: $chartSelection
@@ -196,6 +210,30 @@ extension Home {
         }
 
         @ViewBuilder func mainViewElements(_ geo: GeometryProxy) -> some View {
+            if isLandscapeChart {
+                // Sideways the chart claims the whole display, safe area included: it runs
+                // under the sensor housing behind a frost rather than stopping short of it,
+                // and flush to every other edge, none of which has hardware to protect. All
+                // edges, not just the horizontal ones — leaving the bottom inset in place
+                // left the home-indicator strip standing there as a black band under the
+                // chart, which reads as a border rather than as a margin.
+                //
+                // The reader below therefore reports the full size — and, having had the safe
+                // area taken off it, no insets at all, which is why the housing is measured
+                // off the window instead (`HousingInsets`).
+                GeometryReader { fullGeo in
+                    landscapeChart(geo: fullGeo, housing: housingInsets)
+                }
+                .ignoresSafeArea()
+                .modifier(HousingInsetsReader(insets: $housingInsets))
+                .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
+            } else {
+                portraitDashboard(geo)
+            }
+        }
+
+        /// The dashboard proper: header, meal slot, chart, bottom zone, pull-to-loop.
+        @ViewBuilder private func portraitDashboard(_ geo: GeometryProxy) -> some View {
             // viewport-sized content: rubber-bands for the pull-down, never scrolls
             ScrollView(.vertical, showsIndicators: false) {
                 dashboardContent(geo)
@@ -259,10 +297,11 @@ extension Home {
 
                 mealPanel()
                     .frame(height: HomeLayout.mealSlotHeight)
-                    // Fades the readout in and out. Keyed on visibility, not on the date: a
-                    // scrub step leaves the flag alone, so only the swap animates and the
-                    // values inside keep updating unanimated.
-                    .animation(ChartSelectionLookup.readoutFade, value: isChartReadoutVisible)
+                    // No `.animation(_:value:)` here: the fade is driven from the mutation
+                    // site, in `updateChartReadout`. See `ChartSelectionLookup.readoutFade`
+                    // — the container form animated the arrival but dropped the departure,
+                    // because by the time the slot empties the view carrying the modifier is
+                    // already on its way out.
                     .task(id: chartSelection) { await updateChartReadout() }
 
                 mainChart(geo: geo)
@@ -286,6 +325,8 @@ extension Home {
             }
             .navigationTitle("Home")
             .navigationBarHidden(true)
+            // sideways the chart owns the screen; the bar would spend a fifth of its height
+            .toolbar(isLandscapeChart ? .hidden : .visible, for: .tabBar)
             .blur(radius: state.isLoopStatusPresented ? 3 : 0)
             .sheet(isPresented: $state.isLoopStatusPresented) {
                 LoopStatusView(state: state)
@@ -433,9 +474,12 @@ extension Home {
 
                 // fixed distance from the physical screen bottom; immune to
                 // safe-area changes (keyboard, accessories)
-                GeometryReader { geo in
-                    treatmentButton
-                        .position(treatmentButtonPosition(in: geo))
+                if !isLandscapeChart {
+                    GeometryReader { geo in
+                        treatmentButton
+                            .position(treatmentButtonPosition(in: geo))
+                    }
+                    .ignoresSafeArea(.all, edges: .bottom)
                 }
                 .ignoresSafeArea(.all, edges: .bottom)
             }
@@ -579,7 +623,9 @@ extension Home {
                 }
                 .tint(Color.tabBar)
 
-                treatmentButton
+                if !isLandscapeChart {
+                    treatmentButton
+                }
             }.ignoresSafeArea(.keyboard, edges: .bottom).blur(radius: state.waitForSuggestion ? 8 : 0)
                 .onChange(of: selectedTab) {
                     // reset only when leaving Settings; programmatic pushes survive the switch
@@ -596,6 +642,15 @@ extension Home {
                 if state.waitForSuggestion {
                     CustomProgressView(text: String(localized: "Updating IOB...", comment: "Progress text when updating IOB"))
                 }
+            }
+            // Landscape exists for the Home chart alone; every other tab is portrait-only
+            // (see `OrientationGate`).
+            .onAppear { OrientationGate.setAllowsLandscape(selectedTab == 0) }
+            .onChange(of: selectedTab) { _, newValue in
+                // The treatment tag is a transient bounce, not a destination (see
+                // `modernTabSelection`); acting on it would flip the app to portrait and back.
+                guard newValue != RootView.treatmentTabTag else { return }
+                OrientationGate.setAllowsLandscape(newValue == 0)
             }
             .sheet(isPresented: $showQuickPickTreatmentsPicker) {
                 QuickPickTreatmentsView(

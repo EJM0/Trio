@@ -1,5 +1,5 @@
-import Charts
 import Foundation
+import MetalCharts
 import SwiftUI
 
 struct GlucoseTargetsView: ChartContent {

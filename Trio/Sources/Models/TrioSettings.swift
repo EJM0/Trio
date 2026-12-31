@@ -54,12 +54,14 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var glucoseColorScheme: GlucoseColorScheme = .dynamicColor
     var xGridLines: Bool = true
     var yGridLines: Bool = true
+    var showGlucoseEpisodes: Bool = true
     var hideInsulinBadge: Bool = false
     var allowDilution: Bool = false
     var insulinConcentration: Decimal = 1
     var showCobIobChart: Bool = true
     var rulerMarks: Bool = true
     var bolusDisplayThreshold: BolusDisplayThreshold = .allUnits
+    var bolusDisplayThresholdMultiplier: Decimal = 1.3
     var forecastDisplayType: ForecastDisplayType = .cone
     var maxCarbs: Decimal = 250
     var maxFat: Decimal = 250
@@ -96,6 +98,7 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var homeStatsPanelFace: HomeStatsPanelFace = .timeInRange
     var homeStatsPanelRange: HomeStatsPanelRange = .today
     var requireAdjustmentsConfirmation: Bool = false
+    var showGlucosePeaks: Bool = false
 
     /// Selected Garmin watchface (Trio or SwissAlpine)
     var garminWatchface: GarminWatchface = .trio
@@ -296,6 +299,13 @@ extension TrioSettings: Decodable {
         if let yGridLines = try? container.decode(Bool.self, forKey: .yGridLines) {
             settings.yGridLines = yGridLines
         }
+        if let showGlucoseEpisodes = try? container.decode(Bool.self, forKey: .showGlucoseEpisodes) {
+            settings.showGlucoseEpisodes = showGlucoseEpisodes
+        }
+
+        if let showGlucosePeaks = try? container.decode(Bool.self, forKey: .showGlucosePeaks) {
+            settings.showGlucosePeaks = showGlucosePeaks
+        }
 
         if let showCobIobChart = try? container.decode(Bool.self, forKey: .showCobIobChart) {
             settings.showCobIobChart = showCobIobChart
@@ -317,11 +327,24 @@ extension TrioSettings: Decodable {
             settings.rulerMarks = rulerMarks
         }
 
-        if let bolusDisplayThreshold = try? container.decode(BolusDisplayThreshold.self, forKey: .bolusDisplayThreshold) {
+        if let bolusDisplayThreshold = try? container.decode(
+            BolusDisplayThreshold.self, forKey: .bolusDisplayThreshold
+        )
+        {
             settings.bolusDisplayThreshold = bolusDisplayThreshold
         }
 
-        if let forecastDisplayType = try? container.decode(ForecastDisplayType.self, forKey: .forecastDisplayType) {
+        if let bolusDisplayThresholdMultiplier = try? container.decode(
+            Decimal.self, forKey: .bolusDisplayThresholdMultiplier
+        )
+        {
+            settings.bolusDisplayThresholdMultiplier = bolusDisplayThresholdMultiplier
+        }
+
+        if let forecastDisplayType = try? container.decode(
+            ForecastDisplayType.self, forKey: .forecastDisplayType
+        )
+        {
             settings.forecastDisplayType = forecastDisplayType
         }
 

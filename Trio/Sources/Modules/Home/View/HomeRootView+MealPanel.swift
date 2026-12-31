@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-// MARK: - Zone C: meal panel (IOB / COB / delivery rate)
+// MARK: - Zone C: meal panel (alarms bell, chart readout)
 
 extension Home.RootView {
     /// Two states: the live IOB / COB / alarms row, and — while the chart is scrubbed — the
@@ -10,6 +10,8 @@ extension Home.RootView {
     /// `chartReadoutDate`, not `chartSelection`, so a hole can't flicker the slot
     /// (see `updateChartReadout`).
     ///
+    /// It renders from `chartReadoutDate`, not from `chartSelection` directly, so a hole in
+    /// the data can't flicker the slot (see `updateChartReadout`).
     /// Both halves stay mounted and cross-fade on `opacity`. Swapping them with `if`/`else`
     /// left the exit to a removal transition, which never played: the row's root is a
     /// `ViewThatFits` and its background is a glass/material effect, and neither survives one
@@ -46,11 +48,17 @@ extension Home.RootView {
         }
     }
 
-    /// Decays the readout instead of dropping it: readings and determinations have holes, and
-    /// not the same ones, so each half remembers the last selection that resolved it and the
-    /// slot only lets go once nothing has resolved for `ChartSelectionLookup.decay`. Run as
-    /// `.task(id: chartSelection)`, so the next scrub step cancels a pending decay and
-    /// crossing a hole never reaches the timeout.
+    /// Decays the readout instead of dropping it.
+    ///
+    /// Glucose readings and determinations both have holes, and they are not the same holes:
+    /// scrubbing across one would otherwise hand the slot straight back to the live meal row
+    /// (or blank out IOB / COB / ISF) for a step or two and flicker. So each half of the
+    /// readout remembers the last selection that actually resolved it, and only once nothing
+    /// has resolved for `ChartSelectionLookup.decay` — a real gap, or the finger lifting —
+    /// does the slot let go.
+    ///
+    /// Run as `.task(id: chartSelection)`: the next scrub step cancels the pending decay, so
+    /// crossing a hole never reaches the timeout in the first place.
     ///
     /// Only `isChartReadoutVisible` is cleared when it does let go; the dates it renders from
     /// stay, so the row keeps its values while fading out.
@@ -80,7 +88,12 @@ extension Home.RootView {
             }
 
             if resolvedAnything {
-                isChartReadoutVisible = true
+                // Only when the flag actually flips. A resolving scrub step leaves it alone,
+                // and opening a transaction per step would put the fade's curve over whatever
+                // else changed in that frame — the chart's pan offset included.
+                if !isChartReadoutVisible {
+                    withAnimation(ChartSelectionLookup.readoutFade) { isChartReadoutVisible = true }
+                }
                 return
             }
         }
@@ -88,7 +101,7 @@ extension Home.RootView {
         guard isChartReadoutVisible else { return }
         try? await Task.sleep(for: .seconds(ChartSelectionLookup.decay))
         guard !Task.isCancelled else { return }
-        isChartReadoutVisible = false
+        withAnimation(ChartSelectionLookup.readoutFade) { isChartReadoutVisible = false }
     }
 
     @ViewBuilder private var liveMealPanel: some View {
