@@ -149,7 +149,7 @@ struct SummaryPDFContent: View {
     }
 
     private func unitsText(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(1))) + " U"
+        value.formatted(.number.precision(.fractionLength(1))) + String(localized: " U", comment: "Insulin unit")
     }
 
     private func percentText(_ value: Double) -> String {

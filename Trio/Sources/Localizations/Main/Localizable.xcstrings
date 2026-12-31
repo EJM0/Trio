@@ -3894,7 +3894,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " U"
+            "value" : " E"
           }
         },
         "es" : {
@@ -4024,7 +4024,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " U) - Aktueller IOB ("
+            "value" : " E) - Aktueller IOB ("
           }
         },
         "es" : {
@@ -4154,7 +4154,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " U) = "
+            "value" : " E) = "
           }
         },
         "es" : {
@@ -4285,7 +4285,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " U/h"
+            "value" : " E/h"
           }
         },
         "es" : {
@@ -15746,7 +15746,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@/U"
+            "value" : "%@/E"
           }
         },
         "es" : {
@@ -21182,7 +21182,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Verhältnis von 10 g/U bedeutet, dass 1 Einheit Insulin 10 g Kohlenhydrate abdeckt"
+            "value" : "• Ein Verhältnis von 10 g/E bedeutet, dass 1 Einheit Insulin 10 g Kohlenhydrate abdeckt"
           }
         },
         "es" : {
@@ -21437,7 +21437,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein ISF von %1$@ %2$@/U bedeutet, dass 1 U Insulin deinen Blutzucker um %3$@ %4$@ senkt"
+            "value" : "• Ein ISF von %1$@ %2$@/E bedeutet, dass 1 Einheit Insulin deinen Blutzucker um %3$@ %4$@ senkt"
           }
         },
         "en" : {
@@ -31645,7 +31645,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0 U/h"
+            "value" : "0 E/h"
           }
         },
         "en" : {
@@ -31938,7 +31938,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0,1 U und höher"
+            "value" : "0,1 E und höher"
           }
         },
         "es" : {
@@ -32069,7 +32069,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "0,5 U und höher"
+            "value" : "0,5 E und höher"
           }
         },
         "es" : {
@@ -32463,7 +32463,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1 U und höher"
+            "value" : "1 E und höher"
           }
         },
         "es" : {
@@ -32860,7 +32860,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "2 U"
+            "value" : "2 E"
           }
         },
         "es" : {
@@ -36279,7 +36279,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "43,21 U"
+            "value" : "43,21 E"
           }
         },
         "es" : {
@@ -37452,7 +37452,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Bolusbefehl von %@ U Insulin wurde gesendet."
+            "value" : "Ein Bolusbefehl von %@ E Insulin wurde gesendet."
           }
         },
         "es" : {
@@ -64206,7 +64206,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein externer Bolus von %@ U Insulin wurde protokolliert."
+            "value" : "Ein externer Bolus von %@ E Insulin wurde protokolliert."
           }
         },
         "es" : {
@@ -67592,7 +67592,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nutzung von ${bolusQuantity} U"
+            "value" : "Nutzung von ${bolusQuantity} E"
           }
         },
         "es" : {
@@ -78373,7 +78373,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ U/Stunde bei %2$@ übersteigt die maximale Basalrate von %3$@ U/hr."
+            "value" : "Basalrate %1$@ E/Std bei %2$@ übersteigt die maximale Basalrate von %3$@ E/Std."
           }
         },
         "en" : {
@@ -78509,7 +78509,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Basalrate %1$@ U/hr bei %2$@ wird von der Pumpe nicht unterstützt."
+            "value" : "Basalrate %1$@ E/Std bei %2$@ wird von der Pumpe nicht unterstützt."
           }
         },
         "en" : {
@@ -78775,7 +78775,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Basalrate bei %@ muss größer als 0 U/Stunde sein."
+            "value" : "Die Basalrate bei %@ muss größer als 0 E/Std sein."
           }
         },
         "es" : {
@@ -84218,7 +84218,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolusmenge in U"
+            "value" : "Bolusmenge in E"
           }
         },
         "es" : {
@@ -84349,7 +84349,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolus blockiert: Ein Bolus von %1$@ U würde das maximale IOB (%2$@ U) überschreiten. Aktuelles IOB: %3$@ U."
+            "value" : "Bolus blockiert: Ein Bolus von %1$@ E würde das maximale IOB (%2$@ E) überschreiten. Aktuelles IOB: %3$@ E."
           }
         },
         "en" : {
@@ -86325,7 +86325,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bolus Insulin (U)"
+            "value" : "Bolus Insulin (E)"
           }
         },
         "es" : {
@@ -107362,7 +107362,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eingeklappt"
+            "value" : "Zusammengeklappt"
           }
         },
         "es" : {
@@ -118965,7 +118965,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktuelles IOB (%1$@ U) > Max IOB (%2$@ U)"
+            "value" : "Aktuelles IOB (%1$@ E) > Max IOB (%2$@ E)"
           }
         },
         "en" : {
@@ -160093,7 +160093,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn du diese Option aktivierst, fügt der Bolusrechner die Zeile \"Essenserinnerung\" hinzu. Wenn diese Option für eine Mahlzeit aktiviert wird, kann eine Erinnerung eingestellt werden, die auf vorher festgelegten Voreinstellungen basiert."
+            "value" : "Wenn du diese Option aktivierst, fügt der Bolusrechner die Zeile \"Erinnere mich ans Essen\" hinzu. Wenn diese Option für eine Mahlzeit aktiviert wird, kann eine Erinnerung eingestellt werden, die auf vorher festgelegten Voreinstellungen basiert."
           }
         },
         "es" : {
@@ -164868,7 +164868,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fehler! Bolusbetrag muss größer als 0 U sein."
+            "value" : "Fehler! Bolusbetrag muss größer als 0 E sein."
           }
         },
         "es" : {
@@ -167453,7 +167453,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ausgeklappt"
+            "value" : "Erweitert"
           }
         },
         "es" : {
@@ -183850,7 +183850,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "g/U"
+            "value" : "g/E"
           }
         },
         "es" : {
@@ -186075,7 +186075,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gibt eine kleine Dosis, bis 0,5 U und innerhalb des Limits bei laufender Mahlzeit, solange du über 180 mg/dL bist und oref keinen weiteren Insulinbedarf sieht. Nicht, wenn der hohe Wert schon nachlässt, du schläfst oder nach einer Hypo. Es gelten dieselben Grenzen für die Zeit in Hypos wie bei der Untergrenze der Bremsen. Standard: aus."
+            "value" : "Gibt eine kleine Dosis, bis 0,5 E und innerhalb des Limits bei laufender Mahlzeit, solange du über 180 mg/dL bist und oref keinen weiteren Insulinbedarf sieht. Nicht, wenn der hohe Wert schon nachlässt, du schläfst oder nach einer Hypo. Es gelten dieselben Grenzen für die Zeit in Hypos wie bei der Untergrenze der Bremsen. Standard: aus."
           }
         }
       }
@@ -209878,7 +209878,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn Deine aktuelle Basalrate 0,8 U/Std. beträgt und „Superbolus-Prozentsatz“ auf 200 % eingestellt ist: 0,8 U × (200 / 100) = 1,6 U werden zu Deiner Bolusempfehlung hinzugefügt."
+            "value" : "Wenn Deine aktuelle Basalrate 0,8 E/Std. beträgt und „Superbolus-Prozentsatz“ auf 200 % eingestellt ist: 0,8 E × (200 / 100) = 1,6 E werden zu Deiner Bolusempfehlung hinzugefügt."
           }
         },
         "es" : {
@@ -210283,7 +210283,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unmittelbare Abgabe von ${bolusQuantity} U"
+            "value" : "Unmittelbare Abgabe von ${bolusQuantity} E"
           }
         },
         "es" : {
@@ -233072,7 +233072,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Externe Insulin ${bolusQuantity} U protokollieren"
+            "value" : "Externe Insulin ${bolusQuantity} E protokollieren"
           }
         },
         "es" : {
@@ -244155,7 +244155,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Max Bolus = %@ U"
+            "value" : "Max Bolus = %@ E"
           }
         },
         "es" : {
@@ -244561,7 +244561,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Maximaler Bolus von %@ U überschritten"
+            "value" : "Maximaler Bolus von %@ E überschritten"
           }
         },
         "es" : {
@@ -245482,7 +245482,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Max externer Bolus von %@ U überschritten"
+            "value" : "Max externer Bolus von %@ E überschritten"
           }
         },
         "es" : {
@@ -246412,7 +246412,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Max. IOB ist 0 IE"
+            "value" : "Max. IOB ist 0 E"
           }
         },
         "es" : {
@@ -249183,7 +249183,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MaxIOB: 0 U"
+            "value" : "MaxIOB: 0 E"
           }
         },
         "es" : {
@@ -252921,7 +252921,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "mg/dL/U"
+            "value" : "mg/dL/E"
           }
         },
         "es" : {
@@ -257160,7 +257160,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "mmol/L/U"
+            "value" : "mmol/L/E"
           }
         },
         "es" : {
@@ -345863,7 +345863,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kleinste verordnete SMB-Menge. Die Mindestmenge für Omnipod-Pumpen beträgt 0,05 U, während sie bei Medtronic-Pumpen je nach Modell von 0,025 U bis 0,10 U variiert. Bitte prüfe die minimale Bolusmenge, die von Deiner Pumpe abgegeben werden kann. Der Standardwert ist 0,1 U."
+            "value" : "Kleinste verordnete SMB-Menge. Die Mindestmenge für Omnipod-Pumpen beträgt 0,05 E, während sie bei Medtronic-Pumpen je nach Modell von 0,025 E bis 0,10 E variiert. Bitte prüfe die minimale Bolusmenge, die von Deiner Pumpe abgegeben werden kann. Der Standardwert ist 0,1 E."
           }
         },
         "en" : {
@@ -373094,7 +373094,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die größte einzelne Dosis einer Boost-Stufe. Mahlzeit-Dosen haben eigene Limits. Die Auto-Konfiguration setzt sie aus dem Maximalbolus deiner Pumpe. Standard: 2,5 U."
+            "value" : "Die größte einzelne Dosis einer Boost-Stufe. Mahlzeit-Dosen haben eigene Limits. Die Auto-Konfiguration setzt sie aus dem Maximalbolus deiner Pumpe. Standard: 2,5 E."
           }
         }
       }
@@ -373104,7 +373104,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der größte SMB pro Loop, während eine Mahlzeit läuft. Die Auto-Konfiguration geht nur über 2,5 U, wenn deine Tagesdosis über etwa 100 U liegt oder mindestens ein Viertel deiner SMBs über 2,5 U. Standard: 0,5 U."
+            "value" : "Der größte SMB pro Loop, während eine Mahlzeit läuft. Die Auto-Konfiguration geht nur über 2,5 E, wenn deine Tagesdosis über etwa 100 E liegt oder mindestens ein Viertel deiner SMBs über 2,5 E. Standard: 0,5 E."
           }
         }
       }
@@ -373114,7 +373114,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der größte SMB, wenn eine Mahlzeit bestätigt wird. Standard: 2,5 U."
+            "value" : "Der größte SMB, wenn eine Mahlzeit bestätigt wird. Standard: 2,5 E."
           }
         }
       }
@@ -373814,7 +373814,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bis zu so viel aktivem Insulin darf Boost noch einen SMB geben. Es gilt dieser Wert oder dein Max IOB, je nachdem, was niedriger ist; bei 12 U folgt es also deinem Max IOB. Standard: 12 U."
+            "value" : "Bis zu so viel aktivem Insulin darf Boost noch einen SMB geben. Es gilt dieser Wert oder dein Max IOB, je nachdem, was niedriger ist; bei 12 E folgt es also deinem Max IOB. Standard: 12 E."
           }
         }
       }
@@ -373824,7 +373824,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "So viel SMB-Insulin gibt es höchstens in 60 Minuten, damit es sich bei einem langen Anstieg nicht aufstaut. 0 schaltet es aus. Standard: 10 U; die Auto-Konfiguration setzt das Limit bei bestätigter Mahlzeit plus zweimal das bei laufender Mahlzeit."
+            "value" : "So viel SMB-Insulin gibt es höchstens in 60 Minuten, damit es sich bei einem langen Anstieg nicht aufstaut. 0 schaltet es aus. Standard: 10 E; die Auto-Konfiguration setzt das Limit bei bestätigter Mahlzeit plus zweimal das bei laufender Mahlzeit."
           }
         }
       }
@@ -380613,7 +380613,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Profile haben Basalraten über %@ U/hr und können erst aktiviert werden, wenn sie angepasst wurden: %@."
+            "value" : "Diese Profile haben Basalraten über %@ E/Std und können erst aktiviert werden, wenn sie angepasst wurden: %@."
           }
         },
         "es" : {
@@ -389059,7 +389059,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Einstellung bestimmt, welche \"bolus amount label\" in Trios Hauptdiagramm angezeigt werden. Bolusvorlagen erscheinen als blaue umrandete Dreiecke, wobei eine Zahl den Wert anzeigt. Abhängig von der Option, die du wählst, werden nur Boluse neben oder über einem Label angezeigt. Wenn Du zum Beispiel '0.5 U und höher' wählst, dann zeigen nur Bloses von 0.5 U oder mehr ein Label an."
+            "value" : "Diese Einstellung bestimmt, welche \"bolus amount label\" in Trios Hauptdiagramm angezeigt werden. Bolusvorlagen erscheinen als blaue umrandete Dreiecke, wobei eine Zahl den Wert anzeigt. Abhängig von der Option, die du wählst, werden nur Boluse neben oder über einem Label angezeigt. Wenn Du zum Beispiel '0.5 E und höher' wählst, dann zeigen nur Bloses von 0.5 E oder mehr ein Label an."
           }
         },
         "es" : {
@@ -393140,7 +393140,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeit zu essen! Du hast %1$@ U für %2$@ g Kohlenhydrate gebolust."
+            "value" : "Zeit zu essen! Du hast %1$@ E für %2$@ g Kohlenhydrate gebolust."
           }
         },
         "en" : {
@@ -393276,7 +393276,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zeit zu essen! Du hast %1$@ U gebolust."
+            "value" : "Zeit zu essen! Du hast %1$@ E gebolust."
           }
         },
         "en" : {
@@ -399214,7 +399214,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gesamttagesdosis (U)"
+            "value" : "Gesamttagesdosis (E)"
           }
         },
         "es" : {
@@ -413893,7 +413893,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "U"
+            "value" : "E"
           }
         },
         "es" : {
@@ -414023,7 +414023,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "U/d"
+            "value" : "E/d"
           }
         },
         "es" : {
@@ -414131,7 +414131,15 @@
       }
     },
     "U/h" : {
-      "comment" : "Insulin rate unit"
+      "comment" : "Insulin rate unit",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E/h"
+          }
+        }
+      }
     },
     "U/hr" : {
       "comment" : "Insulin unit per hour abbreviation",
@@ -414157,7 +414165,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "U/Std"
+            "value" : "E/Std"
           }
         },
         "es" : {
