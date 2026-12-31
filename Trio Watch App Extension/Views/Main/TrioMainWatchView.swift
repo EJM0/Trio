@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 import WatchKit
 
@@ -89,7 +89,14 @@ struct TrioMainWatchView: View {
     var body: some View {
         NavigationStack(path: $navigationPath) {
             TabView(selection: $currentPage) {
-                // Page 1: Current glucose trend in "BG bobble"
+                // Page 1: Combined View of glucose trend and chart view
+                CombinedGlucoseChartview(
+                    state: state,
+                    rotationDegrees: rotationDegrees,
+                    isWatchStateDated: isWatchStateDated || isSessionUnreachable
+                )
+                .tag(0)
+                // Page 2: Current glucose trend in "BG bobble"
                 ZStack {
                     GlucoseTrendView(
                         state: state,
@@ -111,28 +118,31 @@ struct TrioMainWatchView: View {
                                     7 // Font .body == 14, so half of default size for the SF Symbol image
                             )
                     }
-                }.tag(0)
+                }.tag(1)
 
-                // Page 2: Glucose chart
+                // Page 3: Glucose chart
                 GlucoseChartView(
                     state: state,
                     glucoseValues: state.glucoseValues
                 )
-                .tag(1)
+                .tag(2)
 
-                // Page 3: Alarm snooze
+                // Page 4: Alarm snooze
                 AlarmSnoozeView(state: state)
-                    .tag(2)
+                    .tag(3)
             }
             .onAppear {
                 /// Hard reset variables when main view appears
                 /// Reset `bolusAmount` and `recommendedBolus` to ensure no stale / old value is set when user opens bolus input or meal combo the next time.
                 state.bolusAmount = 0
                 state.recommendedBolus = 0
+                // Like the phone's Treatments view, every new bolus starts without reduced or super bolus.
+                state.useReducedBolus = false
+                state.useSuperBolus = false
             }
             .background(trioBackgroundColor)
             .tabViewStyle(.verticalPage)
-            .digitalCrownRotation($currentPage.doubleBinding(), from: 0, through: 2, by: 1)
+            .digitalCrownRotation($currentPage.doubleBinding(), from: 0, through: 3, by: 1)
             .onChange(of: state.trend) { _, newTrend in
                 withAnimation {
                     updateRotation(for: newTrend)
@@ -283,6 +293,13 @@ struct TrioMainWatchView: View {
                     showingTempTargetSheet = false
                 }
             }
+            // The "Meal & Bolus" complication or App Intent, on launch or while running.
+            .onAppear {
+                openMealBolusShortcutIfPending()
+            }
+            .onChange(of: state.isMealBolusShortcutPending) { _, isPending in
+                if isPending { openMealBolusShortcutIfPending() }
+            }
         }
         .ignoresSafeArea()
         .onReceive(Self.ticker) { now = $0 }
@@ -306,6 +323,33 @@ struct TrioMainWatchView: View {
             rotationDegrees = 90
         default:
             rotationDegrees = 0
+        }
+    }
+
+    /// Starts the "Meal & Bolus" flow from its first step, closing whatever was open, as if picked from the
+    /// treatment menu.
+    private func openMealBolusShortcutIfPending() {
+        guard state.isMealBolusShortcutPending else { return }
+        state.isMealBolusShortcutPending = false
+
+        showingTreatmentMenuSheet = false
+        showingOverrideSheet = false
+        showingTempTargetSheet = false
+
+        state.carbsAmount = 0
+        state.bolusAmount = 0
+        state.recommendedBolus = 0
+        state.useReducedBolus = false
+        state.useSuperBolus = false
+
+        navigationPath = NavigationPath()
+
+        // Push once the dismissals and the pop to root have settled: on a cold launch, or with a sheet still
+        // closing, a push in the same update is dropped and the app stays on the main screen.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            continueToBolus = true
+            navigationPath.append(NavigationDestinations.carbsInput)
         }
     }
 

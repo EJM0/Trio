@@ -68,6 +68,13 @@ import WidgetKit
         didSet { UserDefaults.standard.set(watchUsageMode.rawValue, forKey: WatchMessageKeys.watchUsageMode) }
     }
 
+    // Bolus calculator options, offered when enabled in the phone's settings
+    var isReducedBolusAvailable: Bool = false
+    var isSuperBolusAvailable: Bool = false
+    /// Chosen for the next bolus recommendation; mutually exclusive, as on the phone.
+    var useReducedBolus: Bool = false
+    var useSuperBolus: Bool = false
+
     var complicationCornerValue: WatchComplicationValue = WatchComplicationDefaults.cornerValue
     var complicationSecondaryValue: WatchComplicationValue = WatchComplicationDefaults.secondaryValue
     var complicationStaleMinutes: Int = WatchComplicationDefaults.staleMinutes
@@ -116,6 +123,9 @@ import WidgetKit
     var isMealBolusCombo: Bool = false
 
     var recommendedBolus: Decimal = 0
+
+    /// Set by the "Meal & Bolus" complication or App Intent; the main view opens the flow and clears it.
+    var isMealBolusShortcutPending: Bool = false
 
     /// Snapshots older than this are dropped at the top of the WC delegate
     /// methods. Single source of truth for `didReceiveMessage`,
@@ -516,6 +526,7 @@ import WidgetKit
         .sorted { $0.date < $1.date }
     }
 
+
     func session(_: WCSession, didFinish _: WCSessionUserInfoTransfer, error: (any Error)?) {
         if let error = error {
             WatchLogger.shared.warning(.connectivity, "User info transfer to the phone failed", error: error)
@@ -831,6 +842,16 @@ import WidgetKit
            watchUsageMode != self.watchUsageMode
         {
             self.watchUsageMode = watchUsageMode
+        }
+
+        if let isReducedBolusAvailable = message[WatchMessageKeys.isReducedBolusAvailable] as? Bool {
+            self.isReducedBolusAvailable = isReducedBolusAvailable
+            if !isReducedBolusAvailable { useReducedBolus = false }
+        }
+
+        if let isSuperBolusAvailable = message[WatchMessageKeys.isSuperBolusAvailable] as? Bool {
+            self.isSuperBolusAvailable = isSuperBolusAvailable
+            if !isSuperBolusAvailable { useSuperBolus = false }
         }
 
         if let raw = message[WatchMessageKeys.complicationCornerValue] as? String {
