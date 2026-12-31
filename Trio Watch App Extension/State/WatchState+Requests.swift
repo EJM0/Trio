@@ -211,9 +211,7 @@ extension WatchState {
 
         let message: [String: Any] = [
             WatchMessageKeys.requestBolusRecommendation: true,
-            WatchMessageKeys.carbs: carbsAmount,
-            WatchMessageKeys.useReducedBolus: useReducedBolus,
-            WatchMessageKeys.useSuperBolus: useSuperBolus
+            WatchMessageKeys.carbs: carbsAmount
         ]
 
         session.sendMessage(message, replyHandler: nil) { error in

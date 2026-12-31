@@ -1,15 +1,28 @@
+import Charts
 import Foundation
-import MetalCharts
 import SwiftUI
 
 struct GlucoseChartView: View {
     let state: WatchState
     let glucoseValues: [(date: Date, glucose: Double, color: Color)]
 
-    /// This chart's own zoom, kept across launches — see `WatchChartTimeWindow`.
-    @AppStorage(WatchChartTimeWindow.fullScreenStorageKey) private var timeWindow: WatchChartTimeWindow = .threeHours
+    @State private var timeWindow: TimeWindow = .threeHours
 
-    typealias TimeWindow = WatchChartTimeWindow
+    enum TimeWindow: Int {
+        case threeHours = 3
+        case sixHours = 6
+        case twelveHours = 12
+        case twentyFourHours = 24
+
+        var next: TimeWindow {
+            switch self {
+            case .threeHours: return .sixHours
+            case .sixHours: return .twelveHours
+            case .twelveHours: return .twentyFourHours
+            case .twentyFourHours: return .threeHours
+            }
+        }
+    }
 
     private var futureOffset: TimeInterval {
         guard state.showForecast else { return 0 }
@@ -175,17 +188,17 @@ struct GlucoseChartView: View {
                         }
                     }
                 }
-                .metalChartForegroundStyleScale([
+                .chartForegroundStyleScale([
                     "iob": Color.insulin,
                     "zt": Color.ZT,
                     "cob": Color.loopYellow,
                     "uam": Color.UAM
                 ])
-                .metalChartLegend(.hidden)
-                .metalChartXAxis(.hidden)
-                .metalChartXScale(domain: xAxisDomain)
-                .metalChartYAxisLabel("\(timeWindow.rawValue) h", alignment: .topLeading)
-                .metalChartYAxis {
+                .chartLegend(.hidden)
+                .chartXAxis(.hidden)
+                .chartXScale(domain: xAxisDomain)
+                .chartYAxisLabel("\(timeWindow.rawValue) h", alignment: .topLeading)
+                .chartYAxis {
                     AxisMarks(position: .trailing, values: yAxisValues) { value in
                         AxisGridLine(stroke: .init(lineWidth: 0.65, dash: [2, 3]))
                             .foregroundStyle(Color.white.opacity(0.25))
@@ -199,13 +212,8 @@ struct GlucoseChartView: View {
                         }
                     }
                 }
-                .metalChartYScale(domain: yAxisDomain)
-                // `withAnimation` doesn't reach an `@AppStorage` write, so the chart animates itself —
-                // on zoom and whenever new readings or a new forecast arrive.
-                .animation(.easeInOut, value: timeWindow)
-                .animation(.easeInOut, value: glucoseValues.last?.date)
-                .animation(.easeInOut, value: state.forecastStartDate)
-                .metalChartPlotStyle { plotContent in
+                .chartYScale(domain: yAxisDomain)
+                .chartPlotStyle { plotContent in
                     plotContent
                         .background(
                             RoundedRectangle(cornerRadius: 12)
@@ -218,7 +226,9 @@ struct GlucoseChartView: View {
         }
         .padding(.horizontal, 6)
         .onTapGesture {
-            timeWindow = timeWindow.next
+            withAnimation {
+                timeWindow = timeWindow.next
+            }
         }
     }
 }

@@ -408,7 +408,6 @@
 			membershipExceptions = (
 				ComplicationState.swift,
 				ComplicationViews.swift,
-				OpenMealBolusIntent.swift,
 			);
 			target = BD8207C22D2B42E50023339D /* Trio Watch Complication Extension */;
 		};

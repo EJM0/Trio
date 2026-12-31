@@ -19,7 +19,7 @@ extension WatchConfig {
                     }
                 ).listRowBackground(Color.chart)
             }
-            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
+            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme))
             .onAppear(perform: configureView)
             .navigationTitle("Watch")
             .navigationBarTitleDisplayMode(.automatic)

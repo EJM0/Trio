@@ -269634,17 +269634,6 @@
         }
       }
     },
-    "Opens Trio to log a meal and a bolus" : {
-      "comment" : "Description of the watch's 'Meal & Bolus' complication, control and shortcut",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffnet Trio, um eine Mahlzeit und einen Bolus einzutragen"
-          }
-        }
-      }
-    },
     "Opens Trio's Barcode scanner for scanning processed food" : {
 
     },
@@ -296655,17 +296644,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "減少確認注射所需的旋轉圈數。"
-          }
-        }
-      }
-    },
-    "Reduced" : {
-      "comment" : "Short bolus option label on the watch bolus screen",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reduziert"
           }
         }
       }
@@ -341841,17 +341819,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "總覽"
-          }
-        }
-      }
-    },
-    "Super" : {
-      "comment" : "Short bolus option label on the watch bolus screen",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Super"
           }
         }
       }

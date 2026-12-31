@@ -58,14 +58,6 @@ enum WatchMessageKeys {
     static let confirmBolusFaster = "confirmBolusFaster"
     static let watchUsageMode = "watchUsageMode"
 
-    // Bolus calculator options, mirroring the phone's Treatments view
-    /// Whether the options are enabled in the phone's settings ("fatty meals", "sweet meals").
-    static let isReducedBolusAvailable = "isReducedBolusAvailable"
-    static let isSuperBolusAvailable = "isSuperBolusAvailable"
-    /// Sent with `requestBolusRecommendation`; at most one of the two is set.
-    static let useReducedBolus = "useReducedBolus"
-    static let useSuperBolus = "useSuperBolus"
-
     static let lowGlucoseLimit = "lowGlucoseLimit"
     static let highGlucoseLimit = "highGlucoseLimit"
 
