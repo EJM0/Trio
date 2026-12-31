@@ -834,6 +834,18 @@ extension Home {
                 {
                     pumpStatusHighlightMessage = (statusHighlight.state == .warning ? "⚠️\n" : "‼️\n") + statusHighlight
                         .localizedMessage
+                    // Omnipod's lost or uncertain connection shows "!?" instead of the "!" every other critical message has;
+                    // the kit's own strings, looked up as it does, so the match holds in any language
+                    let connectionLost = self.provider.deviceManager.pumpManager is OmniPumpManager
+                        && ["Signal Loss", "Comms Issue"].contains {
+                            NSLocalizedString($0, bundle: Bundle(for: OmniPumpManager.self), comment: "")
+                                == statusHighlight.localizedMessage
+                        }
+                    pumpStatusHighlight = PumpView.Highlight(
+                        symbol: connectionLost ? "exclamationmark.questionmark" : statusHighlight.imageName,
+                        message: statusHighlight.localizedMessage,
+                        isCritical: statusHighlight.state == .critical
+                    )
                 } else {
                     pumpStatusHighlightMessage = nil
                 }

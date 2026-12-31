@@ -14,6 +14,10 @@ enum BolusShortcutLimit: String, JSON, CaseIterable, Identifiable {
         }
     }
 }
+enum GlucoseNotificationsOption: String, Codable, Equatable, CaseIterable {
+    case enabled
+    case disabled
+}
 
 struct TrioSettings: JSON, Equatable, Encodable {
     /// Maximum number of meal-time reminder preset buttons offered in the bolus calculator.
@@ -96,6 +100,14 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var homeStatsPanelFace: HomeStatsPanelFace = .timeInRange
     var homeStatsPanelRange: HomeStatsPanelRange = .today
     var requireAdjustmentsConfirmation: Bool = false
+    var notificationsPump: Bool = false
+    var notificationsCgm: Bool = false
+    var notificationsCarb: Bool = false
+    var notificationsAlgorithm: Bool = false
+    var glucoseNotificationsOption: GlucoseNotificationsOption = .enabled
+    var addSourceInfoToGlucoseNotifications: Bool = false
+    var lowGlucose: Decimal = 70
+    var highGlucose: Decimal = 180
 
     /// Selected Garmin watchface (Trio or SwissAlpine)
     var garminWatchface: GarminWatchface = .trio
@@ -265,7 +277,51 @@ extension TrioSettings: Decodable {
             settings.delay = delay
         }
 
-        if let carbsRequiredThreshold = try? container.decode(Decimal.self, forKey: .carbsRequiredThreshold) {
+        if let notificationsPump = try? container.decode(Bool.self, forKey: .notificationsPump) {
+            settings.notificationsPump = notificationsPump
+        }
+
+        if let notificationsCgm = try? container.decode(Bool.self, forKey: .notificationsCgm) {
+            settings.notificationsCgm = notificationsCgm
+        }
+
+        if let notificationsCarb = try? container.decode(Bool.self, forKey: .notificationsCarb) {
+            settings.notificationsCarb = notificationsCarb
+        }
+
+        if let notificationsAlgorithm = try? container.decode(
+            Bool.self, forKey: .notificationsAlgorithm
+        )
+        {
+            settings.notificationsAlgorithm = notificationsAlgorithm
+        }
+
+        if let glucoseNotificationsOption = try? container.decode(
+            GlucoseNotificationsOption.self,
+            forKey: .glucoseNotificationsOption
+        ) {
+            settings.glucoseNotificationsOption = glucoseNotificationsOption
+        }
+
+        if let addSourceInfoToGlucoseNotifications = try? container.decode(
+            Bool.self,
+            forKey: .addSourceInfoToGlucoseNotifications
+        ) {
+            settings.addSourceInfoToGlucoseNotifications = addSourceInfoToGlucoseNotifications
+        }
+
+        if let lowGlucose = try? container.decode(Decimal.self, forKey: .lowGlucose) {
+            settings.lowGlucose = lowGlucose
+        }
+
+        if let highGlucose = try? container.decode(Decimal.self, forKey: .highGlucose) {
+            settings.highGlucose = highGlucose
+        }
+
+        if let carbsRequiredThreshold = try? container.decode(
+            Decimal.self, forKey: .carbsRequiredThreshold
+        )
+        {
             settings.carbsRequiredThreshold = carbsRequiredThreshold
         }
 

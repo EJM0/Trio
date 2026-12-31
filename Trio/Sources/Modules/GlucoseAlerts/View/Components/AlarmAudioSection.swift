@@ -6,6 +6,9 @@ struct AlarmAudioSection: View {
     @Binding var soundFilename: String
     /// Which alarm is being edited — decides which themed sets are offered.
     let scope: AlarmSoundCatalog.Scope
+    /// Optional so a caller without trim settings of its own keeps working —
+    /// the rows only appear when bound.
+    var trim: AlarmTrimControls? = nil
 
     @State private var showTonePicker = false
 
@@ -31,10 +34,54 @@ struct AlarmAudioSection: View {
                 .sheet(isPresented: $showTonePicker) {
                     TonePickerSheet(selected: $soundFilename, scope: scope)
                 }
+
+                if let trim {
+                    Toggle("Trim Sound", isOn: trim.trimsSound)
+
+                    if trim.trimsSound.wrappedValue {
+                        Picker(selection: trim.mode) {
+                            ForEach(AlarmSoundTrim.allCases) { option in
+                                Text(option.displayName).tag(option)
+                            }
+                        } label: {
+                            Text("Trim To")
+                        }
+
+                        if trim.mode.wrappedValue == .length {
+                            HStack {
+                                Text("Length")
+                                TextFieldWithToolBar(
+                                    text: Binding(
+                                        get: { Decimal(trim.seconds.wrappedValue) },
+                                        set: { trim.seconds.wrappedValue = NSDecimalNumber(decimal: $0).doubleValue }
+                                    ),
+                                    placeholder: "0",
+                                    maxValue: Decimal(AlarmSoundDurationRange.maximumSeconds),
+                                    numberFormatter: secondsFormatter,
+                                    unitsText: String(localized: "s", comment: "Alarm length in seconds")
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         .listRowBackground(Color.chart)
     }
+
+    private var secondsFormatter: NumberFormatter {
+        let formatter = NumberFormatter()
+        formatter.maximumFractionDigits = 1
+        return formatter
+    }
+}
+
+/// The three bindings the trim rows need, kept together so a caller cannot
+/// supply half of them.
+struct AlarmTrimControls {
+    var trimsSound: Binding<Bool>
+    var mode: Binding<AlarmSoundTrim>
+    var seconds: Binding<TimeInterval>
 }
 
 private struct TonePickerSheet: View {

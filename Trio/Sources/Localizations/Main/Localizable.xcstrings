@@ -9863,6 +9863,16 @@
         }
       }
     },
+    "%@ %@ each" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@ each"
+          }
+        }
+      }
+    },
     "%@ ago" : {
       "comment" : "Accessibility: elapsed time; %@ is a duration like \"1 hour, 59 minutes\". Word it so %@ stays unchanged (German: \"%@ her\").",
       "localizations" : {
@@ -10936,6 +10946,141 @@
         }
       }
     },
+    "%@ carbs" : {
+      "comment" : "Accessibility: treatments face",
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ karbo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ carboidratos"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 碳水"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ carbs"
+          }
+        }
+      }
+    },
+    "%@ device alarms" : {
+
+    },
     "%@ Device Alerts" : {
       "comment" : "Device Alerts help sheet label; text reads: '<severity level> Device Alerts'.",
       "localizations" : {
@@ -11063,6 +11208,270 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 裝置警示"
+          }
+        }
+      }
+    },
+    "%@ fat" : {
+      "comment" : "Accessibility: treatments face",
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ fett"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gordura"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 脂肪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ fat"
+          }
+        }
+      }
+    },
+    "%@ insulin" : {
+      "comment" : "Accessibility: treatments face",
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ insulin"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ insulina"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 胰岛素"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ insulin"
           }
         }
       }
@@ -12267,6 +12676,17 @@
         }
       }
     },
+    "%@ steps" : {
+      "comment" : "A number of steps walked",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Schritte"
+          }
+        }
+      }
+    },
     "%@ to below %@" : {
       "localizations" : {
         "bg" : {
@@ -12529,6 +12949,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ Trio 會將其數值匯入為「預設」設定檔。"
+          }
+        }
+      }
+    },
+    "%@ until %@" : {
+      "comment" : "Watch loop page",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ until %2$@"
           }
         }
       }
@@ -14383,6 +14814,270 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%d 個校正點"
+          }
+        }
+      }
+    },
+    "%d hours" : {
+      "comment" : "Accessibility: pod time",
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d heures"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d timer"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d uur"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d godz"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d horas"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d hours"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d giờ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d 小时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d 小時"
+          }
+        }
+      }
+    },
+    "%d minutes" : {
+      "comment" : "Accessibility: pod time",
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d minutes"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d minutter"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d minuten"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d min"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d minutos"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%d minutes"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d phút"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d 分钟"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d 分鐘"
           }
         }
       }
@@ -16571,6 +17266,9 @@
         }
       }
     },
+    "%lld min ago" : {
+
+    },
     "%lld of %lld characters" : {
       "localizations" : {
         "bg" : {
@@ -16697,6 +17395,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld / %lld 個字元"
+          }
+        }
+      }
+    },
+    "%lld of %lld nights" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld Nächten"
           }
         }
       }
@@ -17396,6 +18104,9 @@
           }
         }
       }
+    },
+    "%lld steps" : {
+
     },
     "%lld x" : {
       "localizations" : {
@@ -36744,6 +37455,16 @@
         }
       }
     },
+    "Activity: %@ · %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Activity: %1$@ · %2$lld %%"
+          }
+        }
+      }
+    },
     "Add" : {
       "comment" : "Add profile basal",
       "localizations" : {
@@ -36874,6 +37595,9 @@
           }
         }
       }
+    },
+    "Add %@" : {
+
     },
     "Add %@ without bolusing" : {
       "comment" : "Add insulin from source outside of pump",
@@ -57725,6 +58449,9 @@
         }
       }
     },
+    "Applies To" : {
+
+    },
     "Applies To (Cannot be changed)" : {
       "localizations" : {
         "bg" : {
@@ -58915,6 +59642,9 @@
           }
         }
       }
+    },
+    "Ascend" : {
+
     },
     "Ask on Discord" : {
       "localizations" : {
@@ -77458,6 +78188,9 @@
         }
       }
     },
+    "Bolus: %@" : {
+      "comment" : "Request sent to Apple Watch; the value is insulin with unit"
+    },
     "Bolus/Basal %" : {
       "localizations" : {
         "bg" : {
@@ -86154,6 +86887,9 @@
         }
       }
     },
+    "Carbs: %@ g" : {
+      "comment" : "Request sent to Apple Watch; grams of carbs"
+    },
     "Careful tuning is essential to avoid overly aggressive insulin changes." : {
       "localizations" : {
         "bg" : {
@@ -86283,6 +87019,9 @@
           }
         }
       }
+    },
+    "Cascade" : {
+
     },
     "Category" : {
       "localizations" : {
@@ -113246,6 +113985,16 @@
         }
       }
     },
+    "Default %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard %@"
+          }
+        }
+      }
+    },
     "Default impact of carb absorption over a 5 minute interval." : {
       "localizations" : {
         "bg" : {
@@ -133415,6 +134164,9 @@
           }
         }
       }
+    },
+    "Doorbell" : {
+
     },
     "Dosing Mode" : {
       "localizations" : {
@@ -163991,6 +164743,9 @@
         }
       }
     },
+    "Flutter" : {
+
+    },
     "Follower" : {
       "localizations" : {
         "bg" : {
@@ -171474,6 +172229,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "血糖 (%@)"
+          }
+        }
+      }
+    },
+    "Glucose %@ %@" : {
+      "comment" : "Watch glucose alarm body",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Glucose %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "Glucose %@ %@, %@%@" : {
+      "comment" : "Watch accessibility: glucose, unit, optional delta, reading age",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Glucose %1$@ %2$@, %3$@%4$@"
           }
         }
       }
@@ -209795,6 +210572,9 @@
         }
       }
     },
+    "Length" : {
+
+    },
     "less than a minute" : {
       "comment" : "Accessibility: a duration under one minute",
       "localizations" : {
@@ -223486,6 +224266,137 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "手動血糖測量"
+          }
+        }
+      }
+    },
+    "Manual Temp Basal" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ръчен временен базал"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuální dočasný bazál"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuel Temp Basal"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuelle Temporäre Basalrate"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basal temporal manual"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Débit basal temporaire manuel"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Manual Temp Basal"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basale temporanea manuale"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수동 임시 기초율 (Manual Temp Basal)"
+          }
+        },
+        "nb-NO" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuell midlertidig basal"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handmatige tijdelijke basaal"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ręczna baza tymczasowa"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basal Temporária Manual"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Manual Temp Basal"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ручная ВБС"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuell temporär basal"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuel Geçici Bazal"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ручна Тимчасова Базальна Швидкість (ТБШ)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liều nền tạm thời thủ công"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手动设置临时基础"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手動臨時基礎"
           }
         }
       }
@@ -272846,6 +273757,9 @@
         }
       }
     },
+    "Play Once" : {
+
+    },
     "Play preview" : {
       "comment" : "Accessibility: play tone preview",
       "localizations" : {
@@ -297905,6 +298819,9 @@
         }
       }
     },
+    "s" : {
+      "comment" : "Alarm length in seconds"
+    },
     "Safety" : {
       "comment" : "Extra Safety Features when using dyn ISF",
       "extractionState" : "manual",
@@ -311261,6 +312178,9 @@
           }
         }
       }
+    },
+    "Set Length" : {
+
     },
     "Set limits for each type of macro per meal entry." : {
       "localizations" : {
@@ -325183,6 +326103,9 @@
         }
       }
     },
+    "Snoozed Alarms" : {
+
+    },
     "Snoozed until %@" : {
       "localizations" : {
         "bg" : {
@@ -328074,6 +328997,9 @@
           }
         }
       }
+    },
+    "Start %@" : {
+      "comment" : "Request sent to Apple Watch; a preset's name"
     },
     "Start Date" : {
       "localizations" : {
@@ -373797,6 +374723,12 @@
         }
       }
     },
+    "Trim Sound" : {
+
+    },
+    "Trim To" : {
+
+    },
     "Trio" : {
       "localizations" : {
         "bg" : {
@@ -383984,6 +384916,9 @@
         }
       }
     },
+    "Turn one off to keep its notification but drop the tone. Which alarms land in this tier cannot be changed." : {
+
+    },
     "Turn this setting on to give basal adjustments more agility. Keep this setting off if your basal needs are not highly variable." : {
       "localizations" : {
         "bg" : {
@@ -384639,6 +385574,9 @@
           }
         }
       }
+    },
+    "Two Tone" : {
+
     },
     "Type" : {
       "comment" : "Type of CGM or glucose source",

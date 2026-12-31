@@ -51,7 +51,7 @@ import Testing
             if let activationError { throw activationError }
         }
 
-        func startLoopingPlayback(of _: URL) throws -> TimeInterval {
+        func startPlayback(of _: URL, looping _: Bool) throws -> TimeInterval {
             record(.startPlayback)
             return 1.0
         }
@@ -133,12 +133,12 @@ import Testing
         #expect(!engine.anyCallOnMainThread)
     }
 
-    @Test("A slow audio start outlasting the fallback timer still plays a full burst") func slowStartKeepsAlarm() async {
+    @Test("A slow audio start outlasting the fallback timer still plays the sound") func slowStartKeepsAlarm() async {
         let gate = DispatchSemaphore(value: 0)
         let engine = RecordingAudioEngine(gate: gate)
         let player = CriticalAlertAudioPlayer(engine: engine, fallbackStopInterval: 0.1)
 
-        player.play(soundNamed: "critical.caf")
+        player.play(soundNamed: "critical.caf", playback: .once)
         let entered = await waitUntil { engine.calls.contains(.activateSession) }
         #expect(entered)
 
@@ -151,7 +151,7 @@ import Testing
         let started = await waitUntil { player.isPlaying }
         #expect(started)
 
-        // A 1 s sound gets a 6 s burst, so it outlasts the 0.1 s fallback.
+        // One pass of the 1 s sound outlasts the 0.1 s fallback.
         try? await Task.sleep(nanoseconds: 300_000_000)
         #expect(player.isPlaying)
         #expect(engine.calls == [.activateSession, .startPlayback])
@@ -166,7 +166,7 @@ import Testing
         let engine = RecordingAudioEngine(activationError: ActivationFailed())
         let player = CriticalAlertAudioPlayer(engine: engine, fallbackStopInterval: 0.5)
 
-        player.play(soundNamed: "critical.caf")
+        player.play(soundNamed: "critical.caf", playback: .once)
         let entered = await waitUntil { engine.calls.contains(.activateSession) }
         #expect(entered)
 
