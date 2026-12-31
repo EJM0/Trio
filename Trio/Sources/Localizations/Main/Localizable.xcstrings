@@ -50080,6 +50080,9 @@
         }
       }
     },
+    "Adds this part to the layout" : {
+
+    },
     "Adds this widget to the layout" : {
       "localizations" : {
         "bg" : {
@@ -62767,6 +62770,9 @@
         }
       }
     },
+    "Always shown" : {
+
+    },
     "Always:" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -73955,6 +73961,9 @@
           }
         }
       }
+    },
+    "Available Parts" : {
+
     },
     "Available Rings:" : {
       "localizations" : {
@@ -101415,6 +101424,9 @@
           }
         }
       }
+    },
+    "Chart, IOB and COB" : {
+      "comment" : "Treatment layout part"
     },
     "Check Cannula" : {
       "extractionState" : "manual",
@@ -147926,6 +147938,9 @@
         }
       }
     },
+    "Drag a part to move it. Drag one up from Available Parts to add it, or drop it back onto the list to remove it. A removed part still shows up when it holds a value, for example fat and protein from a meal preset." : {
+
+    },
     "Drag a widget to move it. Drag one up from Available Widgets to add it, or drop it back onto the list to remove it." : {
       "localizations" : {
         "bg" : {
@@ -166739,6 +166754,9 @@
           }
         }
       }
+    },
+    "Every part is in the layout." : {
+
     },
     "Every raised value goes back to its default. Boost doses with these values from the next loop." : {
       "localizations" : {
@@ -259027,6 +259045,12 @@
     "Motion sensor (live)" : {
 
     },
+    "Move down" : {
+
+    },
+    "Move up" : {
+
+    },
     "Multiplies the doses of Boost's base engine, together with the activity percentage. From 3 on, its tiers for unannounced meals (3 and 4) are off. Default: 1.0." : {
       "localizations" : {
         "de" : {
@@ -312407,6 +312431,9 @@
         }
       }
     },
+    "Reduced and Super Bolus" : {
+      "comment" : "Treatment layout part"
+    },
     "Reduced Bolus" : {
       "comment" : "For the  Bolus View pop-up",
       "localizations" : {
@@ -317571,6 +317598,9 @@
           }
         }
       }
+    },
+    "Reset to the default layout" : {
+
     },
     "Resistance Lowers Target" : {
       "comment" : "Resistance Lowers Target",
@@ -401175,6 +401205,9 @@
         }
       }
     },
+    "Treatment Layout" : {
+
+    },
     "Treatments" : {
       "comment" : "History Mode",
       "localizations" : {
@@ -428943,6 +428976,9 @@
           }
         }
       }
+    },
+    "Warnings and the treatment button always come last" : {
+
     },
     "Warsaw Method:" : {
       "localizations" : {
