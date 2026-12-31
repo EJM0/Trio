@@ -4,6 +4,8 @@ import UIKit
 enum Icon_: String, CaseIterable, Identifiable {
     case trioBlack
     case liqglass
+    case liqglassRainbow
+    case gummyClusters
     case trioWhiteShadow
     case trioColorBG
     case trioWhite
@@ -19,6 +21,7 @@ enum Icon_: String, CaseIterable, Identifiable {
     var design: IconDesign {
         switch self {
         case .liqglass,
+             .liqglassRainbow,
              .trio3D,
              .trioBlack,
              .trioCircledNoBackground,
@@ -28,6 +31,7 @@ enum Icon_: String, CaseIterable, Identifiable {
         case .catWithPod,
              .catWithPodWhite: .catWithPod
         case .wilford: .diabeetus
+        case .gummyClusters: .gummyClusters
         }
     }
 
@@ -39,7 +43,9 @@ enum Icon_: String, CaseIterable, Identifiable {
         case .trioBlack: .dark
         case .catWithPod,
              .trioColorBG: .color
-        case .liqglass: .liquidGlass
+        case .gummyClusters,
+             .liqglass: .liquidGlass
+        case .liqglassRainbow: .rainbow
         case .trioWhiteShadow: .shadow
         case .trioCircledNoBackground: .circle
         case .trio3D: .threeD
@@ -60,6 +66,7 @@ enum IconDesign: CaseIterable, Identifiable {
     case trio
     case catWithPod
     case diabeetus
+    case gummyClusters
 
     var id: Self { self }
 
@@ -68,6 +75,7 @@ enum IconDesign: CaseIterable, Identifiable {
         case .trio: String(localized: "Trio", comment: "App icon design")
         case .catWithPod: String(localized: "Cat with Pod", comment: "App icon design")
         case .diabeetus: String(localized: "Diabeetus", comment: "App icon design")
+        case .gummyClusters: String(localized: "Gummy Clusters", comment: "App icon design")
         }
     }
 
@@ -88,6 +96,7 @@ enum IconStyle: CaseIterable {
     case dark
     case color
     case liquidGlass
+    case rainbow
     case shadow
     case circle
     case threeD
@@ -98,6 +107,7 @@ enum IconStyle: CaseIterable {
         case .dark: String(localized: "Dark", comment: "App icon style")
         case .color: String(localized: "Color", comment: "App icon style")
         case .liquidGlass: String(localized: "Liquid Glass", comment: "App icon style")
+        case .rainbow: String(localized: "Rainbow", comment: "App icon style")
         case .shadow: String(localized: "Shadow", comment: "App icon style")
         case .circle: String(localized: "Circle", comment: "App icon style")
         case .threeD: String(localized: "3D", comment: "App icon style")

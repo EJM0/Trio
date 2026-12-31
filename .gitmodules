@@ -36,8 +36,8 @@
 	branch = trio
 [submodule "OmnipodKit"]
 	path = OmnipodKit
-	url = https://github.com/loopandlearn/OmnipodKit
-	branch = trio
+	url = https://github.com/EJM0/OmnipodKit.git
+	branch = dev-plus
 [submodule "AccuChekKit"]
 	path = AccuChekKit
 	url = https://github.com/loopandlearn/AccuChekKit
