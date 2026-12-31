@@ -5,12 +5,18 @@ import Foundation
 enum BolusCalculator {
     struct GlucoseVariables {
         var currentBG: Decimal
+        var rawBG: Decimal
         var deltaBG: Decimal
     }
 
-    /// `readings` newest first. The current glucose is the newest reading regardless of age; the delta
+    /// `readings` newest first, as oref reads them (smoothed when smoothing is on); `rawGlucose` is the newest one's
+    /// unsmoothed value. The current glucose is the newest reading regardless of age; the delta
     /// spans the newest and oldest dated reading of the last 20 minutes.
-    static func glucoseVariables(readings: [(date: Date?, glucose: Int16)], now: Date) -> GlucoseVariables {
+    static func glucoseVariables(
+        readings: [(date: Date?, glucose: Int16)],
+        rawGlucose: Int16?,
+        now: Date
+    ) -> GlucoseVariables {
         // Always use the most recent reading for current glucose regardless of time
         let lastGlucose = readings.first?.glucose ?? 0
 
@@ -33,7 +39,11 @@ enum BolusCalculator {
             delta = 0
         }
 
-        return GlucoseVariables(currentBG: Decimal(lastGlucose), deltaBG: delta)
+        return GlucoseVariables(
+            currentBG: Decimal(lastGlucose),
+            rawBG: Decimal(rawGlucose ?? lastGlucose),
+            deltaBG: delta
+        )
     }
 
     /// Calculates the recommended insulin dose. `roundBolus` rounds to what the pump can deliver.
@@ -95,7 +105,8 @@ enum BolusCalculator {
         let isLoopStale = now.timeIntervalSince(input.lastLoopDate) > 15 * 60
 
         // don't recommend insulin when current glucose or minPredBG is < 54 or last sucessful loop was over 15 minutes ago
-        if input.currentBG < 54 || input.minPredBG < 54 || isLoopStale {
+        // Smoothing lags a fast drop, so the raw reading also counts
+        if min(input.currentBG, input.rawBG ?? input.currentBG) < 54 || input.minPredBG < 54 || isLoopStale {
             insulinCalculated = 0
             debug(.bolus, "Recommendation set to 0 U: BG or min predicted BG below 54 mg/dL, or last loop over 15 min ago")
         } else {
@@ -152,6 +163,7 @@ struct CalculationInput: Sendable {
     let maxIOB: Decimal // Maximum allowed IOB to be used for rec. bolus calculation
     let maxCOB: Decimal // Maximum allowed COB to be used for rec. bolus calculation
     let minPredBG: Decimal // Minimum Predicted Glucose determined by Oref
+    var rawBG: Decimal? = nil // Unsmoothed current glucose; currentBG is smoothed when smoothing is on
     let lastLoopDate: Date // Date at which loop last completed successfully
 }
 

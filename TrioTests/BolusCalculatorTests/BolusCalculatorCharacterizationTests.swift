@@ -172,7 +172,7 @@ import Testing
                     object.glucose = reading.glucose
                     return object
                 }
-                let variables = manager.updateGlucoseVariables(with: objects)
+                let variables = manager.updateGlucoseVariables(with: objects, shouldSmoothGlucose: false)
                 return ["currentBG": "\(variables.currentBG)", "deltaBG": "\(variables.deltaBG)"]
             }
         }
@@ -200,6 +200,7 @@ import Testing
             let variables = BolusCalculator.glucoseVariables(
                 readings: readings
                     .map { reading in (reading.minutesAgo.map { now.addingTimeInterval(-$0 * 60) }, reading.glucose) },
+                rawGlucose: nil,
                 now: now
             )
             actual[name] = ["currentBG": "\(variables.currentBG)", "deltaBG": "\(variables.deltaBG)"]

@@ -230,12 +230,12 @@ import Testing
     }
 
     @Test("Low-glucose bolus warning: the Treatments rule, shared with the watch (DD-8)") func lowGlucoseWarning() {
-        #expect(LowGlucoseBolusWarning.message(currentBG: 54, minPredBG: 54) == nil)
-        #expect(LowGlucoseBolusWarning.message(currentBG: 53, minPredBG: 40) == "Glucose is very low.")
-        #expect(LowGlucoseBolusWarning.message(currentBG: 120, minPredBG: 53) == "Glucose forecast is very low.")
-        #expect(!LowGlucoseBolusWarning.shouldConfirm(confirmBolus: false, currentBG: 40, minPredBG: 40))
-        #expect(LowGlucoseBolusWarning.shouldConfirm(confirmBolus: true, currentBG: 120, minPredBG: 50))
-        #expect(!LowGlucoseBolusWarning.shouldConfirm(confirmBolus: true, currentBG: 120, minPredBG: 80))
+        #expect(LowGlucoseBolusWarning.message(isGlucoseVeryLow: false, minPredBG: 54) == nil)
+        #expect(LowGlucoseBolusWarning.message(isGlucoseVeryLow: true, minPredBG: 40) == "Glucose is very low.")
+        #expect(LowGlucoseBolusWarning.message(isGlucoseVeryLow: false, minPredBG: 53) == "Glucose forecast is very low.")
+        #expect(!LowGlucoseBolusWarning.shouldConfirm(confirmBolus: false, isGlucoseVeryLow: true, minPredBG: 40))
+        #expect(LowGlucoseBolusWarning.shouldConfirm(confirmBolus: true, isGlucoseVeryLow: false, minPredBG: 50))
+        #expect(!LowGlucoseBolusWarning.shouldConfirm(confirmBolus: true, isGlucoseVeryLow: false, minPredBG: 80))
     }
 
     @Test("Low-glucose bolus warning matches nightscout/dev's Treatments rule at every boundary") func lowGlucoseWarningAsDev() {
@@ -253,11 +253,14 @@ import Testing
             for currentBG in values {
                 for minPredBG in values {
                     let expected = dev(confirmBolus: confirmBolus, currentBG: currentBG, minPredBG: minPredBG)
-                    #expect(LowGlucoseBolusWarning.message(currentBG: currentBG, minPredBG: minPredBG) ?? "" == expected.message)
+                    #expect(
+                        LowGlucoseBolusWarning.message(isGlucoseVeryLow: currentBG < 54, minPredBG: minPredBG) ?? ""
+                            == expected.message
+                    )
                     #expect(
                         LowGlucoseBolusWarning.shouldConfirm(
                             confirmBolus: confirmBolus,
-                            currentBG: currentBG,
+                            isGlucoseVeryLow: currentBG < 54,
                             minPredBG: minPredBG
                         )
                             == expected.shouldConfirm

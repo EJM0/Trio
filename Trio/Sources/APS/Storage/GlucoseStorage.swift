@@ -422,7 +422,14 @@ final class BaseGlucoseStorage: GlucoseStorage, Injectable {
     static func algorithmGlucoseValue(
         for glucose: GlucoseStored,
         shouldSmoothGlucose: Bool,
-        roundingBehavior: NSDecimalNumberHandler
+        roundingBehavior: NSDecimalNumberHandler = NSDecimalNumberHandler(
+            roundingMode: .plain,
+            scale: 0,
+            raiseOnExactness: false,
+            raiseOnOverflow: false,
+            raiseOnUnderflow: false,
+            raiseOnDivideByZero: false
+        )
     ) -> Int16 {
         OrefInputs.algorithmGlucoseValue(
             glucose: glucose.glucose,

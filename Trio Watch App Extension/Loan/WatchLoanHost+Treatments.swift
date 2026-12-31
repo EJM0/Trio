@@ -15,7 +15,7 @@ extension WatchLoanHost {
         let readings = (snapshot.oref.glucose + records.snapshot.glucose)
             .sorted { $0.dateString > $1.dateString }
             .map { (date: Optional($0.dateString), glucose: Int16($0.glucose ?? $0.sgv ?? 0)) }
-        let glucose = BolusCalculator.glucoseVariables(readings: readings, now: now)
+        let glucose = BolusCalculator.glucoseVariables(readings: readings, rawGlucose: nil, now: now)
         let preferences = snapshot.oref.preferences ?? Preferences()
         let input = CalculationInput(
             carbs: carbs,

@@ -406,12 +406,14 @@ extension WatchLoanHost {
             .filter { now.timeIntervalSince($0.dateString) <= TrioOnWatchRules.readingMaxAge }
             .max { $0.dateString < $1.dateString }
         let currentBG = (latest?.glucose ?? latest?.sgv).map { Decimal($0) } ?? .greatestFiniteMagnitude
+        let isGlucoseVeryLow = currentBG < LowGlucoseBolusWarning.threshold
         let minPredBG = lastOutputs?.determination?.minPredBG ?? .greatestFiniteMagnitude
-        guard let message = LowGlucoseBolusWarning.message(currentBG: currentBG, minPredBG: minPredBG) else { return nil }
+        guard let message = LowGlucoseBolusWarning.message(isGlucoseVeryLow: isGlucoseVeryLow, minPredBG: minPredBG)
+        else { return nil }
         // grants from before the setting was sent confirm, the safer side
         let confirm = LowGlucoseBolusWarning.shouldConfirm(
             confirmBolus: snapshot.bolusCalculator.confirmBolus ?? true,
-            currentBG: currentBG,
+            isGlucoseVeryLow: isGlucoseVeryLow,
             minPredBG: minPredBG
         )
         return (message, confirm)
