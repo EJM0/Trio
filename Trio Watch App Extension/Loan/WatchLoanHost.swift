@@ -180,6 +180,18 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         return filter
     }
 
+    /// A copy of the loop's UKF for the bolus screen, used until the loop has smoothed the newest reading.
+    @ObservationIgnored private var bolusSmoother: (newestID: String?, filter: WatchGlucoseSmoother)?
+
+    func bolusSmoother(for snapshot: WatchLoanSnapshot, newestID: String?) -> WatchGlucoseSmoother {
+        let loop = glucoseSmoother(for: snapshot)
+        if loop.hasValues(newestID: newestID) { return loop }
+        if let bolusSmoother, bolusSmoother.newestID == newestID { return bolusSmoother.filter }
+        let filter = loop.copy()
+        bolusSmoother = (newestID, filter)
+        return filter
+    }
+
     /// Commands written down before they were sent, until each outcome is known. Never overwritten: each command adds one.
     @ObservationIgnored var intents: [WatchDoseIntent] = []
     @ObservationIgnored var cycleInfo = WatchLoanCycleInfo()

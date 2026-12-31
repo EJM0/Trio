@@ -110,13 +110,7 @@ enum WatchLoopInputs {
         smoother: WatchGlucoseSmoother
     ) -> [BloodGlucose] {
         guard snapshot.smoothGlucose, !ownReadings.isEmpty else { return glucose }
-        var raw = Dictionary(
-            snapshot.smoothingWindow.map { ($0.id.uuidString, $0.glucose) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        for reading in ownReadings {
-            raw[reading.id] = Int16(reading.sgv ?? reading.glucose ?? 0)
-        }
+        let raw = rawGlucose(snapshot: snapshot, ownReadings: ownReadings)
         let window = glucose
             .filter { raw[$0.id] != nil && $0.dateString >= now.addingTimeInterval(-34 * 60 * 60) }
             .sorted { $0.dateString > $1.dateString }
@@ -144,6 +138,18 @@ enum WatchLoopInputs {
                 roundingBehavior: rounding
             )
         }
+    }
+
+    /// Unsmoothed CGM values by reading ID; the snapshot's are there only with smoothing on.
+    static func rawGlucose(snapshot: WatchLoanSnapshot, ownReadings: [BloodGlucose]) -> [String: Int16] {
+        var raw = Dictionary(
+            snapshot.smoothingWindow.map { ($0.id.uuidString, $0.glucose) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for reading in ownReadings {
+            raw[reading.id] = Int16(reading.sgv ?? reading.glucose ?? 0)
+        }
+        return raw
     }
 
     /// The phone's smoothing fetch limit.
@@ -369,6 +375,12 @@ final class WatchGlucoseSmoother {
     }
 
     var state: UnscentedKalmanFilter.PersistedState { filter.persistedState }
+
+    func hasValues(newestID: String?) -> Bool { newestID != nil && last?.newestID == newestID }
+
+    /// For a reading the loop hasn't smoothed yet: what the copy learns stays with it. It starts from the saved state,
+    /// as after a relaunch, so its values can differ slightly from the loop's.
+    func copy() -> WatchGlucoseSmoother { WatchGlucoseSmoother(state: state) }
 
     /// Smoothed values by reading ID for `window`, oldest first.
     func values(_ window: [(id: String, date: Date, glucose: Int16)]) -> [String: Decimal] {
