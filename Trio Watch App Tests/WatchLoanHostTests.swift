@@ -2058,7 +2058,7 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         try #require(smoothed >= 54, "the smoothed value lags the drop: \(smoothed)")
 
         let learned = world.host.smootherState
-        let result = try #require(world.host.recommendBolus(carbs: 60))
+        let result = try #require(await world.host.recommendBolus(carbs: 60))
         let target = try #require(world.host.lastOutputs?.determination?.current_target)
         #expect(result.targetDifference == Decimal(smoothed) - target)
         #expect(result.insulinCalculated == 0)
