@@ -58,23 +58,17 @@ extension Adjustments {
                         case .tempTargets: tempTargets() }
                     }
                     .scrollContentBackground(.hidden)
-                    .background(appState.trioBackgroundColor(for: colorScheme))
-                }
-                .listSectionSpacing(10)
-                .safeAreaInset(
-                    edge: .bottom,
-                    spacing: shouldDisplayStickyOverrideStopButton || shouldDisplayStickyTempTargetStopButton ? 30 : 0
-                ) {
-                    if shouldDisplayStickyOverrideStopButton, state.selectedTab == .overrides {
-                        stickyStopOverrideButton
-                    } else if shouldDisplayStickyTempTargetStopButton, state.selectedTab == .tempTargets {
-                        stickyStopTempTargetButton
-                    } else {
-                        EmptyView()
+                    .safeAreaInset(edge: .bottom) {
+                        if state.selectedTab == .overrides, shouldDisplayStickyOverrideStopButton {
+                            stickyStopOverrideButton
+                        } else if state.selectedTab == .tempTargets, shouldDisplayStickyTempTargetStopButton {
+                            stickyStopTempTargetButton
+                        }
                     }
                 }
+                .listSectionSpacing(10)
                 .scrollContentBackground(.hidden)
-                .background(appState.trioBackgroundColor(for: colorScheme))
+                .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
                 .onAppear(perform: configureView)
                 .navigationBarTitle("Adjustments")
                 .navigationBarTitleDisplayMode(.large)
@@ -252,6 +246,41 @@ extension Adjustments {
                     .accessibilityAction { editActiveTempTarget() }
                 }
                 .listRowBackground(Color.loopGreen.opacity(0.8))
+            }
+        }
+
+        @ViewBuilder var stopAdjustmentButton: some View {
+            switch state.selectedTab {
+            case .overrides:
+                Section {
+                    Button(action: {
+                        showCancelOverrideConfirmDialog = true
+                    }, label: {
+                        Text("Stop Override")
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.red)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    })
+                        .buttonStyle(.plain)
+                }
+                .listRowBackground(Color.clear)
+            case .tempTargets:
+                Section {
+                    Button(action: {
+                        showCancelTempTargetConfirmDialog = true
+                    }, label: {
+                        Text("Stop Temp Target")
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.red)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    })
+                        .buttonStyle(.plain)
+                }
+                .listRowBackground(Color.clear)
             }
         }
 

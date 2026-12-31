@@ -76,6 +76,16 @@ struct AppShortcuts: AppShortcutsProvider {
             systemImageName: "arrow.clockwise.circle.fill"
         )
         AppShortcut(
+            intent: OpenBarcodeScannerIntent(),
+            phrases: [
+                "Open \(.applicationName) Barcode Scanner",
+                "Scan food with \(.applicationName)",
+                "\(.applicationName) food scanner"
+            ],
+            shortTitle: "Barcode AI Scanner",
+            systemImageName: "barcode.viewfinder"
+        )
+        AppShortcut(
             intent: OpenTreatmentsIntent(),
             phrases: [
                 "Open treatments in \(.applicationName)",

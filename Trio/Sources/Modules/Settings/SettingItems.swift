@@ -227,16 +227,23 @@ enum SettingItems {
                 "Reduced Bolus Factor",
                 "Enable Super Bolus",
                 "Super Bolus Factor",
+                "Update Bolus Automatically",
                 "Very Low Glucose Warning",
                 "Enable Meal-Time Reminder Option",
-                "Remind Me to Eat"
+                "Remind Me to Eat",
+                "Enable Barcode Scanner",
+                "Meal Manager",
+                "Barcode Scanner",
+                "Only Allow Carbs"
             ],
             scrollTargetLabels: [
                 "Enable Reduced Bolus Factor": "Enable Reduced Bolus Option",
                 "Reduced Bolus Factor": "Enable Reduced Bolus Option",
                 "Enable Super Bolus": "Enable Super Bolus Option",
                 "Super Bolus Factor": "Enable Super Bolus Option",
-                "Remind Me to Eat": "Enable Meal-Time Reminder Option"
+                "Remind Me to Eat": "Enable Meal-Time Reminder Option",
+                "Meal Manager": "Enable Barcode Scanner",
+                "Barcode Scanner": "Enable Barcode Scanner"
             ],
             path: ["Features", "Treatments", "Bolus Calculator"]
         ),
@@ -446,6 +453,7 @@ enum SettingItems {
             path: ["Services", "Nightscout", "Fetch and Remote Control"]
         ),
         SettingItem(title: "Tidepool", view: .serviceSettings, path: ["Services"]),
+        SettingItem(title: "Nocturne", view: .nocturneConfig, path: ["Services"]),
         SettingItem(title: "Apple Health", view: .healthkit, path: ["Services"])
     ]
 

@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// A view that displays an Ambulatory Glucose Profile (AGP) chart.
@@ -119,7 +119,7 @@ struct GlucosePercentileChart: View {
                         }
                 }
             }
-            .chartForegroundStyleScale([
+            .metalChartForegroundStyleScale([
                 "10-90%": Color.blue.opacity(0.3),
                 "25-75%": Color.blue.opacity(0.5),
                 "Median": Color.blue,
@@ -127,7 +127,7 @@ struct GlucosePercentileChart: View {
                 "\(timeInRangeType.topThreshold.formatted(withUnits: units))": Color.staticInRange,
                 "\(highLimit.formatted(withUnits: units))": Color.staticHigh
             ])
-            .chartLegend(position: .bottom, alignment: .leading, spacing: 12) {
+            .metalChartLegend(position: .bottom, alignment: .leading, spacing: 12) {
                 let legendItems: [(String, Color)] = [
                     ("10-90%", Color.blue.opacity(0.3)),
                     ("25-75%", Color.blue.opacity(0.5)),
@@ -145,8 +145,8 @@ struct GlucosePercentileChart: View {
                     }
                 }
             }
-            .chartYScale(domain: minYValue ... maxYValue)
-            .chartYAxis {
+            .metalChartYScale(domain: minYValue ... maxYValue)
+            .metalChartYAxis {
                 AxisMarks(position: .trailing) { value in
                     if let glucose = value.as(Double.self) {
                         AxisValueLabel {
@@ -160,13 +160,13 @@ struct GlucosePercentileChart: View {
                     }
                 }
             }
-            .chartYAxisLabel(alignment: .trailing) {
+            .metalChartYAxisLabel(alignment: .trailing) {
                 Text("\(units.rawValue)")
                     .foregroundStyle(.primary)
                     .font(.footnote)
                     .padding(.vertical, 3)
             }
-            .chartXAxis {
+            .metalChartXAxis {
                 AxisMarks(preset: .aligned, values: .stride(by: .hour, count: 3)) { value in
                     if let date = value.as(Date.self) {
                         let hour = Calendar.current.component(.hour, from: date)
@@ -182,9 +182,12 @@ struct GlucosePercentileChart: View {
                     }
                 }
             }
-            .chartXSelection(value: $selection.animation(.easeInOut))
+            .metalChartXSelection(value: $selection)
+            // Keyed on whether a selection exists, not on which one: the popover and its
+            // rule mark fade in and out, while a scrub between points leaves the marks alone.
+            .animation(StatChartUtils.selectionAnimation, value: selection == nil)
             .frame(height: 200)
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Glucose percentile chart"))
         }
     }

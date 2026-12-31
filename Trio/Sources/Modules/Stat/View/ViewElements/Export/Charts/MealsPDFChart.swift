@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// Static version of `MealStatsView` for PDF export. Shows the whole range and leaves
@@ -89,12 +89,12 @@ struct MealsPDFChart: View {
                 }
             }
         }
-        .chartForegroundStyleScale([
+        .metalChartForegroundStyleScale([
             "Carbs": Color.orange,
             "Fat": Color.purple,
             "Protein": Color.blue
         ])
-        .chartLegend(position: .bottom, alignment: .leading, spacing: 12) {
+        .metalChartLegend(position: .bottom, alignment: .leading, spacing: 12) {
             let legendItems: [(String, Color)] = useFPUconversion ? [
                 (String(localized: "Carbs"), Color.orange),
                 (String(localized: "Fat"), Color.purple),
@@ -109,7 +109,7 @@ struct MealsPDFChart: View {
                 }
             }
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing) { value in
                 if let amount = value.as(Double.self) {
                     AxisValueLabel {
@@ -120,7 +120,7 @@ struct MealsPDFChart: View {
                 }
             }
         }
-        .chartXAxis {
+        .metalChartXAxis {
             AxisMarks(preset: .aligned, values: .stride(by: selectedInterval == .day ? .hour : .day)) { value in
                 if let date = value.as(Date.self) {
                     StatChartUtils.axisMarkContent(for: date, selectedInterval: selectedInterval, font: .caption2)

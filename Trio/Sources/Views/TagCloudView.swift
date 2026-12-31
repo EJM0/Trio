@@ -6,6 +6,8 @@ import Swinject
 struct TagCloudView: View {
     var tags: [String]
     var shouldParseToMmolL: Bool
+    /// A colour for a tag, before the defaults below.
+    var tint: ((String) -> Color?)? = nil
 
     @Environment(\.colorScheme) var colorScheme
 
@@ -56,6 +58,7 @@ struct TagCloudView: View {
 
     private func drawTag(for textTag: String, isMmolL: Bool) -> some View {
         var colorOfTag: Color {
+            if let tinted = tint?(textTag) { return tinted }
             switch textTag {
             case textTag where textTag.contains("SMB Delivery Ratio:"):
                 return .uam
@@ -86,7 +89,10 @@ struct TagCloudView: View {
         let formattedTextTag = formatGlucoseTags(textTag, isMmolL: isMmolL)
 
         return ZStack {
+            // one line: the cloud lays out rows by the height of a single-line pill
             Text(formattedTextTag)
+                .lineLimit(1)
+                .truncationMode(.middle)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .font(.subheadline)

@@ -87,7 +87,7 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
         broadcaster.register(PumpSettingsObserver.self, observer: self)
         broadcaster.register(SnoozeObserver.self, observer: self)
 
-        // Observer for OrefDetermination and adjustments
+        // Observer for OrefDetermination and adjustments. Upload flags change nothing the watch shows.
         coreDataPublisher =
             entityChanges
                 .receive(on: queue)
@@ -212,7 +212,8 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             context.name = "setupWatchState"
 
             // Get NSManagedObjectIDs
-            let glucoseIds = try await fetchGlucose()
+            let glucoseWindowStart = Date.oneDayAgo
+            let glucoseIds = try await fetchGlucose(since: glucoseWindowStart)
             let determinationIds = try await determinationStorage.fetchLastDeterminationObjectID(
                 predicate: NSPredicate.predicateFor30MinAgoForDetermination
             )
@@ -292,15 +293,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 // only to a watch that reads the sensor: a watch without readings of its own has nothing to upload
                 watchState.watchNightscout = watchState.watchReadsSensor ? self.watchNightscoutCredentials() : nil
 
-                guard let latestGlucose = glucoseObjects.first else {
-                    return watchState
-                }
-
-                // Assign currentGlucose and its color
-                /// Set current glucose with proper formatting
-                watchState.currentGlucose = Decimal(latestGlucose.glucose).formatted(for: self.units)
-
-                /// Calculate latest color
                 let hardCodedLow = Decimal(55)
                 let hardCodedHigh = Decimal(220)
                 let isDynamicColorScheme = self.glucoseColorScheme == .dynamicColor
@@ -311,6 +303,15 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 let lowGlucoseColorValue = lowGlucoseValue
                 let targetGlucose = currentGlucoseTarget
 
+                guard let latestGlucose = glucoseObjects.first else {
+                    return watchState
+                }
+
+                // Assign currentGlucose and its color
+                /// Set current glucose with proper formatting
+                watchState.currentGlucose = Decimal(latestGlucose.glucose).formatted(for: self.units)
+
+                /// Calculate latest color
                 let currentGlucoseColor = Trio.getDynamicGlucoseColor(
                     glucoseValue: Decimal(latestGlucose.glucose),
                     highGlucoseColorValue: highGlucoseColorValue,
@@ -407,6 +408,9 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                 watchState.maxProtein = self.settingsManager.settings.maxProtein
                 watchState.bolusIncrement = self.settingsManager.preferences.bolusIncrement
                 watchState.confirmBolusFaster = self.settingsManager.settings.confirmBolusFaster
+                // Reduced and super bolus are offered on the watch only when enabled in settings, as on the phone.
+                watchState.isReducedBolusAvailable = self.settingsManager.settings.fattyMeals
+                watchState.isSuperBolusAvailable = self.settingsManager.settings.sweetMeals
 
                 watchState.complicationCornerValue = self.settingsManager.settings.watchComplicationCornerValue
                 watchState.complicationSecondaryValue = self.settingsManager.settings.watchComplicationSecondaryValue
@@ -505,13 +509,13 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
     /// Fetches recent glucose readings from CoreData
     /// - Returns: Array of NSManagedObjectIDs for glucose readings
-    private func fetchGlucose() async throws -> [NSManagedObjectID] {
+    private func fetchGlucose(since windowStart: Date) async throws -> [NSManagedObjectID] {
         let context = CoreDataStack.shared.newTaskContext()
         context.name = "fetchGlucose"
         let results = try await CoreDataStack.shared.fetchEntitiesAsync(
             ofType: GlucoseStored.self,
             onContext: context,
-            predicate: NSPredicate.glucose,
+            predicate: NSPredicate.glucose(since: windowStart),
             key: "date",
             ascending: false
         )
@@ -586,14 +590,6 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchMessageKeys.iob: state.iob ?? "",
             WatchMessageKeys.cob: state.cob ?? "",
             WatchMessageKeys.lastLoopTime: state.lastLoopTime ?? "",
-            WatchMessageKeys.lastLoopDate: state.lastLoopDate?.timeIntervalSince1970 ?? 0,
-            WatchMessageKeys.glucoseValues: state.glucoseValues.map { value in
-                [
-                    "glucose": value.glucose,
-                    "date": value.date.timeIntervalSince1970,
-                    "color": value.color
-                ]
-            },
             WatchMessageKeys.minYAxisValue: state.minYAxisValue,
             WatchMessageKeys.maxYAxisValue: state.maxYAxisValue,
             WatchMessageKeys.overridePresets: state.overridePresets.map { preset in
@@ -625,6 +621,20 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
             WatchMessageKeys.isForecastCone: state.isForecastCone,
             WatchMessageKeys.snoozeUntilDate: state.snoozeUntilDate.timeIntervalSince1970
         ]
+
+        // Assigned rather than inlined above: this literal is already at the
+        // edge of the type checker's budget for a single expression.
+        dictionary[WatchMessageKeys.isReducedBolusAvailable] = state.isReducedBolusAvailable
+        dictionary[WatchMessageKeys.isSuperBolusAvailable] = state.isSuperBolusAvailable
+
+        dictionary[WatchMessageKeys.glucoseValues] = state.glucoseValues.map { value in
+            [
+                "glucose": value.glucose,
+                "date": value.date.timeIntervalSince1970,
+                "color": value.color
+            ]
+        }
+        dictionary[WatchMessageKeys.lastLoopDate] = state.lastLoopDate?.timeIntervalSince1970 ?? 0
 
         if let lowGlucoseLimit = state.lowGlucoseLimit {
             dictionary[WatchMessageKeys.lowGlucoseLimit] = lowGlucoseLimit
@@ -895,6 +905,11 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
 
             if message[WatchMessageKeys.requestBolusRecommendation] as? Bool == true {
                 let carbs = message[WatchMessageKeys.carbs] as? Int ?? 0
+                // Honored only while the option is enabled in settings, as the phone's Treatments view offers it.
+                let useReducedBolus = message[WatchMessageKeys.useReducedBolus] as? Bool == true &&
+                    self.settingsManager.settings.fattyMeals
+                let useSuperBolus = !useReducedBolus && message[WatchMessageKeys.useSuperBolus] as? Bool == true &&
+                    self.settingsManager.settings.sweetMeals
 
                 var minPredBG: Decimal = 54
 
@@ -923,11 +938,25 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                         warning(.watch, "Fetching determination for watch bolus recommendation failed", error: error)
                     }
 
+                    // As in the phone's Treatments view, the safety check uses the forecast with the
+                    // entered carbs. The last loop's forecast has no carbs and often sits below 54,
+                    // which zeroed every watch recommendation right before a meal.
+                    if carbs > 0,
+                       let simulated = await apsManager.simulateDetermineBasal(
+                           simulatedCarbsAmount: Decimal(carbs),
+                           simulatedBolusAmount: 0,
+                           simulatedCarbsDate: Date()
+                       ),
+                       let simulatedMinPredBG = simulated.minPredBGFromReason
+                    {
+                        minPredBG = simulatedMinPredBG
+                    }
+
                     // Get recommendation from BolusCalculationManager
                     let result = await bolusCalculationManager.handleBolusCalculation(
                         carbs: Decimal(carbs),
-                        useFattyMealCorrection: false,
-                        useSuperBolus: false,
+                        useFattyMealCorrection: useReducedBolus,
+                        useSuperBolus: useSuperBolus,
                         lastLoopDate: apsManager.lastLoopDate,
                         minPredBG: minPredBG,
                         simulatedCOB: nil,
@@ -1114,6 +1143,9 @@ final class BaseWatchManager: NSObject, WCSessionDelegate, Injectable, WatchMana
                     }
                     try context.save()
                     debug(.treatments, "Saved \(amount) g carbs from watch")
+
+                    // Carbs alone don't trigger a loop, so COB would wait for the next CGM reading
+                    Task { try? await self.apsManager.determineBasalSync() }
 
                     // Acknowledge success
                     self.sendAcknowledgment(

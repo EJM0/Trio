@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 struct GlucoseDistributionChart: View {
@@ -21,7 +21,7 @@ struct GlucoseDistributionChart: View {
                     .foregroundStyle(by: .value("Range", range.name))
                 }
             }
-            .chartForegroundStyleScale([
+            .metalChartForegroundStyleScale([
                 "<54": Color.dynamicRed.opacity(0.8),
                 "54-\(timeInRangeType.bottomThreshold)": Color.dynamicOrange.opacity(0.8),
                 "\(timeInRangeType.bottomThreshold)-\(timeInRangeType.topThreshold)": Color.dynamicGreen.opacity(0.8),
@@ -30,7 +30,7 @@ struct GlucoseDistributionChart: View {
                 "200-220": Color.dynamicIndigo.opacity(0.8),
                 ">220": Color.dynamicPurple.opacity(0.8)
             ])
-            .chartLegend(position: .bottom, alignment: .leading, spacing: 12) {
+            .metalChartLegend(position: .bottom, alignment: .leading, spacing: 12) {
                 let legendItems: [(String, Color)] = [
                     ("<\(54.formatted(for: units))", .dynamicRed.opacity(0.8)),
                     (
@@ -64,7 +64,7 @@ struct GlucoseDistributionChart: View {
                     }
                 }
             }
-            .chartYAxis {
+            .metalChartYAxis {
                 AxisMarks(position: .trailing) { value in
                     if let percentage = value.as(Double.self) {
                         AxisValueLabel {
@@ -75,7 +75,7 @@ struct GlucoseDistributionChart: View {
                     }
                 }
             }
-            .chartXAxis {
+            .metalChartXAxis {
                 AxisMarks(preset: .aligned, values: .stride(by: .hour, count: 3)) { value in
                     if let date = value.as(Date.self) {
                         let hour = Calendar.current.component(.hour, from: date)
@@ -92,7 +92,7 @@ struct GlucoseDistributionChart: View {
                 }
             }
             .frame(height: 200)
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("Glucose distribution by time of day chart"))
         }
     }

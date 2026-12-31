@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// Static version of `TotalDailyDoseChart` for PDF export. Shows the whole range and
@@ -67,7 +67,7 @@ struct InsulinTDDPDFChart: View {
             )
             .foregroundStyle(Color.insulin)
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing) { value in
                 if let amount = value.as(Double.self) {
                     AxisValueLabel {
@@ -78,7 +78,7 @@ struct InsulinTDDPDFChart: View {
                 }
             }
         }
-        .chartXAxis {
+        .metalChartXAxis {
             AxisMarks(preset: .aligned, values: .stride(by: selectedInterval == .day ? .hour : .day)) { value in
                 if let date = value.as(Date.self) {
                     StatChartUtils.axisMarkContent(for: date, selectedInterval: selectedInterval, font: .caption2)

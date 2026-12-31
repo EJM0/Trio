@@ -756,6 +756,12 @@ extension SettingsExport {
                 addSetting(
                     category: featuresCategory,
                     subcategory: treatmentsSubcategory,
+                    name: String(localized: "Update Bolus Automatically"),
+                    value: trioSettings.bolusFollowsRecommendation ? String(localized: "Enabled") : String(localized: "Disabled")
+                )
+                addSetting(
+                    category: featuresCategory,
+                    subcategory: treatmentsSubcategory,
                     name: String(localized: "Very Low Glucose Warning"),
                     value: trioSettings.confirmBolus ? String(localized: "Enabled") : String(localized: "Disabled")
                 )
@@ -860,6 +866,12 @@ extension SettingsExport {
                     subcategory: userInterfaceSubcategory,
                     name: String(localized: "Show Low and High Thresholds"),
                     value: trioSettings.rulerMarks ? String(localized: "Enabled") : String(localized: "Disabled")
+                )
+                addSetting(
+                    category: featuresCategory,
+                    subcategory: userInterfaceSubcategory,
+                    name: String(localized: "Show Glucose Episodes"),
+                    value: trioSettings.showGlucoseEpisodes ? String(localized: "Enabled") : String(localized: "Disabled")
                 )
                 addSetting(
                     category: featuresCategory,

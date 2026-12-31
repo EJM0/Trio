@@ -9,6 +9,7 @@ enum Screen: Identifiable, Hashable {
     case nighscoutConfig
     case nighscoutConfigDirect
     case tidepoolConfig
+    case nocturneConfig
     case pumpConfig
     case pumpConfigDirect
     case basalProfileEditor
@@ -19,6 +20,7 @@ enum Screen: Identifiable, Hashable {
     case therapyProfileDetail(String)
     case therapyProfileEditor(TherapyProfiles.Editor, profileName: String)
     case treatmentView
+    case treatmentWithScanner
     case history
     case cgm
     case healthkit
@@ -76,6 +78,8 @@ extension Screen {
             NightscoutConfig.RootView(resolver: resolver, displayClose: true)
         case .tidepoolConfig:
             TidepoolStartView(resolver: resolver, state: Settings.StateModel())
+        case .nocturneConfig:
+            NocturneConfigView(manager: resolver.resolve(NocturneManager.self)!)
         case .pumpConfig:
             PumpConfig.RootView(
                 resolver: resolver,
@@ -113,6 +117,11 @@ extension Screen {
             }
         case .treatmentView:
             Treatments.RootView(resolver: resolver)
+        case .treatmentWithScanner:
+            Treatments.RootView(
+                resolver: resolver,
+                opensMealManagerOnAppear: true
+            )
         case .history:
             History.RootView(resolver: resolver)
         case .cgm:

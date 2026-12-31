@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// Static version of `BolusStatsView` for PDF export. Shows the whole range and leaves
@@ -106,12 +106,12 @@ struct InsulinBolusPDFChart: View {
                 .position(by: .value("Type", "Boluses"))
             }
         }
-        .chartForegroundStyleScale([
+        .metalChartForegroundStyleScale([
             "SMB": Color.blue,
             "Manual": Color.teal,
             "External": Color.purple
         ])
-        .chartLegend(position: .bottom, alignment: .leading, spacing: 12) {
+        .metalChartLegend(position: .bottom, alignment: .leading, spacing: 12) {
             let legendItems: [(String, Color)] = [
                 (String(localized: "SMB"), Color.blue),
                 (String(localized: "Manual"), Color.teal),
@@ -126,7 +126,7 @@ struct InsulinBolusPDFChart: View {
                 }
             }
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing) { value in
                 if let amount = value.as(Double.self) {
                     AxisValueLabel {
@@ -137,7 +137,7 @@ struct InsulinBolusPDFChart: View {
                 }
             }
         }
-        .chartXAxis {
+        .metalChartXAxis {
             AxisMarks(preset: .aligned, values: .stride(by: selectedInterval == .day ? .hour : .day)) { value in
                 if let date = value.as(Date.self) {
                     StatChartUtils.axisMarkContent(for: date, selectedInterval: selectedInterval, font: .caption2)

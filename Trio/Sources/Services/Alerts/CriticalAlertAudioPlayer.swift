@@ -8,7 +8,7 @@ import UIKit
 protocol CriticalAlertAudioEngine: AnyObject, Sendable {
     func activateSession() throws
     /// Returns the sound's length in seconds.
-    func startLoopingPlayback(of url: URL) throws -> TimeInterval
+    func startPlayback(of url: URL, looping: Bool) throws -> TimeInterval
     func stopPlayback()
     func deactivateSession()
 }
@@ -35,9 +35,9 @@ final class SystemCriticalAlertAudioEngine: CriticalAlertAudioEngine, @unchecked
         try session.setActive(true, options: [])
     }
 
-    func startLoopingPlayback(of url: URL) throws -> TimeInterval {
+    func startPlayback(of url: URL, looping: Bool) throws -> TimeInterval {
         let p = try AVAudioPlayer(contentsOf: url)
-        p.numberOfLoops = -1
+        p.numberOfLoops = looping ? -1 : 0
         p.volume = 1.0
         p.prepareToPlay()
         guard p.play() else { throw CriticalAlertAudioEngineError.playbackDidNotStart }
@@ -119,20 +119,27 @@ final class CriticalAlertAudioPlayer {
             ?? Bundle.main.url(forResource: "critical", withExtension: "caf")
     }
 
-    /// Play one burst of a bundled critical alert sound (see
-    /// `burstDuration`), then stop on its own. `retractAlert` /
-    /// `handleAcknowledgement` in `BaseTrioAlertManager` can end it sooner.
-    /// `.playback` audio session gives the app a privileged background state
-    /// so the alarm plays even if the user has the screen locked.
-    func play(soundNamed soundName: String = "critical.caf") {
+    /// Play a bundled critical alert sound for as long as the alarm's own
+    /// setting says. `retractAlert` / `handleAcknowledgement` in
+    /// `BaseTrioAlertManager` can end it sooner. `.playback` audio session
+    /// gives the app a privileged background state so the alarm plays even if
+    /// the user has the screen locked.
+    /// - Parameter playback: `.untilAcknowledged` loops until `stop()`. `.once`
+    /// plays a single pass of the file, `.seconds` loops and then cuts off.
+    /// Either way only the tone ends; the notification itself is untouched.
+    func play(soundNamed soundName: String = "critical.caf", playback: AlarmSoundPlayback = .untilAcknowledged) {
         stop()
         generation &+= 1
         let playGeneration = generation
 
         startVibration()
-        // Bounds vibration if the audio setup below fails; re-armed to the
-        // sound's burst length once it is known.
-        scheduleStop(after: fallbackStopInterval)
+        // Bounds vibration if the audio setup below fails; re-armed once the
+        // sound plays. An alarm that rings until acknowledged keeps vibrating.
+        switch playback {
+        case .untilAcknowledged: break
+        case .once: scheduleStop(after: fallbackStopInterval)
+        case let .seconds(length): scheduleStop(after: length)
+        }
 
         guard let url = Self.soundURL(named: soundName) else {
             error(.alerts, "Critical alert sound \(soundName) and fallback sound missing, audio fallback unavailable")
@@ -148,14 +155,20 @@ final class CriticalAlertAudioPlayer {
             } catch let sessionError {
                 error(.alerts, "Critical alert audio playback failed", error: sessionError)
                 Task { @MainActor in
-                    self?.audioStartFinished(generation: playGeneration, sessionActive: false, soundDuration: nil)
+                    self?.audioStartFinished(
+                        generation: playGeneration,
+                        playback: playback,
+                        sessionActive: false,
+                        soundDuration: nil
+                    )
                 }
                 return
             }
 
             var soundDuration: TimeInterval?
             do {
-                soundDuration = try engine.startLoopingPlayback(of: url)
+                // A single pass has to stop looping in the player itself; a capped one is cut off by the stop timer.
+                soundDuration = try engine.startPlayback(of: url, looping: playback != .once)
             } catch CriticalAlertAudioEngineError.playbackDidNotStart {
                 error(.alerts, "Critical alert audio did not start for \(url.lastPathComponent)")
                 engine.deactivateSession()
@@ -164,29 +177,40 @@ final class CriticalAlertAudioPlayer {
             }
             let startedDuration = soundDuration
             Task { @MainActor in
-                self?.audioStartFinished(generation: playGeneration, sessionActive: true, soundDuration: startedDuration)
+                self?.audioStartFinished(
+                    generation: playGeneration,
+                    playback: playback,
+                    sessionActive: true,
+                    soundDuration: startedDuration
+                )
             }
         }
     }
 
-    private func audioStartFinished(generation: Int, sessionActive: Bool, soundDuration: TimeInterval?) {
+    private func audioStartFinished(
+        generation: Int,
+        playback: AlarmSoundPlayback,
+        sessionActive: Bool,
+        soundDuration: TimeInterval?
+    ) {
         guard generation == self.generation else { return }
         audioStartPending = false
         if sessionActive {
             volumeBooster.boost(to: minimumSystemVolume)
         }
         guard let soundDuration else {
-            // Audio failed: let vibration run out on the stop timer, if still armed.
-            if stopTimer == nil { stop() }
+            // Audio failed: let vibration run out on the stop timer, if still armed, or on until acknowledged.
+            if stopTimer == nil, playback != .untilAcknowledged { stop() }
             return
         }
         audioStarted = true
-        let burst = Self.burstDuration(forSoundOfDuration: soundDuration)
-        scheduleStop(after: burst)
-        info(
-            .alerts,
-            "Critical alert audio started, sound length \(String(format: "%.2f", soundDuration)) s, burst \(String(format: "%.2f", burst)) s"
-        )
+        switch playback {
+        case .untilAcknowledged: break
+        // Vibration runs on its own timer, so the single pass ending is not enough to end the alarm.
+        case .once: scheduleStop(after: soundDuration)
+        case let .seconds(length): scheduleStop(after: length)
+        }
+        info(.alerts, "Critical alert audio started, sound length \(String(format: "%.2f", soundDuration)) s")
     }
 
     private func scheduleStop(after interval: TimeInterval) {
@@ -206,7 +230,7 @@ final class CriticalAlertAudioPlayer {
             stop()
             return
         }
-        // Audio is still starting: end vibration, and let `audioStartFinished` arm the burst.
+        // Audio is still starting: end vibration, and let `audioStartFinished` arm the stop timer.
         vibrationTimer?.invalidate()
         vibrationTimer = nil
     }

@@ -26,7 +26,12 @@ extension Treatments {
         var glucoseColorScheme: GlucoseColorScheme = .staticColor
 
         var predictions: Predictions?
-        var amount: Decimal = 0
+        var amount: Decimal = 0 {
+            didSet { if amount != oldValue { isBolusUpdatePending = false } }
+        }
+
+        var isBolusUpdatePending = false
+        var isKeyboardVisible = false
         var insulinRecommended: Decimal = 0
         var insulinRequired: Decimal = 0
         var units: GlucoseUnits = .mgdL
@@ -43,6 +48,17 @@ extension Treatments {
         var minDelta: Decimal = 0
         var expectedDelta: Decimal = 0
         var minPredBG: Decimal = 0
+
+        /// `minPredBG` from a forecast that excludes the bolus sitting in the entry field.
+        ///
+        /// The chart and the pre-enact warning want the entered dose included — that is exactly the
+        /// "what happens if I give this" preview. The recommendation must not see it: the entered
+        /// amount is not delivered insulin, and feeding it back makes the calculation self-cancelling.
+        /// Accepting a meal bolus dips the forecast below 54, the calculator's safety check then
+        /// returns 0, and the next recalculation (a Reduced/Super Bolus toggle) collapses both the
+        /// recommendation and the accepted amount to 0.
+        var minPredBGWithoutEnteredBolus: Decimal = 0
+
         var lastLoopDate: Date?
         var isAwaitingDeterminationResult: Bool = false
         var carbRatio: Decimal = 0
@@ -74,6 +90,7 @@ extension Treatments {
         var useFattyMealCorrectionFactor: Bool = false
         var displayPresets: Bool = true
         var confirmBolus: Bool = false
+        var bolusFollowsRecommendation: Bool = true
 
         var currentBasal: Decimal = 0
         var currentCarbRatio: Decimal = 0
@@ -103,12 +120,24 @@ extension Treatments {
 
         var carbsRequired: Decimal?
         var useFPUconversion: Bool = false
-        var dish: String = ""
-        var selection: MealPresetStored?
-        var summation: [String] = []
         var maxCarbs: Decimal = 0
         var maxFat: Decimal = 0
         var maxProtein: Decimal = 0
+
+        // Scanned amounts for blue labels
+        var scannedCarbs: Decimal = 0
+        var scannedFat: Decimal = 0
+        var scannedProtein: Decimal = 0
+        var mealManagerOnlyCarbs: Bool = false
+
+        /// The scanned FTUs the entry actually uses.
+        ///
+        /// "Only Allow Carbs from Barcode Scanner" suppresses fat/protein coming *from the scanner*;
+        /// FTUs the user typed here are theirs and stay. Every consumer — the Log button label, the
+        /// max-fat/protein limits, the scanned delta overlays and `saveMeal()` — must read these
+        /// instead of the raw `scannedFat`/`scannedProtein`, or the UI and what gets stored diverge.
+        var effectiveScannedFat: Decimal { mealManagerOnlyCarbs ? 0 : scannedFat }
+        var effectiveScannedProtein: Decimal { mealManagerOnlyCarbs ? 0 : scannedProtein }
 
         var id_: String = ""
         var summary: String = ""
@@ -121,6 +150,7 @@ extension Treatments {
         /// since Home.StateModel sorts the opposite way under the same property name.
         var latestGlucose: GlucoseStored? { glucoseFromPersistence.first }
         var determination: [OrefDetermination] = []
+        var chartDeterminations: [OrefDetermination] = []
         var preprocessedData: [(id: UUID, forecast: Forecast, forecastValue: ForecastValue)] = []
         var predictionsForChart: Predictions?
         var simulatedDetermination: Determination?
@@ -223,6 +253,7 @@ extension Treatments {
         /// In-flight work started by this instance; cancelled in `cleanupTreatmentState()`.
         @ObservationIgnored private var setupTask: Task<Void, Never>?
         @ObservationIgnored private var determinationUpdateTask: Task<Void, Never>?
+        @ObservationIgnored private var recommendationTask: Task<Void, Never>?
 
         func cleanupTreatmentState() {
             guard !hasCleanedUp else { return }
@@ -240,6 +271,7 @@ extension Treatments {
             // Cancel in-flight work — the setup task awaits a full oref simulation.
             setupTask?.cancel()
             determinationUpdateTask?.cancel()
+            recommendationTask?.cancel()
 
             broadcaster?.unregister(DeterminationObserver.self, observer: self)
             broadcaster?.unregister(BolusFailureObserver.self, observer: self)
@@ -364,6 +396,7 @@ extension Treatments {
             mealTimeReminderPresets = TrioSettings.normalizedMealTimeReminderPresets(settings.settings.mealTimeReminderPresets)
             displayPresets = settings.settings.displayPresets
             confirmBolus = settings.settings.confirmBolus
+            bolusFollowsRecommendation = settings.settings.bolusFollowsRecommendation
             forecastDisplayType = settings.settings.forecastDisplayType
             lowGlucose = settingsManager.settings.low
             highGlucose = settingsManager.settings.high
@@ -373,6 +406,7 @@ extension Treatments {
             useFPUconversion = settingsManager.settings.useFPUconversion
             isSmoothingEnabled = settingsManager.settings.smoothGlucose
             glucoseColorScheme = settingsManager.settings.glucoseColorScheme
+            mealManagerOnlyCarbs = settings.settings.mealManagerOnlyCarbs
         }
 
         private func getCurrentSettingValue(for type: SettingType) async {
@@ -412,7 +446,9 @@ extension Treatments {
                 let entryEndTime: Date
                 if index < entries.count - 1 {
                     if let nextEntryTime = TherapySettingsUtil.parseTime(entries[index + 1].start) {
-                        let nextEntryComponents = calendar.dateComponents([.hour, .minute, .second], from: nextEntryTime)
+                        let nextEntryComponents = calendar.dateComponents(
+                            [.hour, .minute, .second], from: nextEntryTime
+                        )
                         entryEndTime = calendar.date(
                             bySettingHour: nextEntryComponents.hour!,
                             minute: nextEntryComponents.minute!,
@@ -448,9 +484,11 @@ extension Treatments {
 
         /// Calculate insulin recommendation
         func calculateInsulin() async -> Decimal {
-            // Safely get minPredBG on main thread
+            // Safely get minPredBG on main thread. This is the forecast *without* the entered bolus —
+            // the recommendation says how much to give, so it cannot shrink because the user already
+            // typed (or accepted) an amount into the Bolus field.
             let localMinPredBG = await MainActor.run {
-                minPredBG
+                minPredBGWithoutEnteredBolus
             }
 
             // Use the cob value of the simulation if we have a simulated determination
@@ -465,8 +503,10 @@ extension Treatments {
             // Check if this is a backdated entry by comparing with the default date using a tolerance
             let isBackdated = abs(date.timeIntervalSince(defaultDate)) > 1.0
 
+            let combinedCarbs = carbs + scannedCarbs
+
             let result = await bolusCalculationManager.handleBolusCalculation(
-                carbs: carbs,
+                carbs: combinedCarbs,
                 useFattyMealCorrection: useFattyMealCorrectionFactor,
                 useSuperBolus: useSuperBolus,
                 lastLoopDate: apsManager.lastLoopDate,
@@ -494,6 +534,45 @@ extension Treatments {
             return apsManager.roundBolus(amount: result.insulinCalculated)
         }
 
+        /// Marks a bolus taken from the recommendation, so it follows the next one.
+        @MainActor func holdAcceptedRecommendation() {
+            guard bolusFollowsRecommendation, amount > 0, amount == insulinCalculated else { return }
+            isBolusUpdatePending = true
+        }
+
+        /// An accepted bolus follows only once the keyboard is closed, so a cleared field can't zero it.
+        @MainActor func applyRecommendation(_ recommendation: Decimal) {
+            insulinCalculated = recommendation
+            guard isBolusUpdatePending, !isKeyboardVisible else { return }
+            amount = recommendation
+            isBolusUpdatePending = false
+        }
+
+        /// Recomputes the recommendation after a user-driven input change. A newer call cancels the
+        /// one in flight, so only the last calculation publishes.
+        ///
+        /// `followsAcceptedAmount: false` is for the Bolus field's own edits. New determinations go
+        /// through `scheduleInsulinAndForecastUpdate()`, which never changes the entered bolus.
+        @MainActor func refreshInsulinRecommendation(
+            updatingForecasts: Bool = false,
+            forceForecasts: Bool = false,
+            followsAcceptedAmount: Bool = true
+        ) {
+            if followsAcceptedAmount { holdAcceptedRecommendation() }
+            recommendationTask?.cancel()
+            recommendationTask = Task { @MainActor in
+                if updatingForecasts {
+                    await updateForecasts(force: forceForecasts)
+                    guard !Task.isCancelled else { return }
+                }
+
+                let newRecommendation = await calculateInsulin()
+                guard !Task.isCancelled else { return }
+
+                applyRecommendation(newRecommendation)
+            }
+        }
+
         // MARK: - Button tasks
 
         func invokeTreatmentsTask() {
@@ -502,9 +581,9 @@ extension Treatments {
                     self.addButtonPressed = true
                 }
                 let isInsulinGiven = amount > 0
-                let isCarbsPresent = carbs > 0
-                let isFatPresent = fat > 0
-                let isProteinPresent = protein > 0
+                let isCarbsPresent = carbs > 0 || scannedCarbs > 0
+                let isFatPresent = fat > 0 || effectiveScannedFat > 0
+                let isProteinPresent = protein > 0 || effectiveScannedProtein > 0
                 let reminderArmed = mealTimeReminderMinutes > 0
 
                 let leadTime = TimeInterval(Double(mealTimeReminderMinutes) * 60)
@@ -620,7 +699,8 @@ extension Treatments {
 
             case .passcodeNotSet:
                 return String(
-                    localized: "Authentication requires a device passcode. Please set one in iOS Settings > Face ID & Passcode."
+                    localized:
+                    "Authentication requires a device passcode. Please set one in iOS Settings > Face ID & Passcode."
                 )
 
             case .biometryNotAvailable:
@@ -636,13 +716,15 @@ extension Treatments {
             case .biometryLockout,
                  .touchIDLockout:
                 return String(
-                    localized: "Biometric authentication is locked due to multiple failed attempts. Please unlock your device using your passcode."
+                    localized:
+                    "Biometric authentication is locked due to multiple failed attempts. Please unlock your device using your passcode."
                 )
 
             case .biometryDisconnected,
                  .biometryNotPaired:
                 return String(
-                    localized: "Biometric accessory is missing or not connected. Please reconnect it and try again."
+                    localized:
+                    "Biometric accessory is missing or not connected. Please reconnect it and try again."
                 )
 
             default:
@@ -744,27 +826,30 @@ extension Treatments {
 
         func saveMeal(reminderArmed: Bool) async {
             do {
-                guard carbs > 0 || fat > 0 || protein > 0 else { return }
+                let totalCarbs = min(carbs + scannedCarbs, maxCarbs)
+                let totalFat = min(fat + effectiveScannedFat, maxFat)
+                let totalProtein = min(protein + effectiveScannedProtein, maxProtein)
+
+                guard totalCarbs > 0 || totalFat > 0 || totalProtein > 0 else { return }
 
                 await MainActor.run {
-                    self.carbs = min(self.carbs, self.maxCarbs)
-                    self.fat = min(self.fat, self.maxFat)
-                    self.protein = min(self.protein, self.maxProtein)
                     self.id_ = UUID().uuidString
                 }
 
-                let carbsToStore = [CarbsEntry(
-                    id: id_,
-                    createdAt: now,
-                    actualDate: date,
-                    carbs: carbs,
-                    fat: fat,
-                    protein: protein,
-                    note: noteWithMealTimeReminder(reminderArmed: reminderArmed),
-                    enteredBy: CarbsEntry.local,
-                    isFPU: false,
-                    fpuID: fat > 0 || protein > 0 ? UUID().uuidString : nil
-                )]
+                let carbsToStore = [
+                    CarbsEntry(
+                        id: id_,
+                        createdAt: now,
+                        actualDate: date,
+                        carbs: totalCarbs,
+                        fat: totalFat,
+                        protein: totalProtein,
+                        note: noteWithMealTimeReminder(reminderArmed: reminderArmed),
+                        enteredBy: CarbsEntry.local,
+                        isFPU: false,
+                        fpuID: totalFat > 0 || totalProtein > 0 ? UUID().uuidString : nil
+                    )
+                ]
                 try await carbsStorage.storeCarbs(carbsToStore, areFetchedFromRemote: false)
                 info(.treatments, "Meal saved: carbs \(carbs) g, fat \(fat) g, protein \(protein) g")
 
@@ -780,44 +865,33 @@ extension Treatments {
             }
         }
 
-        // MARK: - Presets
+        func addScannedAmounts(carbs: Decimal, fat: Decimal, protein: Decimal, note: String) {
+            Task { @MainActor in
+                debug(
+                    .bolus,
+                    "addScannedAmounts called with carbs=\(carbs) fat=\(fat) protein=\(protein) note=\(note)"
+                )
+                self.carbs += carbs
+                self.fat += fat
+                self.protein += protein
 
-        func deletePreset() {
-            if selection != nil {
-                viewContext.delete(selection!)
+                scannedCarbs += carbs
+                scannedFat += fat
+                scannedProtein += protein
 
-                do {
-                    guard viewContext.hasChanges else { return }
-                    try viewContext.save()
-                } catch {
-                    warning(.treatments, "Deleting meal preset failed", error: error)
+                debug(
+                    .bolus,
+                    "new totals: carbs=\(self.carbs) scannedCarbs=\(scannedCarbs) fat=\(self.fat) protein=\(self.protein)"
+                )
+
+                if !note.isEmpty {
+                    if self.note.isEmpty {
+                        self.note = note
+                    } else {
+                        self.note += ", " + note
+                    }
                 }
-                carbs = 0
-                fat = 0
-                protein = 0
             }
-            selection = nil
-        }
-
-        func removePresetFromNewMeal() {
-            let a = summation.firstIndex(where: { $0 == selection?.dish! })
-            if a != nil, summation[a ?? 0] != "" {
-                summation.remove(at: a!)
-            }
-        }
-
-        func addPresetToNewMeal() {
-            if let selection = selection, let dish = selection.dish {
-                summation.append(dish)
-            }
-        }
-
-        func addNewPresetToWaitersNotepad(_ dish: String) {
-            summation.append(dish)
-        }
-
-        func addToSummation() {
-            summation.append(selection?.dish ?? "")
         }
     }
 }
@@ -939,7 +1013,21 @@ extension Treatments.StateModel {
         }
     }
 
+    @MainActor private func refreshChartDeterminations() {
+        let request = NSFetchRequest<OrefDetermination>(entityName: "OrefDetermination")
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \OrefDetermination.deliverAt, ascending: false)]
+        request.predicate = NSPredicate.determinationsForCobIobCharts(since: Date(timeIntervalSinceNow: -(4 * 60 + 10) * 60))
+        do {
+            chartDeterminations = try viewContext.fetch(request)
+        } catch {
+            warning(.bolus, "Fetching determinations for the forecast chart failed", error: error)
+        }
+    }
+
     @MainActor private func updateDeterminationFromController() {
+        // before the guard: the chart's history is worth reading even when the loop is stale
+        refreshChartDeterminations()
+
         guard let objects = determinationController.fetchedObjects,
               let mostRecentDetermination = objects.first else { return }
 
@@ -949,6 +1037,9 @@ extension Treatments.StateModel {
         insulinRequired = (mostRecentDetermination.insulinReq ?? 0) as Decimal
         evBG = (mostRecentDetermination.eventualBG ?? 0) as Decimal
         minPredBG = (mostRecentDetermination.minPredBGFromReason ?? 0) as Decimal
+        // A real determination knows nothing about the amount in the entry field, so it is the
+        // bolus-free forecast until the next simulation runs.
+        minPredBGWithoutEnteredBolus = minPredBG
         lastLoopDate = apsManager.lastLoopDate as Date?
         target = (mostRecentDetermination.currentTarget ?? currentBGTarget as NSDecimalNumber) as Decimal
         isf = (mostRecentDetermination.insulinSensitivity ?? currentISF as NSDecimalNumber) as Decimal
@@ -992,20 +1083,44 @@ extension Treatments.StateModel {
 }
 
 extension Treatments.StateModel {
-    @MainActor func updateForecasts(with forecastData: Determination? = nil) async {
-        guard isActive else { return }
+    @MainActor func updateForecasts(with forecastData: Determination? = nil, force: Bool = false)
+    async
+    {
+        guard isActive || force else {
+            debug(.bolus, "updateForecasts not fired")
+            return
+        }
 
         if let forecastData = forecastData {
             simulatedDetermination = forecastData
             debug(.bolus, "Forecast taken from latest determination, min predicted BG \(minPredBG) mg/dL")
         } else {
-            let simulated = await Task { [self] in
-                await apsManager.simulateDetermineBasal(
-                    simulatedCarbsAmount: carbs,
-                    simulatedBolusAmount: amount,
-                    simulatedCarbsDate: date
+            let simulatedCarbs = carbs + scannedCarbs
+            let entryDate = date
+            let enteredBolus = amount
+
+            let chartSimulation = Task { [self] in
+                debug(.bolus, "calling simulateDetermineBasal to get forecast data")
+                return await apsManager.simulateDetermineBasal(
+                    simulatedCarbsAmount: simulatedCarbs,
+                    simulatedBolusAmount: enteredBolus,
+                    simulatedCarbsDate: entryDate
                 )
-            }.value
+            }
+
+            // The recommendation is computed from a forecast without the entered bolus — see
+            // `minPredBGWithoutEnteredBolus`. With an empty Bolus field the two runs are identical,
+            // so the second oref simulation is only paid for once something is actually entered.
+            let bolusFreeSimulation: Task<Determination?, Never>? = enteredBolus > 0 ? Task { [self] in
+                await apsManager.simulateDetermineBasal(
+                    simulatedCarbsAmount: simulatedCarbs,
+                    simulatedBolusAmount: 0,
+                    simulatedCarbsDate: entryDate
+                )
+            } : nil
+
+            let simulated = await chartSimulation.value
+            let bolusFree = await bolusFreeSimulation?.value ?? simulated
 
             // Stale minPredBG/cob from a superseded run would feed the next bolus calculation.
             guard !Task.isCancelled else { return }
@@ -1017,6 +1132,7 @@ extension Treatments.StateModel {
                 minPredBG = simDetermination.minPredBGFromReason ?? 0
                 debug(.bolus, "Forecast simulated, min predicted BG \(minPredBG) mg/dL")
             }
+            minPredBGWithoutEnteredBolus = bolusFree?.minPredBGFromReason ?? minPredBG
         }
 
         predictionsForChart = simulatedDetermination?.predictions

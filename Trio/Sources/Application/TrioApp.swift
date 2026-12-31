@@ -8,6 +8,7 @@ extension Notification.Name {
     static let initializationCompleted = Notification.Name("initializationCompleted")
     static let initializationError = Notification.Name("initializationError")
     static let onboardingCompleted = Notification.Name("onboardingCompleted")
+    static let openBarcode = Notification.Name("openBarcode")
 }
 
 @main struct TrioApp: App {
@@ -74,6 +75,7 @@ extension Notification.Name {
         _ = resolver.resolve(WatchManager.self)!
         _ = resolver.resolve(ContactImageManager.self)!
         _ = resolver.resolve(HealthKitManager.self)!
+        _ = resolver.resolve(NocturneManager.self)!
         _ = resolver.resolve(GarminManager.self)!
         _ = resolver.resolve(BluetoothStateManager.self)!
         _ = resolver.resolve(PluginManager.self)!
@@ -528,6 +530,11 @@ extension Notification.Name {
             .batchDeleteOlderThan(OverrideStored.self, dateKey: "date", days: 3, isPresetKey: "isPreset")
         async let overrideRunDeletion: () = coreDataStack
             .batchDeleteOlderThan(OverrideRunStored.self, dateKey: "startDate", days: 3)
+        // Matches the chart's 72 h history: an episode is worth keeping only while its end is
+        // still on screen. `GlucoseEpisodeStore` evicts on the same rule as it updates; this
+        // catches whatever is left behind when the chart is never opened.
+        async let glucoseEpisodeDeletion: () = coreDataStack
+            .batchDeleteOlderThan(GlucoseEpisodeStored.self, dateKey: "end", days: 3)
         async let profileSwitchDeletion: () = coreDataStack
             .batchDeleteOlderThan(TherapyProfileSwitchStored.self, dateKey: "date", days: 90)
 
@@ -546,6 +553,7 @@ extension Notification.Name {
         try await forecastValueDeletion
         try await overrideDeletion
         try await overrideRunDeletion
+        try await glucoseEpisodeDeletion
         try await profileSwitchDeletion
     }
 

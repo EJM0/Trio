@@ -139,6 +139,11 @@ final class GlucoseAlertCoordinator: Injectable {
         }
     }
 
+    /// Alarms to hand off when a CGM app owns glucose alerts. Only the
+    /// reading-driven alarms (low/urgentLow/high) are covered by the CGM app;
+    /// forecast and carbs-required alarms are determination-driven and keep
+    /// their firing state so the next determination doesn't re-fire them.
+    /// Preserves the order of `alarms`. Extracted for unit testing.
     static func alarmsToRetractWhenCGMOwnsAlerts(firing: Set<UUID>, in alarms: [GlucoseAlert]) -> [GlucoseAlert] {
         alarms.filter { firing.contains($0.id) && $0.type.isReadingDriven }
     }
@@ -198,6 +203,9 @@ final class GlucoseAlertCoordinator: Injectable {
     private func evaluateGlucoseAlarms() async {
         guard !isInLaunchQuietWindow else { return }
         guard effectiveTrioAlertsEnabled else {
+            // Only reading-driven alarms are retracted here: the CGM app can't
+            // cover forecast or carbs-required alarms, so those must keep their
+            // firing state across reading updates or they re-fire on every determination.
             retractReadingDrivenFiringAlarms()
             return
         }
@@ -476,6 +484,15 @@ final class GlucoseAlertCoordinator: Injectable {
             managerIdentifier: BaseTrioAlertManager.managerIdentifier,
             alertIdentifier: "glucose.\(typeSlug).\(alarm.id.uuidString)"
         )
+    }
+
+    /// The alarm this identifier names, or nil when it isn't one of ours.
+    /// Inverse of `alertID(for:)` — used at fire time to read the alarm's
+    /// audio settings back off an `Alert`.
+    static func alarmID(from identifier: Alert.Identifier) -> UUID? {
+        let parts = identifier.alertIdentifier.split(separator: ".")
+        guard parts.count == 3, parts[0] == "glucose" else { return nil }
+        return UUID(uuidString: String(parts[2]))
     }
 
     private func bodyText(for alarm: GlucoseAlert, valueMgDL: Decimal) -> String {

@@ -265,6 +265,7 @@ extension LiveActivitySettings {
                     sheetTitle: String(localized: "Help", comment: "Help sheet title")
                 )
             }
+            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
             .sheet(isPresented: $shouldDisplayHintGlucoseForecasts) {
                 SettingInputHintView(
                     hintDetent: $hintDetent,

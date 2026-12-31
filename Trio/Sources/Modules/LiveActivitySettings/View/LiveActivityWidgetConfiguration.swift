@@ -1,6 +1,6 @@
-import Charts
 import CoreTransferable
 import Foundation
+import MetalCharts
 import SwiftUI
 import Swinject
 import UniformTypeIdentifiers
@@ -105,7 +105,7 @@ struct LiveActivityWidgetConfiguration: BaseView {
             .padding()
         }
         .scrollContentBackground(.hidden)
-        .background(appState.trioBackgroundColor(for: colorScheme))
+        .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .navigationTitle("Widget Configuration")
         .navigationBarTitleDisplayMode(.automatic)
         .onAppear {
@@ -310,15 +310,15 @@ struct LiveActivityWidgetConfiguration: BaseView {
                 ).foregroundStyle(pointMarkColor).symbolSize(15)
             }
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(position: .trailing) { _ in
                 AxisGridLine(stroke: .init(lineWidth: 0.2, dash: [2, 3])).foregroundStyle(Color.white)
                 AxisValueLabel().foregroundStyle(.primary).font(.footnote)
             }
         }
-        .chartYScale(domain: 39 ... 200)
-        .chartYAxis(.hidden)
-        .chartPlotStyle { plotContent in
+        .metalChartYScale(domain: 39 ... 200)
+        .metalChartYAxis(.hidden)
+        .metalChartPlotStyle { plotContent in
             plotContent
                 .background(
                     RoundedRectangle(cornerRadius: 12)
@@ -326,7 +326,7 @@ struct LiveActivityWidgetConfiguration: BaseView {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        .chartXAxis {
+        .metalChartXAxis {
             AxisMarks(position: .automatic) { _ in
                 AxisGridLine(stroke: .init(lineWidth: 0.2, dash: [2, 3])).foregroundStyle(Color.primary)
             }

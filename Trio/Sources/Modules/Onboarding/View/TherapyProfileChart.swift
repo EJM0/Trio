@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 /// 24-hour step chart of a therapy setting schedule. Used by the settings editors and the PDF export.
@@ -23,7 +23,7 @@ struct TherapyProfileChart: View {
 
     var body: some View {
         if let yDomain {
-            chart.chartYScale(domain: yDomain)
+            chart.metalChartYScale(domain: yDomain)
         } else {
             chart
         }
@@ -64,20 +64,20 @@ struct TherapyProfileChart: View {
                     .lineStyle(.init(lineWidth: lineWidth)).foregroundStyle(color)
             }
         }
-        .chartXAxis {
+        .metalChartXAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisValueLabel(format: .dateTime.hour())
                 AxisGridLine(centered: true, stroke: StrokeStyle(lineWidth: 1, dash: [2, 4]))
             }
         }
-        .chartXScale(domain: dayStart ... dayStart.addingTimeInterval(24 * 60 * 60))
-        .chartYAxis {
+        .metalChartXScale(domain: dayStart ... dayStart.addingTimeInterval(24 * 60 * 60))
+        .metalChartYAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisValueLabel()
                 AxisGridLine(centered: true, stroke: StrokeStyle(lineWidth: 1, dash: [2, 4]))
             }
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
     }
 }

@@ -13,7 +13,6 @@ extension AutosensSettings {
         @State private var booleanPlaceholder: Bool = false
 
         @Environment(\.colorScheme) var colorScheme
-        @EnvironmentObject var appIcons: Icons
         @Environment(AppState.self) var appState
 
         var autosensVerboseHint: some View {
@@ -220,7 +219,7 @@ extension AutosensSettings {
                     sheetTitle: String(localized: "Help", comment: "Help sheet title")
                 )
             }
-            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme))
+            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
             .onAppear(perform: configureView)
             .navigationTitle("Autosens")
             .navigationBarTitleDisplayMode(.automatic)

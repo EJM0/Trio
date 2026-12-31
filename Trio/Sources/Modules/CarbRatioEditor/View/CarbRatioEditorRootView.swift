@@ -129,7 +129,7 @@ extension CarbRatioEditor {
                             Text(state.profileSaveError ?? "")
                         }
                 }
-                .background(appState.trioBackgroundColor(for: colorScheme))
+                .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
                 .onAppear { configureView { state.profileName = profileName } }
                 .navigationTitle("Carb Ratios")
                 .navigationBarTitleDisplayMode(.automatic)

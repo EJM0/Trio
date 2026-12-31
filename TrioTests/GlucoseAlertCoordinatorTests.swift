@@ -1,4 +1,5 @@
 import Foundation
+import LoopKit
 import Testing
 
 @testable import Trio
@@ -225,6 +226,27 @@ import Testing
         #expect(readingDriven == [.high, .low, .urgentLow, .fallingFast, .risingFast])
     }
 
+    // MARK: - Identifier round-trip
+
+    @Test("alarmID reads the alarm back out of a glucose identifier") func alarmIDParsesOwnIdentifier() {
+        let id = UUID()
+        let identifier = Alert.Identifier(
+            managerIdentifier: BaseTrioAlertManager.managerIdentifier,
+            alertIdentifier: "glucose.urgentLow.\(id.uuidString)"
+        )
+        #expect(GlucoseAlertCoordinator.alarmID(from: identifier) == id)
+    }
+
+    @Test("alarmID ignores identifiers that aren't glucose alarms") func alarmIDRejectsOthers() {
+        let foreign = Alert.Identifier(
+            managerIdentifier: "org.loopkit.OmnipodKit",
+            alertIdentifier: "pump.reservoir.low"
+        )
+        #expect(GlucoseAlertCoordinator.alarmID(from: foreign) == nil)
+    }
+
+    // Only reading-driven alarms are retracted when a CGM app owns glucose alerts;
+    // forecastedLow and carbsRequired keep their firing state.
     @Test("CGM-owned retraction keeps determination-driven alarms firing") func retractsOnlyReadingDrivenAlarms() {
         let urgentLow = GlucoseAlert(type: .urgentLow)
         let low = GlucoseAlert(type: .low)
@@ -241,6 +263,7 @@ import Testing
         #expect(!result.contains(carbsRequired))
     }
 
+    // A reading-driven alarm that isn't currently firing has nothing to retract.
     @Test("CGM-owned retraction skips reading-driven alarms that are not firing") func skipsNonFiringReadingDrivenAlarms() {
         let low = GlucoseAlert(type: .low)
         let high = GlucoseAlert(type: .high)
@@ -250,6 +273,7 @@ import Testing
         #expect(result == [high])
     }
 
+    // Nothing firing means nothing to retract, regardless of alarm types present.
     @Test("CGM-owned retraction with empty firing set returns nothing") func emptyFiringSetReturnsNothing() {
         let alarms = [GlucoseAlert(type: .urgentLow), GlucoseAlert(type: .low), GlucoseAlert(type: .high)]
 

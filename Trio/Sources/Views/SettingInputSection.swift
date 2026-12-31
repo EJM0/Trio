@@ -148,6 +148,8 @@ struct SettingInputSection<VerboseHint: View>: View {
             return pickerSettingsProvider.settings.smbInterval
         case "bolusIncrement":
             return pickerSettingsProvider.settings.bolusIncrement
+        case "bolusDisplayThresholdMultiplier":
+            return pickerSettingsProvider.settings.bolusDisplayThresholdMultiplier
         case "insulinPeakTime":
             return pickerSettingsProvider.settings.insulinPeakTime
         case "carbsReqThreshold":
@@ -318,6 +320,8 @@ struct PickerSettingRow: View {
             return decimalValue.formatted(withUnits: units)
         case .factor:
             return decimalValue.formatted(.wholePercent)
+        case .multiplier:
+            return "x \(decimalValue)"
         case .insulinUnit:
             return "\(decimalValue.formatted(.insulin)) \(String(localized: "U", comment: "Insulin unit abbreviation"))"
         case .insulinUnitPerHour:
@@ -338,6 +342,11 @@ struct PickerSettingRow: View {
             return decimalValue.formatted(for: units) + " " + units.spokenValue
         case .factor:
             return decimalValue.formatted(.wholePercent)
+        case .multiplier:
+            return String(
+                format: String(localized: "%@ times", comment: "Accessibility: multiplier value, as in 2 times"),
+                "\(decimalValue)"
+            )
         case .insulinUnit:
             return "\(decimalValue.formatted(.insulin)) \(UnitSpelling.spoken("U"))"
         case .insulinUnitPerHour:

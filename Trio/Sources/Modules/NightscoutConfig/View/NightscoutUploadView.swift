@@ -111,6 +111,6 @@ struct NightscoutUploadView: View {
         .navigationBarTitleDisplayMode(.automatic)
         .settingsHighlightScroll()
         .scrollContentBackground(.hidden)
-        .background(appState.trioBackgroundColor(for: colorScheme))
+        .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
     }
 }

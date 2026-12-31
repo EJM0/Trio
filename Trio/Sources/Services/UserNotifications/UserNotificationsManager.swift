@@ -58,6 +58,42 @@ final class BaseUserNotificationsManager: NSObject, UserNotificationsManager, In
         clearLegacyCarbsRequiredNotification()
         clearLegacyLoopNotifications()
         subscribeGlucoseUpdates()
+        requestCriticalAlertsIfNeeded()
+    }
+
+    /// Installs that granted notifications before Trio shipped the Critical
+    /// Alerts entitlement were never asked for `.criticalAlert`, so iOS
+    /// silently downgrades critical alerts. Ask once they're past onboarding.
+    /// iOS only prompts for options that aren't decided yet, so this is a
+    /// no-op afterwards.
+    private func requestCriticalAlertsIfNeeded() {
+        notificationCenter.getNotificationSettings { [weak self] settings in
+            guard settings.authorizationStatus == .authorized else { return }
+            self?.requestAuthorizationPreferringCriticalAlerts { _ in }
+        }
+    }
+
+    /// Asks for `.criticalAlert` and falls back to the plain options if iOS
+    /// refuses. Requesting `.criticalAlert` without the Critical Alerts
+    /// entitlement fails the whole request, which would leave a self-built
+    /// Trio with no notification permission at all — so a refusal while the
+    /// status is still undecided means "entitlement missing", and we ask
+    /// again without it. No entitlement introspection needed, and nothing to
+    /// keep in sync when a build does have it.
+    private func requestAuthorizationPreferringCriticalAlerts(completion: @escaping (Bool) -> Void) {
+        notificationCenter.requestAuthorization(options: [.badge, .sound, .alert, .criticalAlert]) { [weak self] granted, error in
+            guard !granted, let self else { return completion(granted) }
+            warning(.alerts, "Critical alerts authorization failed; retrying without", error: error)
+            self.notificationCenter.getNotificationSettings { settings in
+                // Anything but `.notDetermined` means the user was asked and
+                // said no — re-prompting is pointless and iOS wouldn't show it.
+                guard settings.authorizationStatus == .notDetermined else { return completion(false) }
+                self.notificationCenter.requestAuthorization(options: [.badge, .sound, .alert]) { granted, error in
+                    if !granted { warning(.alerts, "requestNotificationPermissions failed", error: error) }
+                    completion(granted)
+                }
+            }
+        }
     }
 
     private func configureNotificationCategories() {
@@ -188,14 +224,11 @@ final class BaseUserNotificationsManager: NSObject, UserNotificationsManager, In
 
     func requestNotificationPermissions(completion: @escaping (Bool) -> Void) {
         debug(.alerts, "Requesting notification permission")
-        notificationCenter.requestAuthorization(options: [.badge, .sound, .alert]) { granted, error in
-            if granted {
-                info(.alerts, "Notification permission granted")
-                DispatchQueue.main.async {
-                    completion(granted)
-                }
-            } else {
-                warning(.alerts, "Notification permission not granted", error: error)
+        requestAuthorizationPreferringCriticalAlerts { granted in
+            guard granted else { return }
+            info(.alerts, "Notification permission granted")
+            DispatchQueue.main.async {
+                completion(granted)
             }
         }
     }

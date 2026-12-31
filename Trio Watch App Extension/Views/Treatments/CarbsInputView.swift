@@ -92,6 +92,8 @@ struct CarbsInputView: View {
             Button(buttonLabel) {
                 if continueToBolus {
                     state.carbsAmount = Int(min(carbsAmount, effectiveCarbsLimit))
+                    // after going back, the last one is for other carbs
+                    state.recommendedBolus = 0
                     navigationPath.append(NavigationDestinations.bolusInput)
                 } else {
                     state.sendCarbsEntry(Int(min(carbsAmount, effectiveCarbsLimit)))
@@ -100,22 +102,18 @@ struct CarbsInputView: View {
             }
             .buttonStyle(.bordered)
             .tint(.orange)
-            .disabled(!(carbsAmount > 0.0) || carbsAmount > effectiveCarbsLimit)
+            // "Meal & Bolus" goes on without carbs too, for a bolus alone
+            .disabled((!continueToBolus && carbsAmount <= 0) || carbsAmount > effectiveCarbsLimit)
         }
         .background(trioBackgroundColor)
+        // The clock would crowd the on-board badge in the toolbar.
+        .persistentSystemOverlays(.hidden)
         // The entry's 2 min clock restarts whenever the user touches it
         .onAppear { state.markEntryEdited() }
         .onChange(of: carbsAmount) { state.markEntryEdited() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Image(systemName: "fork.knife")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 14, height: 14)
-                    .padding()
-                    .background(Color.orange)
-                    .foregroundStyle(.white)
-                    .clipShape(Circle())
+                OnBoardToolbarBadge(systemImage: "fork.knife", value: state.cob, unit: "g", color: .orange, state: state)
             }
         }
     }

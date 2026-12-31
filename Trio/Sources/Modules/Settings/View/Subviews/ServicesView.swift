@@ -24,6 +24,7 @@ struct ServicesView: BaseView {
                 content: {
                     Text("Nightscout").navigationLink(to: .nighscoutConfig, from: self)
                     Text("Tidepool").navigationLink(to: .tidepoolConfig, from: self)
+                    Text("Nocturne").navigationLink(to: .nocturneConfig, from: self)
                     if HKHealthStore.isHealthDataAvailable() {
                         Text("Apple Health").navigationLink(to: .healthkit, from: self)
                     }
@@ -32,7 +33,7 @@ struct ServicesView: BaseView {
             .listRowBackground(Color.chart)
         }
         .scrollContentBackground(.hidden)
-        .background(appState.trioBackgroundColor(for: colorScheme))
+        .background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         .navigationTitle("Services")
         .navigationBarTitleDisplayMode(.automatic)
     }

@@ -11,12 +11,16 @@ import WatchKit
         // restores the watch's own link to the sensor
         _ = WatchCGMHost.shared
         WatchNotificationHandler.shared.configure()
+        OpenMealBolusIntent.onPerform = { WatchShortcut.openMealBolus() }
         WatchLogger.shared.info(.lifecycle, "App launched")
     }
 
     var body: some Scene {
         WindowGroup {
             TrioMainWatchView()
+                .onOpenURL { url in
+                    WatchShortcut.handle(url)
+                }
         }
         .onChange(of: scenePhase) { _, newScenePhase in
             WatchState.shared.setAppActive(newScenePhase == .active)

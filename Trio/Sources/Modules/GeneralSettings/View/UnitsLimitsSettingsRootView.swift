@@ -13,7 +13,6 @@ extension UnitsLimitsSettings {
         @State private var booleanPlaceholder: Bool = false
 
         @Environment(\.colorScheme) var colorScheme
-        @EnvironmentObject var appIcons: Icons
         @Environment(AppState.self) var appState
 
         var body: some View {
@@ -226,7 +225,7 @@ extension UnitsLimitsSettings {
                     sheetTitle: String(localized: "Help", comment: "Help sheet title")
                 )
             }
-            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme))
+            .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
             .onAppear(perform: configureView)
             .navigationTitle("Units and Limits")
             .navigationBarTitleDisplayMode(.automatic)

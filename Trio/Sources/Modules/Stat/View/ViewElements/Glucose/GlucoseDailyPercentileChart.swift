@@ -1,4 +1,4 @@
-import Charts
+import MetalCharts
 import SwiftUI
 
 enum GlucosePercentileType: String, Identifiable {
@@ -250,7 +250,7 @@ struct GlucoseDailyPercentileChart: View {
             .foregroundStyle(by: .value("Range", "\(highLimit.formatted(withUnits: units))"))
             .zIndex(100)
         }
-        .chartYAxis {
+        .metalChartYAxis {
             AxisMarks(values: .automatic) { value in
                 AxisGridLine()
                 AxisTick()
@@ -266,8 +266,11 @@ struct GlucoseDailyPercentileChart: View {
                 }
             }
         }
-        .chartYScale(domain: glucoseYScaleDomain())
-        .chartXSelection(value: $selectedDate.animation(.easeInOut))
+        .metalChartYScale(domain: glucoseYScaleDomain())
+        .metalChartXSelection(value: $selectedDate)
+        // Keyed on whether a selection exists, not on which one: the popover and its
+        // rule mark fade in and out, while a scrub between points leaves the marks alone.
+        .animation(StatChartUtils.selectionAnimation, value: selectedDate == nil)
         .onChange(of: selectedDate) { _, newValue in
             isDaySelected = newValue != nil
             // Clear percentile selection when a day is selected
@@ -275,7 +278,7 @@ struct GlucoseDailyPercentileChart: View {
                 selectedPercentile = nil
             }
         }
-        .chartForegroundStyleScale([
+        .metalChartForegroundStyleScale([
             "0-100%": .blue.opacity(0.15),
             "10-90%": .blue.opacity(0.3),
             "25-75%": .blue.opacity(0.5),
@@ -285,7 +288,7 @@ struct GlucoseDailyPercentileChart: View {
             "\(highLimit.formatted(withUnits: units))": .staticHigh
         ])
         .statsScrolling(selectedInterval, position: $scrollPosition, from: state.dailyGlucosePercentileStats.first?.date)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Daily glucose percentile chart"))
     }
 
