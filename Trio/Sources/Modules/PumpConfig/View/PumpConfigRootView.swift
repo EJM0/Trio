@@ -113,6 +113,8 @@ extension PumpConfig {
                         setupDelegate: state
                     )
                 }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .ignoresSafeArea(.all, edges: .bottom)
             }
             .sheet(isPresented: $shouldDisplayHint) {
                 SettingInputHintView(

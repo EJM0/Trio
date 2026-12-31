@@ -227,6 +227,7 @@ enum SettingItems {
                 "Reduced Bolus Factor",
                 "Enable Super Bolus",
                 "Super Bolus Factor",
+                "Update Bolus Automatically",
                 "Very Low Glucose Warning",
                 "Enable Meal-Time Reminder Option",
                 "Remind Me to Eat"
