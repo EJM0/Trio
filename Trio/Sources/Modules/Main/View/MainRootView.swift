@@ -22,9 +22,10 @@ extension Main {
                 .sheet(item: $state.secondaryModal) { wrapper in
                     wrapper.view
                 }
+                .tint(Color.tabBar)
                 .trioAlerts(modalScheduler)
                 .onAppear(perform: configureView)
-                .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme))
+                .scrollContentBackground(.hidden).background(appState.trioBackgroundColor(for: colorScheme).ignoresSafeArea())
         }
     }
 }

@@ -4,11 +4,41 @@ import SwiftUI
 // MARK: - Zone C: meal panel (IOB / COB / delivery rate)
 
 extension Home.RootView {
-    /// Two states: the live IOB / COB / alarms row, and — while the chart is scrubbed — the
-    /// readout for the selected point, which wins because it answers the same questions for a
-    /// different instant without covering the data the finger is on. It renders from
-    /// `chartReadoutDate`, not `chartSelection`, so a hole can't flicker the slot
-    /// (see `updateChartReadout`).
+    /// Rate pill: what the pump delivers, and whether the temp is the user's own.
+    var currentBasalReadout: (label: String, accessibilityLabel: String, isManual: Bool)? {
+        switch state.activeBasalDelivery {
+        case .none:
+            return nil
+        case .suspended:
+            let label = String(localized: "Suspended", comment: "Basal delivery suspended on the pump")
+            return (label, label, false)
+        case let .temp(rate):
+            let manual = state.manualTempBasal
+            let label = basalRateLabel(rate)
+            let spoken = manual
+                ? String(
+                    localized: "Manual basal \(basalRateAccessibilityLabel(rate))",
+                    comment: "Accessibility: manual temp basal rate the user set on the pump"
+                )
+                : basalRateAccessibilityLabel(rate)
+            return (label, spoken, manual)
+        case let .scheduled(rate):
+            return (basalRateLabel(rate), basalRateAccessibilityLabel(rate), false)
+        }
+    }
+
+    func basalRateLabel(_ rate: Decimal) -> String {
+        rate.formatted(.insulin) + String(localized: " U/hr", comment: "Unit per hour with space")
+    }
+
+    func basalRateAccessibilityLabel(_ rate: Decimal) -> String {
+        rate.formatted(.insulin) + " " + UnitSpelling.spoken("U/hr")
+    }
+
+    /// The meal slot has two states: the live IOB / COB / delivery-rate row, and — while the
+    /// main chart is being scrubbed — the readout for the selected point. The scrub readout
+    /// wins: it answers the same three questions for a different instant, and showing it here
+    /// keeps the chart itself unobstructed.
     ///
     /// Both halves stay mounted and cross-fade on `opacity`. Swapping them with `if`/`else`
     /// left the exit to a removal transition, which never played: the row's root is a
@@ -91,50 +121,20 @@ extension Home.RootView {
         isChartReadoutVisible = false
     }
 
+    var cobValue: String {
+        Formatter.decimalFormatterWithTwoFractionDigits
+            .string(from: NSNumber(value: state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)) ?? "0"
+    }
+
+    var iobValue: String { state.currentIOB.formattedIOB() }
+
+    /// IOB and COB are in the Trio Bar above; the row keeps the alarms bell.
     @ViewBuilder private var liveMealPanel: some View {
-        ZStack {
-            // the carb value itself sits on the panel's midline; the icon hangs off it
-            Text(
-                (
-                    Formatter.decimalFormatterWithTwoFractionDigits.string(
-                        from: NSNumber(value: state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
-                    ) ?? "0"
-                ) +
-                    String(localized: " g", comment: "gram of carbs")
-            )
-            .font(.callout).fontWeight(.bold).fontDesign(.rounded)
-            .overlay(alignment: .leading) {
-                Image(systemName: "fork.knife")
-                    .font(.callout)
-                    .foregroundColor(.loopYellow)
-                    .alignmentGuide(.leading) { $0.width + 5 }
-                    .accessibilityHidden(true)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Carbs on board"))
-            .accessibilityValue(Text(
-                (Formatter.decimalFormatterWithTwoFractionDigits.string(
-                    from: NSNumber(value: state.enactedAndNonEnactedDeterminations.first?.cob ?? 0)
-                ) ?? "0") + String(localized: " g", comment: "gram of carbs")
-            ))
-
-            HStack {
-                HStack {
-                    Image(systemName: "syringe.fill")
-                        .font(.callout)
-                        .foregroundColor(Color.insulin)
-                    Text(state.currentIOB.formattedIOB() + String(localized: " U", comment: "Insulin unit"))
-                        .font(.callout).fontWeight(.bold).fontDesign(.rounded)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Insulin on board"))
-                .accessibilityValue(Text(state.currentIOB.formattedIOB() + " " + UnitSpelling.spoken("U")))
-
-                Spacer()
-
-                alarmsPill
-            }
-        }.padding(.horizontal)
+        HStack {
+            Spacer()
+            alarmsPill
+        }
+        .padding(.horizontal)
     }
 
     /// Bell pill matching the header pills; countdown replaces the label while snoozed.

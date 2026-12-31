@@ -15,6 +15,9 @@ extension Home {
         @State var state = StateModel()
 
         @State var settingsPath = NavigationPath()
+        /// When the user last left the settings tab with a screen pushed, or `nil` while they are
+        /// on it — wall clock, so time spent with the app backgrounded counts.
+        @State private var settingsLeftAt: Date?
         @State var settingsSearchHighlight = SettingsSearchHighlight()
         @State var isStatusPopupPresented = false
         @State var showCancelAlert = false
@@ -26,6 +29,11 @@ extension Home {
         @State var showTreatments = false
         @State var selectedTab: Int = 0
         static let treatmentTabTag = 4
+
+        /// How long the settings tab keeps the screen the user was on after they leave it.
+        /// A hop to the home screen to check a number and straight back lands where they were;
+        /// coming back later starts at the settings root, as before.
+        static let settingsPathRetention: TimeInterval = 30
         @State var showQuickPickTreatmentsPicker = false
         @State var showQuickPickTreatmentsNoHistory = false
         @State var showPumpSelection: Bool = false
@@ -71,7 +79,8 @@ extension Home {
         @ViewBuilder func mainChart(geo: GeometryProxy) -> some View {
             // the chart is the only flexible zone: it takes what the fixed slots leave over
             let chartHeight = max(
-                geo.size.height - HomeLayout.headerHeight - HomeLayout.mealSlotHeight - HomeLayout.bottomZoneHeight,
+                geo.size.height - HomeLayout.headerTopInset - HomeLayout.headerHeight - HomeLayout.mealSlotHeight
+                    - HomeLayout.bottomZoneHeight,
                 HomeLayout.chartMinHeight
             )
             ZStack {
@@ -94,7 +103,7 @@ extension Home {
             .frame(height: chartHeight)
             .overlay(alignment: .bottomTrailing) {
                 chartInfoButton
-                    .offset(x: 0, y: -18)
+                    .offset(x: 0, y: -10)
             }
             .overlay(alignment: .topLeading) {
                 if let profileName = state.activeTherapyProfileName {
@@ -141,57 +150,13 @@ extension Home {
             }
         }
 
-        /// Rate pill: what the pump delivers, and whether the temp is the user's own.
-        private var currentBasalReadout: (label: String, accessibilityLabel: String, isManual: Bool)? {
-            switch state.activeBasalDelivery {
-            case .none:
-                return nil
-            case .suspended:
-                let label = String(localized: "Suspended", comment: "Basal delivery suspended on the pump")
-                return (label, label, false)
-            case let .temp(rate):
-                let manual = state.manualTempBasal
-                let label = basalRateLabel(rate)
-                let spoken = manual
-                    ? String(
-                        localized: "Manual basal \(basalRateAccessibilityLabel(rate))",
-                        comment: "Accessibility: manual temp basal rate the user set on the pump"
-                    )
-                    : basalRateAccessibilityLabel(rate)
-                return (label, spoken, manual)
-            case let .scheduled(rate):
-                return (basalRateLabel(rate), basalRateAccessibilityLabel(rate), false)
-            }
-        }
-
-        private func basalRateLabel(_ rate: Decimal) -> String {
-            rate.formatted(.insulin) + String(localized: " U/hr", comment: "Unit per hour with space")
-        }
-
-        private func basalRateAccessibilityLabel(_ rate: Decimal) -> String {
-            rate.formatted(.insulin) + " " + UnitSpelling.spoken("U/hr")
-        }
-
         @ViewBuilder private var chartInfoButton: some View {
-            Button {
+            ChartOverlayButton(systemImage: "info") {
                 state.isLegendPresented.toggle()
-            } label: {
-                // styled to match the alarm bell pill in the meal row
-                Image(systemName: "info")
-                    .font(.callout)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
-                    .frame(width: 32, height: 32)
-                    .overlay(
-                        Circle()
-                            .stroke(Color.primary.opacity(0.4), lineWidth: 2)
-                    )
-                    .accessibilityLabel(Text("Chart legend"))
             }
-            .buttonStyle(.plain)
-            .contentShape(Circle())
+            .accessibilityLabel(Text("Chart legend"))
             .padding(.bottom, 6)
-            // same trailing inset as the alarm bell in the meal row
+            // same trailing inset as the meal row
             .padding(.trailing, 16)
         }
 
@@ -199,8 +164,6 @@ extension Home {
             // viewport-sized content: rubber-bands for the pull-down, never scrolls
             ScrollView(.vertical, showsIndicators: false) {
                 dashboardContent(geo)
-                    .padding(.top, isForcingLoop ? HomeLayout.refreshIndicatorHeight : 0)
-                    .animation(.easeInOut(duration: 0.25), value: isForcingLoop)
                     .background(
                         GeometryReader { g in
                             Color.clear.preference(
@@ -241,21 +204,21 @@ extension Home {
                     {
                         BluetoothRequiredView()
                     } else {
-                        HStack(alignment: .center, spacing: 0) {
-                            pumpView
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
+                        // the bar's pill starts right of the glucose, clear of its trend arrow when it points right
+                        HStack(alignment: .center, spacing: 30) {
                             glucoseView
-                                .frame(width: 130)
+                                .frame(width: 112)
+                                .zIndex(1)
 
-                            rightHeaderPanel()
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            trioBar
+                                .frame(maxWidth: .infinity)
                         }
                         .padding(.horizontal, 20)
                     }
                 }
                 // fixed slot: header state changes never reflow the zones below
                 .frame(height: HomeLayout.headerHeight)
+                .padding(.top, HomeLayout.headerTopInset)
 
                 mealPanel()
                     .frame(height: HomeLayout.mealSlotHeight)
@@ -324,6 +287,8 @@ extension Home {
                         completionDelegate: state,
                         setupDelegate: state
                     )
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+                    .ignoresSafeArea(.all, edges: .bottom)
                 } else if let pumpEntry = state.setupPumpEntry {
                     PumpConfig.PumpSetupView(
                         pumpEntry: pumpEntry,
@@ -332,43 +297,51 @@ extension Home {
                         completionDelegate: state,
                         setupDelegate: state
                     )
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+                    .ignoresSafeArea(.all, edges: .bottom)
                 }
             }
             // CGM RELATED
             .sheet(isPresented: $state.shouldDisplayCGMSetupSheet) {
-                switch state.cgmCurrent.type {
-                case .nightscout,
-                     .none,
-                     .simulator,
-                     .xdrip:
-                    CGMSettings.CustomCGMOptionsView(
-                        resolver: self.resolver,
-                        state: state.cgmStateModel,
-                        cgmCurrent: state.cgmCurrent,
-                        deleteCGM: state.deleteCGM
-                    )
-                    .environment(settingsSearchHighlight)
-                case .plugin:
-                    if let fetchGlucoseManager = state.fetchGlucoseManager,
-                       let cgmManager = fetchGlucoseManager.cgmManager,
-                       state.cgmCurrent.type == fetchGlucoseManager.cgmGlucoseSourceType,
-                       state.cgmCurrent.id == fetchGlucoseManager.cgmGlucosePluginId
-                    {
-                        CGMSettings.CGMSettingsView(
-                            cgmManager: cgmManager,
-                            bluetoothManager: state.provider.apsManager.bluetoothManager!,
-                            unit: state.settingsManager.settings.units,
-                            completionDelegate: state
+                Group {
+                    switch state.cgmCurrent.type {
+                    case .nightscout,
+                         .none,
+                         .simulator,
+                         .xdrip:
+                        CGMSettings.CustomCGMOptionsView(
+                            resolver: self.resolver,
+                            state: state.cgmStateModel,
+                            cgmCurrent: state.cgmCurrent,
+                            deleteCGM: state.deleteCGM
                         )
-                    } else {
-                        CGMSettings.CGMSetupView(
-                            CGMType: state.cgmCurrent,
-                            bluetoothManager: state.provider.apsManager.bluetoothManager!,
-                            unit: state.settingsManager.settings.units,
-                            completionDelegate: state,
-                            setupDelegate: state,
-                            pluginCGMManager: self.state.pluginCGMManager
-                        )
+                        .environment(settingsSearchHighlight)
+                    case .plugin:
+                        if let fetchGlucoseManager = state.fetchGlucoseManager,
+                           let cgmManager = fetchGlucoseManager.cgmManager,
+                           state.cgmCurrent.type == fetchGlucoseManager.cgmGlucoseSourceType,
+                           state.cgmCurrent.id == fetchGlucoseManager.cgmGlucosePluginId
+                        {
+                            CGMSettings.CGMSettingsView(
+                                cgmManager: cgmManager,
+                                bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                                unit: state.settingsManager.settings.units,
+                                completionDelegate: state
+                            )
+                            .ignoresSafeArea(.keyboard, edges: .bottom)
+                            .ignoresSafeArea(.all, edges: .bottom)
+                        } else {
+                            CGMSettings.CGMSetupView(
+                                CGMType: state.cgmCurrent,
+                                bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                                unit: state.settingsManager.settings.units,
+                                completionDelegate: state,
+                                setupDelegate: state,
+                                pluginCGMManager: self.state.pluginCGMManager
+                            )
+                            .ignoresSafeArea(.keyboard, edges: .bottom)
+                            .ignoresSafeArea(.all, edges: .bottom)
+                        }
                     }
                 }
             }
@@ -398,11 +371,13 @@ extension Home {
                     let carbsRequiredBadge: String? = carbsRequiredBadgeValue
 
                     NavigationStack { mainView() }
-                        .tabItem { Label("", systemImage: "chart.xyaxis.line").accessibilityLabel(Text("Main")) }
+                        .tabItem { Label("", systemImage: "chart.xyaxis.line") }
                         .badge(carbsRequiredBadge).tag(0)
+                        .accessibilityLabel(Text("Main"))
 
                     NavigationStack { History.RootView(resolver: resolver) }
-                        .tabItem { Label("", systemImage: historySFSymbol).accessibilityLabel(Text("History")) }.tag(1)
+                        .tabItem { Label("", systemImage: historySFSymbol) }.tag(1)
+                        .accessibilityLabel(Text("History"))
 
                     Spacer()
                         // nbsp title + empty image: invisible item that still
@@ -419,7 +394,8 @@ extension Home {
                             Label(
                                 "",
                                 systemImage: "slider.horizontal.2.gobackward"
-                            ).accessibilityLabel(Text("Adjustments")) }.tag(2)
+                            ) }.tag(2)
+                        .accessibilityLabel(Text("Adjustments"))
 
                     NavigationStack(path: self.$settingsPath) {
                         Settings.RootView(resolver: resolver) }
@@ -427,7 +403,8 @@ extension Home {
                         .tabItem { Label(
                             "",
                             systemImage: "gear"
-                        ).accessibilityLabel(Text("Settings")) }.tag(3)
+                        ) }.tag(3)
+                        .accessibilityLabel(Text("Settings"))
                 }
                 .tint(Color.tabBar)
 
@@ -437,15 +414,24 @@ extension Home {
                     treatmentButton
                         .position(treatmentButtonPosition(in: geo))
                 }
-                .ignoresSafeArea(.all, edges: .bottom)
             }
             .ignoresSafeArea(.container, edges: .bottom)
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .blur(radius: state.waitForSuggestion ? 8 : 0)
-            .onChange(of: selectedTab) {
-                if selectedTab != 3, !settingsPath.isEmpty {
+            .onChange(of: selectedTab) { syncSettingsPath() }
+        }
+
+        /// Drops the settings navigation stack once the user has been away from that tab for
+        /// longer than `settingsPathRetention`. Resetting on the way back rather than on the way
+        /// out is what makes the short hop away free; programmatic pushes survive either way.
+        private func syncSettingsPath() {
+            if selectedTab == 3 {
+                if let leftAt = settingsLeftAt, Date().timeIntervalSince(leftAt) > Self.settingsPathRetention {
                     settingsPath = NavigationPath()
                 }
+                settingsLeftAt = nil
+            } else if settingsLeftAt == nil, !settingsPath.isEmpty {
+                settingsLeftAt = Date()
             }
         }
 
@@ -581,12 +567,7 @@ extension Home {
 
                 treatmentButton
             }.ignoresSafeArea(.keyboard, edges: .bottom).blur(radius: state.waitForSuggestion ? 8 : 0)
-                .onChange(of: selectedTab) {
-                    // reset only when leaving Settings; programmatic pushes survive the switch
-                    if selectedTab != 3, !settingsPath.isEmpty {
-                        settingsPath = NavigationPath()
-                    }
-                }
+                .onChange(of: selectedTab) { syncSettingsPath() }
         }
 
         var body: some View {

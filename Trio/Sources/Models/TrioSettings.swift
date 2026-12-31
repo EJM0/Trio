@@ -15,6 +15,7 @@ enum BolusShortcutLimit: String, JSON, CaseIterable, Identifiable {
     }
 }
 
+
 struct TrioSettings: JSON, Equatable, Encodable {
     /// Maximum number of meal-time reminder preset buttons offered in the bolus calculator.
     static let mealTimeReminderPresetLimit = 3
@@ -97,6 +98,9 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var homeStatsPanelRange: HomeStatsPanelRange = .today
     var requireAdjustmentsConfirmation: Bool = false
 
+    // MARK: - Fehlende Eigenschaften im Haupt-Struct ergänzt
+
+
     /// Selected Garmin watchface (Trio or SwissAlpine)
     var garminWatchface: GarminWatchface = .trio
     var garminDatafield: GarminDatafield = .none
@@ -152,6 +156,8 @@ extension TrioSettings: Decodable {
     /// Custom decoder to handle incomplete JSON and provide default values for missing fields
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        // Wir erstellen eine lokale, veränderbare Kopie ohne die Restriktionen des Haupt-Structs während des Inits
         var settings = TrioSettings()
 
         if let units = try? container.decode(GlucoseUnits.self, forKey: .units) {
@@ -173,7 +179,8 @@ extension TrioSettings: Decodable {
             settings.isDownloadEnabled = isDownloadEnabled
         }
 
-        if let useLocalGlucoseSource = try? container.decode(Bool.self, forKey: .useLocalGlucoseSource) {
+        if let useLocalGlucoseSource = try? container.decode(Bool.self, forKey: .useLocalGlucoseSource)
+        {
             settings.useLocalGlucoseSource = useLocalGlucoseSource
         }
 
@@ -205,11 +212,15 @@ extension TrioSettings: Decodable {
             settings.useCalendar = useCalendar
         }
 
-        if let displayCalendarIOBandCOB = try? container.decode(Bool.self, forKey: .displayCalendarIOBandCOB) {
+        if let displayCalendarIOBandCOB = try? container.decode(
+            Bool.self, forKey: .displayCalendarIOBandCOB
+        )
+        {
             settings.displayCalendarIOBandCOB = displayCalendarIOBandCOB
         }
 
-        if let displayCalendarEmojis = try? container.decode(Bool.self, forKey: .displayCalendarEmojis) {
+        if let displayCalendarEmojis = try? container.decode(Bool.self, forKey: .displayCalendarEmojis)
+        {
             settings.displayCalendarEmojis = displayCalendarEmojis
         }
 
@@ -225,7 +236,10 @@ extension TrioSettings: Decodable {
             settings.useFPUconversion = useFPUconversion
         }
 
-        if let individualAdjustmentFactor = try? container.decode(Decimal.self, forKey: .individualAdjustmentFactor) {
+        if let individualAdjustmentFactor = try? container.decode(
+            Decimal.self, forKey: .individualAdjustmentFactor
+        )
+        {
             settings.individualAdjustmentFactor = individualAdjustmentFactor
         }
 
@@ -269,7 +283,10 @@ extension TrioSettings: Decodable {
             settings.carbsRequiredThreshold = carbsRequiredThreshold
         }
 
-        if let showCarbsRequiredBadge = try? container.decode(Bool.self, forKey: .showCarbsRequiredBadge) {
+        if let showCarbsRequiredBadge = try? container.decode(
+            Bool.self, forKey: .showCarbsRequiredBadge
+        )
+        {
             settings.showCarbsRequiredBadge = showCarbsRequiredBadge
         }
 
@@ -285,7 +302,10 @@ extension TrioSettings: Decodable {
             settings.high = high
         }
 
-        if let glucoseColorScheme = try? container.decode(GlucoseColorScheme.self, forKey: .glucoseColorScheme) {
+        if let glucoseColorScheme = try? container.decode(
+            GlucoseColorScheme.self, forKey: .glucoseColorScheme
+        )
+        {
             settings.glucoseColorScheme = glucoseColorScheme
         }
 
@@ -296,6 +316,7 @@ extension TrioSettings: Decodable {
         if let yGridLines = try? container.decode(Bool.self, forKey: .yGridLines) {
             settings.yGridLines = yGridLines
         }
+
 
         if let showCobIobChart = try? container.decode(Bool.self, forKey: .showCobIobChart) {
             settings.showCobIobChart = showCobIobChart
@@ -325,7 +346,10 @@ extension TrioSettings: Decodable {
             settings.forecastDisplayType = forecastDisplayType
         }
 
-        if let eA1cDisplayUnit = try? container.decode(EstimatedA1cDisplayUnit.self, forKey: .eA1cDisplayUnit) {
+        if let eA1cDisplayUnit = try? container.decode(
+            EstimatedA1cDisplayUnit.self, forKey: .eA1cDisplayUnit
+        )
+        {
             settings.eA1cDisplayUnit = eA1cDisplayUnit
         }
 
@@ -425,6 +449,7 @@ extension TrioSettings: Decodable {
         if let timeInRangeType = try? container.decode(TimeInRangeType.self, forKey: .timeInRangeType) {
             settings.timeInRangeType = timeInRangeType
         }
+
 
         if let homeStatsPanelFace = try? container.decode(HomeStatsPanelFace.self, forKey: .homeStatsPanelFace) {
             settings.homeStatsPanelFace = homeStatsPanelFace

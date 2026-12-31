@@ -1,15 +1,13 @@
-import AccuChekKit
 import Combine
 import CoreData
+import DanaKit
 import EversenseKit
 import Foundation
-import G6SensorKit
-import G7SensorKit
-import LibreLoop
-import LibreTransmitter
 import LoopKit
 import LoopKitUI
+import MedtrumKit
 import Observation
+import OmnipodKit
 import SwiftDate
 import SwiftUI
 import SyaiKit
@@ -86,6 +84,8 @@ extension Home {
         var eventualBG: Int?
         var units: GlucoseUnits = .mgdL
         var pumpDisplayState: PumpDisplayState?
+        /// The pump's state has come at least once, so a nil `pumpDisplayState` means no pump rather than not yet known.
+        var isPumpStateKnown = false
         var alarm: GlucoseAlarm?
         var manualTempBasal = false
         /// Nil while Default is the only profile.
@@ -136,6 +136,8 @@ extension Home {
         var isOverrideCancelled: Bool = false
         var preprocessedData: [(id: UUID, forecast: Forecast, forecastValue: ForecastValue)] = []
         var pumpStatusHighlightMessage: String?
+        /// The same highlight for the Trio Bar's badge: the pump's own symbol and plain message.
+        var pumpStatusHighlight: PumpView.Highlight?
         var pumpStatusBadgeImage: UIImage?
         var pumpStatusBadgeColor: Color?
         var tidepoolLoginRequired = false
@@ -624,11 +626,11 @@ extension Home {
                     }
                     self.cgmProgressHighlight = progress
                     self.cgmDisplayState = displayState
-                    self.cgmSensorExpiresAt = Self.resolveSensorExpiresAt(
+                    self.cgmSensorExpiresAt = CGMSensorLifecycle.resolveSensorExpiresAt(
                         manager: manager,
                         glucoseSource: source
                     )
-                    self.cgmWarmupEndsAt = Self.resolveWarmupEndsAt(manager: manager, glucoseSource: source)
+                    self.cgmWarmupEndsAt = CGMSensorLifecycle.resolveWarmupEndsAt(manager: manager, glucoseSource: source)
                 }
             }
             timer.resume()
@@ -651,11 +653,11 @@ extension Home {
                 .sink { [weak self] progress in
                     guard let self else { return }
                     self.cgmProgressHighlight = progress
-                    self.cgmSensorExpiresAt = Self.resolveSensorExpiresAt(
+                    self.cgmSensorExpiresAt = CGMSensorLifecycle.resolveSensorExpiresAt(
                         manager: self.fetchGlucoseManager.cgmManager,
                         glucoseSource: self.fetchGlucoseManager.glucoseSource
                     )
-                    self.cgmWarmupEndsAt = Self.resolveWarmupEndsAt(
+                    self.cgmWarmupEndsAt = CGMSensorLifecycle.resolveWarmupEndsAt(
                         manager: self.fetchGlucoseManager.cgmManager,
                         glucoseSource: self.fetchGlucoseManager.glucoseSource
                     )
@@ -711,7 +713,9 @@ extension Home {
                 .sink { [weak self] state in
                     guard let self = self else { return }
                     self.pumpDisplayState = state
+                    self.isPumpStateKnown = true
                     if state == nil {
+                        self.reservoirKind = nil
                         self.reservoir = nil
                         self.battery = nil
                         self.pumpName = ""
@@ -836,6 +840,7 @@ extension Home {
                         .localizedMessage
                 } else {
                     pumpStatusHighlightMessage = nil
+                    pumpStatusHighlight = nil
                 }
             }
         }
@@ -912,107 +917,34 @@ extension Home {
             }
         }
 
+        /// Which reservoir the header draws, from the pump's type, so a pump between pods keeps its own graphic. nil
+        /// until the pump manager is known (the header draws before the view is configured) or without a pump.
+        var reservoirKind: ReservoirGraphic.Kind?
+
+        private func updateReservoirKind() {
+            reservoirKind = switch provider?.deviceManager.pumpManager {
+            case is OmniPumpManager: .pod
+            case let medtrum as MedtrumPumpManager: .medtrum(capacity: medtrum.pumpReservoirCapacity)
+            case is DanaKitPumpManager: .dana
+            case let pump?: .tube(capacity: pump.pumpReservoirCapacity)
+            case nil: nil
+            }
+        }
+
         private func setupReservoir() {
             Task {
                 let reservoir = await provider.pumpReservoir()
                 await MainActor.run {
-                    self.reservoir = reservoir
+                    self.updateReservoirKind()
+                    // UI only: the stored value stays "50+", so nothing estimated gets uploaded
+                    if reservoir == 0xDEAD_BEEF,
+                       let estimate = (self.provider.deviceManager.pumpManager as? OmniPumpManager)?.state.estimatedReservoirLevel
+                    {
+                        self.reservoir = Decimal(estimate)
+                    } else {
+                        self.reservoir = reservoir
+                    }
                 }
-            }
-        }
-
-        /// Sensor expiration for the home label. Prefers manager-reported
-        /// dates; reverse-derives from `lifecycle.percentComplete` when not.
-        /// `activatedAt` must be session start, not transmitter activation.
-        private static func resolveSensorExpiresAt(
-            manager: CGMManagerUI?,
-            glucoseSource: GlucoseSource?
-        ) -> Date? {
-            if let sim = glucoseSource as? GlucoseSimulatorSource {
-                return sim.simulatedSensorExpiresAt
-            }
-            if let source = glucoseSource as? AppGroupSource {
-                return source.xDrip4iOSCGMState.value?.lifecycleEnd
-            }
-
-            switch manager {
-            case let g7 as G7CGMManager:
-                // Once a G7 enters grace period, `sensorExpiresAt` is in the past
-                // and would collapse the bobble countdown to "<1m" while the arc
-                // (driven by lifecycle.percentComplete against `sensorEndsAt`) is
-                // still mid-progress. Fall back to `sensorEndsAt` so bobble and
-                // arc agree, and the user sees grace-period time remaining.
-                if let exp = g7.sensorExpiresAt, exp > Date.now {
-                    return exp
-                }
-                return g7.sensorEndsAt ?? g7.sensorExpiresAt
-
-            case let g6 as G6SensorKit.G6CGMManager:
-                return g6.state.sensorExpirationDate
-
-            case let libreTransmitter as LibreTransmitterManagerV3:
-                return libreTransmitter.sensorInfoObservable.expiresAt
-
-            case let libreLoop as LibreLoopCGMManager:
-                if case let .active(remaining, _) = libreLoop.sensorLifecycle, remaining > 0 {
-                    return Date().addingTimeInterval(remaining)
-                }
-                // Warmup / initializing / expired: no meaningful expiry yet.
-                return nil
-
-            case let eversense as EversenseCGMManager:
-                return eversense.state.expiresAt
-
-            case let accuChek as AccuChekCgmManager:
-                return accuChek.state.cgmEndTime
-
-            case let syai as SyaiCGMManager:
-                return syai.sensorExpirationDate
-
-            default:
-                return nil
-            }
-        }
-
-        /// Wall-clock end of the sensor's warmup window; `nil` when not warming up.
-        /// Note: Libre 2 & Eversense do not emit/have warming up periods
-        private static func resolveWarmupEndsAt(manager: CGMManagerUI?, glucoseSource: GlucoseSource?) -> Date? {
-            if let source = glucoseSource as? AppGroupSource {
-                let information = source.xDrip4iOSCGMState.value
-                return information?.presentation(at: Date())?.isWarmingUp == true ? information?.sensor?.warmupEndsAt : nil
-            }
-            switch manager {
-            case let g7 as G7CGMManager:
-                guard let ends = g7.sensorFinishesWarmupAt, ends > Date.now else {
-                    return nil
-                }
-
-                return ends
-
-            case let g6 as G6SensorKit.G6CGMManager:
-                guard let ends = g6.state.warmupEndDate, ends > Date.now else {
-                    return nil
-                }
-
-                return ends
-
-            case let libreLoop as LibreLoopCGMManager:
-                if case let .warmup(_, remaining) = libreLoop.sensorLifecycle, remaining > 0 {
-                    return Date.now.addingTimeInterval(remaining)
-                }
-                return nil
-
-            case let accuChek as AccuChekCgmManager:
-                if accuChek.state.calibrationPhase != .done, let warmupCompleted = accuChek.state.cgmWarmupCompleted {
-                    return warmupCompleted
-                }
-                return nil
-
-            case let syai as SyaiCGMManager:
-                return syai.sensorWarmupEndDate
-
-            default:
-                return nil
             }
         }
     }

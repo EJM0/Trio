@@ -21,21 +21,16 @@ struct CurrentGlucoseView: View {
     var cgmSensorExpiresAt: Date?
     /// Wall-clock end of the warmup window. Drives the warmup countdown tag.
     var cgmWarmupEndsAt: Date?
+    /// Fades the tag out while the chart readout covers the row it hangs into.
+    var isTagHidden = false
 
     @State private var rotationDegrees: Double = 0.0
-    @State private var angularGradient = AngularGradient(colors: [
-        Color(red: 0.7215686275, green: 0.3411764706, blue: 1),
-        Color(red: 0.6235294118, green: 0.4235294118, blue: 0.9803921569),
-        Color(red: 0.4862745098, green: 0.5450980392, blue: 0.9529411765),
-        Color(red: 0.3411764706, green: 0.6666666667, blue: 0.9254901961),
-        Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902),
-        Color(red: 0.7215686275, green: 0.3411764706, blue: 1)
-    ], center: .center, startAngle: .degrees(270), endAngle: .degrees(-90))
 
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        let triangleColor = Color(red: 0.262745098, green: 0.7333333333, blue: 0.9137254902)
+        // rim and arrow in the tab bar's colour alone
+        let triangleColor = Color.tabBar
 
         if cgmAvailable {
             if let stale = stalenessState {
@@ -57,11 +52,10 @@ struct CurrentGlucoseView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(stale.label))
             } else {
-                // Bobble renders at 0.9 to leave breathing room for the right
-                // panel + pump view siblings; the compact and empty-state
-                // branches above and below already fit at 1.0.
+                // Bobble renders at 0.85 beside the Trio Bar; the compact and
+                // empty-state branches above and below already fit at 1.0.
                 bobbleAndTag(triangleColor: triangleColor)
-                    .scaleEffect(0.9)
+                    .scaleEffect(0.85)
             }
         } else {
             VStack(alignment: .center, spacing: 12) {
@@ -98,7 +92,7 @@ struct CurrentGlucoseView: View {
                 )
             }
 
-            TrendShape(gradient: angularGradient, color: triangleColor, showArrow: true, cutouts: trendCutouts)
+            TrendShape(rim: triangleColor, color: triangleColor, showArrow: true, cutouts: trendCutouts)
                 .rotationEffect(.degrees(rotationDegrees))
 
             VStack(alignment: .center) {
@@ -111,10 +105,12 @@ struct CurrentGlucoseView: View {
             if let tag = tagLabel, !trendIsDownward {
                 SensorStatusTagView(text: tag.text, theme: tag.theme, iconSystemName: tag.icon)
                     .offset(y: 14)
+                    .opacity(isTagHidden ? 0 : 1)
                     .zIndex(1)
             }
         }
-        .onChange(of: glucose.last?.directionEnum) {
+        // initial: a ring built while the trend stays the same would keep its flat default
+        .onChange(of: glucose.last?.directionEnum, initial: true) {
             withAnimation {
                 switch glucose.last?.directionEnum {
                 case .doubleUp,
@@ -146,11 +142,11 @@ struct CurrentGlucoseView: View {
     }
 
     private var delta: String {
-        guard glucose.count >= 2 else {
+        guard glucose.count >= 2, let last = glucose.last?.glucose, last > 0 else {
             return "--"
         }
 
-        let lastGlucose = Decimal(glucose.last?.glucose ?? 0)
+        let lastGlucose = Decimal(last)
         let secondLastGlucose = Decimal(glucose.first?.glucose ?? 0)
         return (lastGlucose - secondLastGlucose).formattedDelta(for: units)
     }
@@ -244,9 +240,10 @@ struct CurrentGlucoseView: View {
     /// Matches `APSManager`'s loop-input freshness gate — readings older than
     /// 12 minutes (one missed CGM transmission on a 5-min schedule) get
     /// masked to dashes. Handles warmup + sensor failure naturally: no
-    /// fresh data → no number on the bobble.
+    /// fresh data → no number on the bobble. A glucose of 0 is a gap or
+    /// sensor error, never a real reading, so it is treated as not fresh.
     private var isReadingFresh: Bool {
-        guard let date = glucose.last?.date else { return false }
+        guard let date = glucose.last?.date, let value = glucose.last?.glucose, value > 0 else { return false }
         return Date().timeIntervalSince(date) < 12 * 60
     }
 
@@ -410,7 +407,7 @@ struct Triangle: Shape {
 struct TrendShape: View {
     @Environment(\.colorScheme) var colorScheme
 
-    let gradient: AngularGradient
+    let rim: Color
     let color: Color
     var showArrow: Bool = true
     var cutouts: Int = 0
@@ -419,12 +416,13 @@ struct TrendShape: View {
         HStack(alignment: .center) {
             ZStack {
                 Group {
-                    CircleShape(gradient: gradient)
+                    CircleShape(rim: rim)
                     if showArrow {
                         TriangleShape(color: color, cutouts: cutouts)
                     }
                 }.shadow(color: Color.black.opacity(colorScheme == .dark ? 0.75 : 0.33), radius: colorScheme == .dark ? 5 : 3)
-                CircleShape(gradient: gradient)
+                // the ring again, filled, over the arrow's base and the shadows inside it
+                CircleShape(rim: rim)
             }
         }
     }
@@ -433,11 +431,12 @@ struct TrendShape: View {
 struct CircleShape: View {
     @Environment(\.colorScheme) var colorScheme
 
-    let gradient: AngularGradient
+    let rim: Color
 
+    /// Filled with the background of Trio's list rows, as the Trio Bar's pill beside it.
     var body: some View {
         Circle()
-            .stroke(gradient, lineWidth: 6)
+            .stroke(rim, lineWidth: 6)
             .background(Circle().fill(Color.chart))
             .frame(width: 130, height: 130)
     }
