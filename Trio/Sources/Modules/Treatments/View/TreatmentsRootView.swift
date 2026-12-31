@@ -1007,21 +1007,24 @@ extension Treatments {
         @State private var showConfirmDialogForBolusing = false
 
         private var bolusWarning: (shouldConfirm: Bool, warningMessage: String, color: Color) {
-            let isGlucoseVeryLow = state.currentBG < 54
+            let isGlucoseVeryLow = state.isGlucoseVeryLow
 
             // Only warn when enacting a bolus via pump
             guard !state.externalInsulin, state.amount > 0 else {
                 return (false, "", .primary)
             }
 
-            let warningMessage = LowGlucoseBolusWarning.message(currentBG: state.currentBG, minPredBG: state.minPredBG) ?? ""
+            let warningMessage = LowGlucoseBolusWarning.message(
+                isGlucoseVeryLow: isGlucoseVeryLow,
+                minPredBG: state.minPredBG
+            ) ?? ""
 
             let warningColor: Color =
                 isGlucoseVeryLow ? .red : colorScheme == .dark ? .orange : .accentColor
 
             let shouldConfirm = LowGlucoseBolusWarning.shouldConfirm(
                 confirmBolus: state.confirmBolus,
-                currentBG: state.currentBG,
+                isGlucoseVeryLow: isGlucoseVeryLow,
                 minPredBG: state.minPredBG
             )
 

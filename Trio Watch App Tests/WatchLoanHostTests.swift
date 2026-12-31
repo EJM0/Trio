@@ -2039,6 +2039,33 @@ func onMain<T>(_ read: @MainActor() -> T) -> T {
         #expect(world.violations.isEmpty)
     }
 
+    @Test(
+        "With smoothing on, a bolus suggestion uses the smoothed glucose; a raw reading under 54 still stops it"
+    ) func smoothedBolusSuggestion() async throws {
+        let world = LoanFixture()
+        world.smootherState = UnscentedKalmanFilter().persistedState
+        try await world.startLoan(glucose: 120)
+        await world.reading(120)
+        await world.reading(50)
+        let snapshot = try #require(world.host.snapshot)
+        let own = world.host.records.snapshot.glucose
+        let newest = try #require(own.max { $0.dateString < $1.dateString })
+        let loop = WatchLoopInputs.smoothed(
+            snapshot.oref.glucose + own, snapshot: snapshot, ownReadings: own, now: world.clock,
+            smoother: world.host.glucoseSmoother(for: snapshot)
+        )
+        let smoothed = try #require(loop.first { $0.id == newest.id }?.sgv)
+        try #require(smoothed >= 54, "the smoothed value lags the drop: \(smoothed)")
+
+        let learned = world.host.smootherState
+        let result = try #require(world.host.recommendBolus(carbs: 60))
+        let target = try #require(world.host.lastOutputs?.determination?.current_target)
+        #expect(result.targetDifference == Decimal(smoothed) - target)
+        #expect(result.insulinCalculated == 0)
+        #expect(world.host.lowGlucoseBolusWarning()?.message == "Glucose is very low.")
+        #expect(world.host.smootherState == learned)
+    }
+
     @Test("The watch's UKF continues the phone's learning and sends what it learned back") func smootherLearning() async throws {
         let world = LoanFixture()
         let grant = UnscentedKalmanFilter.PersistedState(

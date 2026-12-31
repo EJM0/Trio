@@ -135,13 +135,13 @@ enum BolusSafetyEvaluator {
 enum LowGlucoseBolusWarning {
     static let threshold: Decimal = 54
 
-    static func message(currentBG: Decimal, minPredBG: Decimal) -> String? {
-        if currentBG < threshold { return String(localized: "Glucose is very low.") }
+    static func message(isGlucoseVeryLow: Bool, minPredBG: Decimal) -> String? {
+        if isGlucoseVeryLow { return String(localized: "Glucose is very low.") }
         if minPredBG < threshold { return String(localized: "Glucose forecast is very low.") }
         return nil
     }
 
-    static func shouldConfirm(confirmBolus: Bool, currentBG: Decimal, minPredBG: Decimal) -> Bool {
-        confirmBolus && message(currentBG: currentBG, minPredBG: minPredBG) != nil
+    static func shouldConfirm(confirmBolus: Bool, isGlucoseVeryLow: Bool, minPredBG: Decimal) -> Bool {
+        confirmBolus && message(isGlucoseVeryLow: isGlucoseVeryLow, minPredBG: minPredBG) != nil
     }
 }

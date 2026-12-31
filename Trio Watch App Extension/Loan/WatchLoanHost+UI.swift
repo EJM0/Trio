@@ -524,17 +524,22 @@ extension WatchLoanHost {
     func lowGlucoseBolusWarning(includingForecast: Bool = true) -> (message: String, shouldConfirm: Bool)? {
         guard let snapshot else { return nil }
         let now = env.now()
-        let latest = (snapshot.oref.glucose + records.snapshot.glucose)
-            .filter { now.timeIntervalSince($0.dateString) <= TrioOnWatchRules.readingMaxAge }
-            .max { $0.dateString < $1.dateString }
-        let currentBG = (latest?.glucose ?? latest?.sgv).map { Decimal($0) } ?? .greatestFiniteMagnitude
+        let (readings, newestRaw) = bolusGlucose(snapshot, now: now)
+        var isGlucoseVeryLow = false
+        if let latest = readings.first, let date = latest.date,
+           now.timeIntervalSince(date) <= TrioOnWatchRules.readingMaxAge
+        {
+            // Smoothing lags a fast drop, so the raw reading also counts
+            isGlucoseVeryLow = Decimal(min(latest.glucose, newestRaw ?? latest.glucose)) < LowGlucoseBolusWarning.threshold
+        }
         let forecast = includingForecast ? lastOutputs?.determination?.minPredBG : nil
         let minPredBG = forecast ?? .greatestFiniteMagnitude
-        guard let message = LowGlucoseBolusWarning.message(currentBG: currentBG, minPredBG: minPredBG) else { return nil }
+        guard let message = LowGlucoseBolusWarning.message(isGlucoseVeryLow: isGlucoseVeryLow, minPredBG: minPredBG)
+        else { return nil }
         // grants from before the setting was sent confirm, the safer side
         let confirm = LowGlucoseBolusWarning.shouldConfirm(
             confirmBolus: snapshot.bolusCalculator.confirmBolus ?? true,
-            currentBG: currentBG,
+            isGlucoseVeryLow: isGlucoseVeryLow,
             minPredBG: minPredBG
         )
         return (message, confirm)

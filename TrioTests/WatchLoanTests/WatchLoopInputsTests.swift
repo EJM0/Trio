@@ -88,6 +88,25 @@ import Testing
         raiseOnUnderflow: false, raiseOnDivideByZero: false
     )
 
+    @Test("A copy of the smoother stays close to the loop's values and leaves its learning alone") func smootherCopy() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func window(_ count: Int) -> [(id: String, date: Date, glucose: Int16)] {
+            (0 ..< count).map { ("\($0)", now.addingTimeInterval(Double($0) * 300), Int16(120 + ($0 % 5) * 9)) }
+        }
+        var saves = 0
+        let loop = WatchGlucoseSmoother(state: nil) { _ in saves += 1 }
+        _ = loop.values(window(40))
+        let (learned, savesBefore) = (loop.state, saves)
+
+        #expect(loop.hasValues(newestID: "39"))
+        #expect(!loop.hasValues(newestID: "40"))
+        let previewed = loop.copy().values(window(41))
+        #expect(loop.state == learned)
+        #expect(saves == savesBefore)
+        let difference = loop.values(window(41)).compactMap { id, value in previewed[id].map { abs($0 - value) } }.max()
+        #expect(try #require(difference) <= 3)
+    }
+
     @Test(
         "With smoothing on, a watch reading is smoothed with the phone's raw history, as the phone stores it"
     ) func smoothedWatchReading() throws {

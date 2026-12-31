@@ -206,6 +206,18 @@ final class NoBackgroundActivity: LoanBackgroundActivity {
         return filter
     }
 
+    /// A copy of the loop's UKF for the bolus screen, used until the loop has smoothed the newest reading.
+    @ObservationIgnored private var bolusSmoother: (newestID: String?, filter: WatchGlucoseSmoother)?
+
+    func bolusSmoother(for snapshot: WatchLoanSnapshot, newestID: String?) -> WatchGlucoseSmoother {
+        let loop = glucoseSmoother(for: snapshot)
+        if loop.hasValues(newestID: newestID) { return loop }
+        if let bolusSmoother, bolusSmoother.newestID == newestID { return bolusSmoother.filter }
+        let filter = loop.copy()
+        bolusSmoother = (newestID, filter)
+        return filter
+    }
+
     /// The phone's newest copy for a start without it (Allow Without iPhone).
     private(set) var standingCopy: WatchLoanSnapshot?
     /// The watch's own readings that arrived live, for the Fallback Loop.

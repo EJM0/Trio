@@ -172,7 +172,7 @@ import Testing
                     object.glucose = reading.glucose
                     return object
                 }
-                let variables = manager.updateGlucoseVariables(with: objects)
+                let variables = manager.updateGlucoseVariables(with: objects, shouldSmoothGlucose: false)
                 return ["currentBG": "\(variables.currentBG)", "deltaBG": "\(variables.deltaBG)"]
             }
         }
@@ -180,6 +180,31 @@ import Testing
             actual,
             at: Self.goldenURL.deletingLastPathComponent().appendingPathComponent("bolus-calculator-glucose.json")
         )
+    }
+
+    @Test("With smoothing on, glucose and delta are smoothed and the raw value is kept") func smoothedGlucoseVariables(
+    ) async throws {
+        let stack = try await CoreDataStack.createForTests()
+        let context = stack.newTaskContext()
+        let manager = Self.manager()
+        let now = Date()
+        await context.perform {
+            let objects = [(1, 50, 70), (6, 80, 84), (11, 100, 98)].map { minutesAgo, glucose, smoothed -> GlucoseStored in
+                let object = GlucoseStored(context: context)
+                object.date = now.addingTimeInterval(-Double(minutesAgo) * 60)
+                object.glucose = Int16(glucose)
+                object.smoothedGlucose = NSDecimalNumber(value: smoothed)
+                return object
+            }
+            let smoothed = manager.updateGlucoseVariables(with: objects, shouldSmoothGlucose: true)
+            #expect(smoothed.currentBG == 70)
+            #expect(smoothed.rawBG == 50)
+            #expect(smoothed.deltaBG == -28)
+            let raw = manager.updateGlucoseVariables(with: objects, shouldSmoothGlucose: false)
+            #expect(raw.currentBG == 50)
+            #expect(raw.rawBG == 50)
+            #expect(raw.deltaBG == -50)
+        }
     }
 
     @Test("BolusCalculator.calculate matches the golden") func pureCalculatorMatchesGolden() throws {
@@ -200,6 +225,7 @@ import Testing
             let variables = BolusCalculator.glucoseVariables(
                 readings: readings
                     .map { reading in (reading.minutesAgo.map { now.addingTimeInterval(-$0 * 60) }, reading.glucose) },
+                rawGlucose: nil,
                 now: now
             )
             actual[name] = ["currentBG": "\(variables.currentBG)", "deltaBG": "\(variables.deltaBG)"]

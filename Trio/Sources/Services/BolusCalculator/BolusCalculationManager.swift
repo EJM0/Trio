@@ -201,10 +201,21 @@ final class BaseBolusCalculationManager: BolusCalculationManager, Injectable {
     }
 
     /// Updates glucose-related variables based on recent readings
-    /// - Parameter objects: Array of GlucoseStored objects
+    /// - Parameters:
+    ///   - objects: Array of GlucoseStored objects
+    ///   - shouldSmoothGlucose: Whether to use smoothed glucose, as oref does
     /// - Returns: GlucoseVariables containing current blood glucose and delta
-    func updateGlucoseVariables(with objects: [GlucoseStored]) -> BolusCalculator.GlucoseVariables {
-        BolusCalculator.glucoseVariables(readings: objects.map { ($0.date, $0.glucose) }, now: Date())
+    func updateGlucoseVariables(
+        with objects: [GlucoseStored],
+        shouldSmoothGlucose: Bool
+    ) -> BolusCalculator.GlucoseVariables {
+        BolusCalculator.glucoseVariables(
+            readings: objects.map {
+                ($0.date, BaseGlucoseStorage.algorithmGlucoseValue(for: $0, shouldSmoothGlucose: shouldSmoothGlucose))
+            },
+            rawGlucose: objects.first?.glucose,
+            now: Date()
+        )
     }
 
     /// Updates bolus calculator variables based on recent determinations and current settings
@@ -289,7 +300,10 @@ final class BaseBolusCalculationManager: BolusCalculationManager, Injectable {
                 context: glucoseFetchContext
             )
             let glucoseVars = await glucoseFetchContext.perform {
-                self.updateGlucoseVariables(with: glucoseObjects)
+                self.updateGlucoseVariables(
+                    with: glucoseObjects,
+                    shouldSmoothGlucose: self.settingsManager.settings.smoothGlucose
+                )
             }
 
             // Fetch determination data
@@ -336,6 +350,7 @@ final class BaseBolusCalculationManager: BolusCalculationManager, Injectable {
                 maxIOB: maxIOB,
                 maxCOB: maxCOB,
                 minPredBG: minPredBG ?? bolusVars.minPredBG,
+                rawBG: glucoseVars.rawBG,
                 lastLoopDate: lastLoopDate
             )
         } catch {

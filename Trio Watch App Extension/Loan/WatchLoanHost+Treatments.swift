@@ -4,6 +4,27 @@ import LoopKit
 /// Treatments on the watch while it holds the pump: bolus and carbs, suspend and resume, and cancelling the
 /// override or temp target the loan started with, and start one of the phone's presets.
 extension WatchLoanHost {
+    /// Glucose for a bolus, newest first, as the loop reads it (smoothed when smoothing is on), and the newest one's
+    /// unsmoothed value.
+    func bolusGlucose(
+        _ snapshot: WatchLoanSnapshot,
+        now: Date
+    ) -> (readings: [(date: Date?, glucose: Int16)], newestRaw: Int16?) {
+        let own = records.snapshot.glucose
+        let all = snapshot.oref.glucose + own
+        let newestID = all.max { $0.dateString < $1.dateString }?.id
+        let glucose = WatchLoopInputs.smoothed(
+            all,
+            snapshot: snapshot,
+            ownReadings: own,
+            now: now,
+            smoother: bolusSmoother(for: snapshot, newestID: newestID)
+        ).sorted { $0.dateString > $1.dateString }
+        let readings = glucose.map { (date: Optional($0.dateString), glucose: Int16($0.glucose ?? $0.sgv ?? 0)) }
+        let raw = glucose.first.flatMap { WatchLoopInputs.rawGlucose(snapshot: snapshot, ownReadings: own)[$0.id] }
+        return (readings, raw ?? readings.first?.glucose)
+    }
+
     /// The calculator's recommendation from a determination run now on the records as they are, so carbs entered
     /// since the last cycle count even when that cycle didn't reach the pump; the last cycle's when that run fails.
     func recommendBolus(carbs: Decimal) async -> CalculationResult? {
@@ -26,10 +47,8 @@ extension WatchLoanHost {
               let carbRatio = outputs.profile.carbRatio,
               let target = determination.current_target
         else { return nil }
-        let readings = (snapshot.oref.glucose + records.snapshot.glucose)
-            .sorted { $0.dateString > $1.dateString }
-            .map { (date: Optional($0.dateString), glucose: Int16($0.glucose ?? $0.sgv ?? 0)) }
-        let glucose = BolusCalculator.glucoseVariables(readings: readings, now: now)
+        let (readings, newestRaw) = bolusGlucose(snapshot, now: now)
+        let glucose = BolusCalculator.glucoseVariables(readings: readings, rawGlucose: newestRaw, now: now)
         let input = CalculationInput(
             carbs: carbs,
             currentBG: glucose.currentBG,
@@ -49,6 +68,7 @@ extension WatchLoanHost {
             maxIOB: preferences.maxIOB,
             maxCOB: preferences.maxCOB,
             minPredBG: determination.minPredBG ?? 0,
+            rawBG: glucose.rawBG,
             lastLoopDate: cycleInfo.lastConfirmedCycleAt ?? .distantPast
         )
         return BolusCalculator.calculate(input, now: now) {
