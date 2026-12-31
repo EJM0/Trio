@@ -97,21 +97,23 @@ extension PumpConfig {
             .navigationBarTitleDisplayMode(.automatic)
             .navigationTitle("Insulin Pump")
             .sheet(isPresented: $state.setupPump) {
-                if let pumpManager = state.provider.apsManager.pumpManager {
-                    PumpSettingsView(
-                        pumpManager: pumpManager,
-                        bluetoothManager: state.provider.apsManager.bluetoothManager!,
-                        completionDelegate: state,
-                        setupDelegate: state
-                    )
-                } else if let pumpEntry = state.setupPumpEntry {
-                    PumpSetupView(
-                        pumpEntry: pumpEntry,
-                        pumpInitialSettings: state.initialSettings,
-                        bluetoothManager: state.provider.apsManager.bluetoothManager!,
-                        completionDelegate: state,
-                        setupDelegate: state
-                    )
+                Group {
+                    if let pumpManager = state.provider.apsManager.pumpManager {
+                        PumpSettingsView(
+                            pumpManager: pumpManager,
+                            bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                            completionDelegate: state,
+                            setupDelegate: state
+                        )
+                    } else if let pumpEntry = state.setupPumpEntry {
+                        PumpSetupView(
+                            pumpEntry: pumpEntry,
+                            pumpInitialSettings: state.initialSettings,
+                            bluetoothManager: state.provider.apsManager.bluetoothManager!,
+                            completionDelegate: state,
+                            setupDelegate: state
+                        )
+                    }
                 }
                 .ignoresSafeArea(.keyboard, edges: .bottom)
                 .ignoresSafeArea(.all, edges: .bottom)
