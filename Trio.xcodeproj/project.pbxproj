@@ -103,6 +103,7 @@
 		4B2E5E56B4A54D5EA8608486 /* LoopKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3818AA4C274C26A300843DB3 /* LoopKit.framework */; };
 		A4CEF7BBB9594AD1A935A000 /* LoopKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3818AA4C274C26A300843DB3 /* LoopKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1EB5165261AB48C3AB179F12 /* G7SensorKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3B4BA75E2D8DBD690069D5B8 /* G7SensorKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		4E0C7A000000000000000001 /* NocturneSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 4E0C7A000000000000000002 /* NocturneSDK */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -473,6 +474,7 @@
 				E0CC2C5C275B9F0F00A7BC71 /* HealthKit.framework in Frameworks */,
 				CE95BF5D2BA770C300DC3DE3 /* LoopKitUI.framework in Frameworks */,
 				3E28F2AB2EB5337F00FB9EEB /* ConnectIQ in Frameworks */,
+				4E0C7A000000000000000001 /* NocturneSDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -672,6 +674,7 @@
 				5E12FE112EBC0000000000B1 /* RoundWhiteDiscKit */,
 				3EA5210000000000000000A2 /* ASN1 */,
 				3EA5210000000000000000B2 /* BigInt */,
+				4E0C7A000000000000000002 /* NocturneSDK */,
 			);
 			productName = Trio;
 			productReference = 388E595825AD948C0019842D /* Trio.app */;
@@ -856,6 +859,7 @@
 				3B47C60E2DA0A28F00B0E5EF /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				3E28F2A92EB5337F00FB9EEB /* XCRemoteSwiftPackageReference "connectiq-companion-app-sdk-ios" */,
 				5E12FE112EBC0000000000B0 /* XCLocalSwiftPackageReference "RoundWhiteDiscKit" */,
+				4E0C7A000000000000000003 /* XCRemoteSwiftPackageReference "nocturne-swift" */,
 			);
 			productRefGroup = 388E595925AD948C0019842D /* Products */;
 			projectDirPath = "";
@@ -1758,6 +1762,14 @@
 				minimumVersion = 1.22.0;
 			};
 		};
+		4E0C7A000000000000000003 /* XCRemoteSwiftPackageReference "nocturne-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/nightscout/nocturne-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 0.4.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1805,6 +1817,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 3EA5210000000000000000B3 /* XCRemoteSwiftPackageReference "BigInt" */;
 			productName = BigInt;
+		};
+		4E0C7A000000000000000002 /* NocturneSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4E0C7A000000000000000003 /* XCRemoteSwiftPackageReference "nocturne-swift" */;
+			productName = NocturneSDK;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
