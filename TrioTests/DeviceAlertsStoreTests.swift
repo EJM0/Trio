@@ -140,6 +140,49 @@ import Testing
         #expect(store.canDelete(dayOnly))
     }
 
+    // MARK: - Day + night without a baseline
+
+    @Test("Baseline can be deleted once day and night exist, and stays gone after reload") func baselineStaysDeleted() throws {
+        let suite = Self.makeSuite()
+        func load() -> DeviceAlertsStore {
+            DeviceAlertsStore(defaults: suite.defaults, configsKey: suite.configsKey, snoozesKey: suite.snoozesKey)
+        }
+        let store = load()
+        store.add(DeviceAlertSeverityConfig(severity: .critical, activeOption: .day))
+        store.add(DeviceAlertSeverityConfig(severity: .critical, activeOption: .night))
+        let baseline = try #require(store.configs(in: .critical).first { $0.activeOption == .always })
+        #expect(store.canDelete(baseline))
+        store.remove(baseline)
+
+        #expect(store.configs(in: .critical).map(\.activeOption) == [.day, .night])
+        #expect(load().configs(in: .critical).map(\.activeOption) == [.day, .night])
+    }
+
+    @Test("Removing day or night brings the baseline back") func baselineReturnsWhenWindowMissing() {
+        let day = DeviceAlertSeverityConfig(severity: .critical, activeOption: .day)
+        let night = DeviceAlertSeverityConfig(severity: .critical, activeOption: .night)
+        let store = Self.makeStore(seed: [day, night])
+        store.remove(day)
+        #expect(store.configs(in: .critical).map(\.activeOption) == [.always, .night])
+    }
+
+    @Test("Switching the only baseline to day re-adds a baseline at once") func baselineReturnsOnUpdate() {
+        let store = Self.makeStore()
+        var config = store.configs(in: .critical)[0]
+        config.activeOption = .day
+        store.update(config)
+        #expect(store.configs(in: .critical).map(\.activeOption) == [.always, .day])
+    }
+
+    @Test("Disabled day variant without a baseline doesn't borrow the night variant") func disabledDayWithoutBaseline() {
+        var day = DeviceAlertSeverityConfig(severity: .timeSensitive, activeOption: .day)
+        day.isEnabled = false
+        let night = DeviceAlertSeverityConfig(severity: .timeSensitive, activeOption: .night)
+        let store = Self.makeStore(seed: [day, night])
+        #expect(store.config(for: .timeSensitive, at: Date(), isNight: false) == nil)
+        #expect(store.config(for: .timeSensitive, at: Date(), isNight: true)?.id == night.id)
+    }
+
     // MARK: - Per-tier snooze
 
     /// Builds a unique UserDefaults suite (UUID), wipes its persistent domain,

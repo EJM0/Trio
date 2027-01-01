@@ -8,6 +8,8 @@ import LoopKit
 ///
 /// Seeds three default configs (one per tier, all `activeOption: .always`)
 /// on first launch so every severity has a baseline that always matches.
+/// The baseline is only required while a tier lacks a day or a night variant:
+/// with both present it can be deleted and is not seeded again.
 final class DeviceAlertsStore: ObservableObject {
     static let shared = DeviceAlertsStore()
 
@@ -37,13 +39,7 @@ final class DeviceAlertsStore: ObservableObject {
         self.snoozesKey = snoozesKey
         self.silencedConceptsKey = silencedConceptsKey
         let loaded = Self.decode([DeviceAlertSeverityConfig].self, from: defaults, key: configsKey) ?? []
-        var seeded = loaded
-        for severity in DeviceAlertSeverity.allCases
-            where !seeded.contains(where: { $0.severity == severity && $0.activeOption == .always })
-        {
-            seeded.append(DeviceAlertSeverityConfig(severity: severity, activeOption: .always))
-        }
-        configs = Self.sorted(seeded)
+        configs = Self.normalized(loaded)
         let snoozes = Self.decode([String: Date].self, from: defaults, key: snoozesKey) ?? [:]
         tierSnoozes = snoozes.filter { $0.value > Date() }
         silencedConcepts = Self.decode(Set<String>.self, from: defaults, key: silencedConceptsKey) ?? []
@@ -102,8 +98,10 @@ final class DeviceAlertsStore: ObservableObject {
     /// Find the active config for a severity at the given moment. Considers
     /// only enabled variants; picks the one whose `activeOption` matches the
     /// current day/night window, falling back to the `.always` baseline.
-    /// Returns nil if every variant in this severity is disabled — caller
-    /// should drop the alarm in that case (user explicitly opted out).
+    /// Returns nil if every variant in this severity is disabled, or if the
+    /// current window's variant is disabled and the tier has no `.always`
+    /// baseline — caller should drop the alarm in that case (user explicitly
+    /// opted out).
     func config(
         for severity: DeviceAlertSeverity,
         at _: Date,
@@ -126,7 +124,12 @@ final class DeviceAlertsStore: ObservableObject {
             }
         }
         if let windowMatch { return windowMatch }
-        return matching.first { $0.activeOption == .always } ?? matching.first
+        if let baseline = matching.first(where: { $0.activeOption == .always }) { return baseline }
+        // Day and night variants without a baseline: the current window's
+        // variant is disabled, so don't borrow the other window's.
+        let hasBaseline = configs.contains { $0.severity == severity && $0.activeOption == .always }
+        if !hasBaseline, Self.coversDayAndNight(severity, in: configs) { return nil }
+        return matching.first
     }
 
     /// All configs in a single severity tier, sorted by `activeOption`
@@ -138,28 +141,51 @@ final class DeviceAlertsStore: ObservableObject {
     // MARK: - Mutators
 
     func add(_ config: DeviceAlertSeverityConfig) {
-        configs.append(config)
-        configs = Self.sorted(configs)
+        configs = Self.normalized(configs + [config])
     }
 
     func update(_ config: DeviceAlertSeverityConfig) {
         guard let index = configs.firstIndex(where: { $0.id == config.id }) else { return }
-        configs[index] = config
-        configs = Self.sorted(configs)
+        var updated = configs
+        updated[index] = config
+        configs = Self.normalized(updated)
     }
 
     func remove(_ config: DeviceAlertSeverityConfig) {
         guard canDelete(config) else { return }
-        configs.removeAll { $0.id == config.id }
+        configs = Self.normalized(configs.filter { $0.id != config.id })
     }
 
-    /// At least one `.always` config per severity must remain so every alarm
-    /// has a baseline to fall back to. Other variants (.day / .night) can be
-    /// freely removed.
+    /// The last `.always` config of a severity can only go when day and night
+    /// variants cover the whole day without it. Those can be freely removed —
+    /// the baseline comes back as soon as one of them is missing.
     func canDelete(_ config: DeviceAlertSeverityConfig) -> Bool {
         guard config.activeOption == .always else { return true }
         let alwaysCount = configs.filter { $0.severity == config.severity && $0.activeOption == .always }.count
-        return alwaysCount > 1
+        return alwaysCount > 1 || Self.coversDayAndNight(config.severity, in: configs)
+    }
+
+    // MARK: - Baseline
+
+    private static func coversDayAndNight(
+        _ severity: DeviceAlertSeverity,
+        in list: [DeviceAlertSeverityConfig]
+    ) -> Bool {
+        let options = list.filter { $0.severity == severity }.map(\.activeOption)
+        return options.contains(.day) && options.contains(.night)
+    }
+
+    /// Sorts the list and adds a default `.always` config to every severity
+    /// that would otherwise have no variant for part of the day.
+    private static func normalized(_ list: [DeviceAlertSeverityConfig]) -> [DeviceAlertSeverityConfig] {
+        var result = list
+        for severity in DeviceAlertSeverity.allCases
+            where !result.contains(where: { $0.severity == severity && $0.activeOption == .always })
+            && !coversDayAndNight(severity, in: result)
+        {
+            result.append(DeviceAlertSeverityConfig(severity: severity, activeOption: .always))
+        }
+        return sorted(result)
     }
 
     // MARK: - Sorting + Codable helpers
