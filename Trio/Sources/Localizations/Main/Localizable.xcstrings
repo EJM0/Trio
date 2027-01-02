@@ -147938,7 +147938,7 @@
         }
       }
     },
-    "Drag a part to move it. Drag one up from Available Parts to add it, or drop it back onto the list to remove it. A removed part still shows up when it holds a value, for example fat and protein from a meal preset." : {
+    "Drag a part to move it. Drag one up from Available Parts to add it, or drop it back there to remove it. A removed part still shows up when it holds a value, for example fat and protein from a meal preset." : {
 
     },
     "Drag a widget to move it. Drag one up from Available Widgets to add it, or drop it back onto the list to remove it." : {
