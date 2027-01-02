@@ -35,7 +35,7 @@ final class WatchLogIngest: @unchecked Sendable {
 
     private let defaults: UserDefaults
     private let sink: () -> any LogSink
-    private let now: @Sendable () -> Date
+    private let now: @Sendable() -> Date
     private let queue = DispatchQueue(label: "WatchLogIngest.queue", qos: .utility)
     private let ingestedBatches = OSAllocatedUnfairLock(initialState: 0)
     private let lastStore = OSAllocatedUnfairLock<Task<UInt64, Never>?>(initialState: nil)
@@ -43,7 +43,7 @@ final class WatchLogIngest: @unchecked Sendable {
     init(
         defaults: UserDefaults = .standard,
         sink: @escaping () -> any LogSink = { TrioLogger.sink },
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable() -> Date = { Date() }
     ) {
         self.defaults = defaults
         self.sink = sink

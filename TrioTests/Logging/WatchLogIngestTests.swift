@@ -136,8 +136,9 @@ import Testing
         Set(fixture.sink.snapshot().map(\.message))
     }
 
-    @Test("A gap given up after 6 hours: the ack goes on, the missing entries are still stored when they come")
-    func givenUpGapStillStored() async throws {
+    @Test(
+        "A gap given up after 6 hours: the ack goes on, the missing entries are still stored when they come"
+    ) func givenUpGapStillStored() async throws {
         let fixture = try Fixture()
         _ = await fixture.ingest.ingest(try fixture.stage(Self.entries(1 ... 10)))
         #expect(await fixture.ingest.ingest(try fixture.stage(Self.entries(51 ... 80))) == 10)
@@ -148,8 +149,7 @@ import Testing
         #expect(fixture.sink.snapshot().count == 100)
     }
 
-    @Test("A gap that is filling waits again from its progress, and nothing above it is dropped")
-    func fillingGapWaitsAgain() async throws {
+    @Test("A gap that is filling waits again from its progress, and nothing above it is dropped") func fillingGapWaitsAgain() async throws {
         let fixture = try Fixture()
         _ = await fixture.ingest.ingest(try fixture.stage(Self.entries(1 ... 10)))
         _ = await fixture.ingest.ingest(try fixture.stage(Self.entries(51 ... 80)))
@@ -159,8 +159,7 @@ import Testing
         #expect(messages(fixture) == Set((1 ... 80).map { "entry \($0)" }))
     }
 
-    @Test("Part of a given-up gap arriving later is stored; the rest still waits to be stored")
-    func givenUpGapInParts() async throws {
+    @Test("Part of a given-up gap arriving later is stored; the rest still waits to be stored") func givenUpGapInParts() async throws {
         let fixture = try Fixture()
         _ = await fixture.ingest.ingest(try fixture.stage(Self.entries(1 ... 10)))
         _ = await fixture.ingest.ingest(try fixture.stage(Self.entries(51 ... 80)))
@@ -182,8 +181,8 @@ import Testing
 
     // MARK: - First contact
 
-    @Test("A new phone starts at the watch's acknowledgement: an older batch arriving second is stored")
-    func newPhoneNewerFirst() async throws {
+    @Test("A new phone starts at the watch's acknowledgement: an older batch arriving second is stored") func newPhoneNewerFirst(
+    ) async throws {
         let fixture = try Fixture()
         var newer = try fixture.stage(Self.entries(51 ... 80))
         newer.acked = 0
@@ -196,8 +195,8 @@ import Testing
         #expect(messages(fixture) == Set((1 ... 80).map { "entry \($0)" }))
     }
 
-    @Test("A new phone with a watch that acknowledged entries elsewhere waits only for the rest")
-    func newPhoneAckedElsewhere() async throws {
+    @Test("A new phone with a watch that acknowledged entries elsewhere waits only for the rest") func newPhoneAckedElsewhere(
+    ) async throws {
         let fixture = try Fixture()
         var newer = try fixture.stage(Self.entries(51 ... 80))
         newer.acked = 40
@@ -206,8 +205,9 @@ import Testing
         #expect(await fixture.ingest.ingest(try fixture.stage(Self.entries(41 ... 50))) == 80)
     }
 
-    @Test("An older watch that doesn't send its acknowledgement: what is below the first file is still stored")
-    func newPhoneOlderWatch() async throws {
+    @Test(
+        "An older watch that doesn't send its acknowledgement: what is below the first file is still stored"
+    ) func newPhoneOlderWatch() async throws {
         let fixture = try Fixture()
         #expect(await fixture.ingest.ingest(try fixture.stage(Self.entries(51 ... 80))) == 80)
         #expect(await fixture.ingest.ingest(try fixture.stage(Self.entries(1 ... 50))) == 80)
@@ -220,7 +220,10 @@ import Testing
         let (url, metadata) = try fixture.received(entries)
         var withAcked = metadata
         withAcked[WatchLogTransfer.acked] = NSNumber(value: 4)
-        let batch = try #require(WatchLogIngest.stage(url, metadata: withAcked, into: fixture.directory.appendingPathComponent("s")))
+        let batch = try #require(
+            WatchLogIngest
+                .stage(url, metadata: withAcked, into: fixture.directory.appendingPathComponent("s"))
+        )
         #expect(batch.acked == 4)
         try? FileManager.default.removeItem(at: batch.file)
     }
