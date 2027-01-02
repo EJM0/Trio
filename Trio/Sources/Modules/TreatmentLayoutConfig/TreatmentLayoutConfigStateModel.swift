@@ -4,29 +4,26 @@ extension TreatmentLayoutConfig {
     final class StateModel: BaseStateModel<Provider> {
         @Published var layout: TreatmentLayout = .default
         @Published private(set) var available: Set<TreatmentLayoutItem> = []
-        private(set) var hasReducedBolus = false
-        private(set) var hasSuperBolus = false
 
-        var placedItems: [TreatmentLayoutItem] { layout.placedItems(available: available) }
+        var rows: [TreatmentLayoutRow] { layout.rows(from: layout.placedItems(available: available)) }
         var removedItems: [TreatmentLayoutItem] { layout.removedItems(available: available) }
+        var combinablePairs: [TreatmentLayoutPair] { layout.combinablePairs(available: available) }
 
         override func subscribe() {
-            hasReducedBolus = settingsManager.settings.fattyMeals
-            hasSuperBolus = settingsManager.settings.sweetMeals
             available = TreatmentLayoutItem.available(in: settingsManager.settings)
             subscribeSetting(\.treatmentLayout, on: $layout) { layout = $0 }
         }
 
-        func moveUp(_ item: TreatmentLayoutItem) {
-            guard let index = placedItems.firstIndex(of: item), index > 0 else { return }
-            let previous = placedItems[index - 1]
-            layout.place(item, on: previous)
+        /// `destination` counts the moved row too, as `onMove` gives it
+        func moveRows(from source: IndexSet, to destination: Int) {
+            guard let index = source.first else { return }
+            layout.move(rows[index].items, to: destination > index ? destination - 1 : destination, available: available)
         }
 
-        func moveDown(_ item: TreatmentLayoutItem) {
-            guard let index = placedItems.firstIndex(of: item), index < placedItems.count - 1 else { return }
-            let next = placedItems[index + 1]
-            layout.place(item, on: next)
+        func removeRows(at offsets: IndexSet) {
+            var changed = layout
+            offsets.flatMap { rows[$0].items }.forEach { changed.remove($0) }
+            layout = changed
         }
     }
 }

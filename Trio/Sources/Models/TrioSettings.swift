@@ -99,7 +99,6 @@ struct TrioSettings: JSON, Equatable, Encodable {
     var mealTimeReminderPresets: [Decimal] = [15, 30]
     var displayPresets: Bool = true
     var confirmBolus: Bool = false
-    var bolusFollowsRecommendation: Bool = true
     var enableQuickPickTreatments: Bool = false
     var treatmentLayout: TreatmentLayout = .default
     var useLiveActivity: Bool = false
@@ -528,10 +527,6 @@ extension TrioSettings: Decodable {
 
         if let confirmBolus = try? container.decode(Bool.self, forKey: .confirmBolus) {
             settings.confirmBolus = confirmBolus
-        }
-
-        if let bolusFollowsRecommendation = try? container.decode(Bool.self, forKey: .bolusFollowsRecommendation) {
-            settings.bolusFollowsRecommendation = bolusFollowsRecommendation
         }
 
         if let enableQuickPickTreatments = try? container.decode(Bool.self, forKey: .enableQuickPickTreatments) {

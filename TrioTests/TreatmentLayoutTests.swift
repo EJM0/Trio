@@ -69,15 +69,15 @@ import Testing
         let all = Set(TreatmentLayoutItem.allCases)
         var layout = TreatmentLayout.default
 
-        layout.move(.chart, to: 2, available: all)
+        layout.move([.chart], to: 2, available: all)
         #expect(layout.placedItems(available: all).firstIndex(of: .chart) == 2)
-        layout.move(.chart, to: 0, available: all)
+        layout.move([.chart], to: 0, available: all)
         #expect(layout == .default)
-        layout.move(.carbs, to: all.count, available: all)
+        layout.move([.carbs], to: all.count, available: all)
         #expect(layout.placedItems(available: all).last == .carbs)
 
         layout.remove(.note)
-        layout.move(.note, to: 1, available: all)
+        layout.move([.note], to: 1, available: all)
         #expect(layout.placedItems(available: all)[1] == .note)
     }
 
@@ -89,17 +89,73 @@ import Testing
         #expect(layout.hidden.isEmpty)
     }
 
+    // MARK: - Combined rows
+
+    private func rowItems(_ layout: TreatmentLayout) -> [[TreatmentLayoutItem]] {
+        layout.rows(from: layout.placedItems(available: everything)).map(\.items)
+    }
+
+    @Test("Nothing is combined by default") func nothingCombined() {
+        #expect(rowItems(.default).allSatisfy { $0.count == 1 })
+    }
+
+    @Test("Combining brings the two parts together and is saved") func combines() throws {
+        var settings = TrioSettings()
+        settings.treatmentLayout.place(.externalInsulin, on: .chart)
+        settings.treatmentLayout.setCombined(.mealTimeReminderAndExternalInsulin, true)
+        #expect(rowItems(settings.treatmentLayout).first == [.externalInsulin, .mealTimeReminder])
+        #expect(Set(settings.treatmentLayout.order) == everything)
+        #expect(try roundTrip(settings).treatmentLayout == settings.treatmentLayout)
+
+        settings.treatmentLayout.setCombined(.mealTimeReminderAndExternalInsulin, false)
+        #expect(rowItems(settings.treatmentLayout).allSatisfy { $0.count == 1 })
+    }
+
+    @Test("A combined row moves as one, and no other row gets between") func movesCombinedRow() {
+        var layout = TreatmentLayout.default
+        layout.setCombined(.timeAndNote, true)
+        layout.move([.time, .note], to: 0, available: everything)
+        #expect(rowItems(layout).first == [.time, .note])
+
+        layout.move([.chart], to: 0, available: everything)
+        layout.move([.chart], to: 1, available: everything)
+        #expect(Array(rowItems(layout).prefix(2)) == [[.time, .note], [.chart]])
+    }
+
+    @Test("A saved pair that no longer exists is skipped") func unknownPair() throws {
+        let json = #"{"order": ["bolus"], "hidden": [], "combined": ["recommendationAndBolus", "timeAndNote"]}"#
+        let layout = try JSONDecoder().decode(TreatmentLayout.self, from: Data(json.utf8))
+        #expect(layout.combined == [.timeAndNote])
+    }
+
+    @Test("Removing a part separates its row") func removingSeparates() {
+        var layout = TreatmentLayout.default
+        layout.setCombined(.timeAndNote, true)
+        layout.remove(.note)
+        #expect(layout.combined.isEmpty)
+        #expect(!layout.combinablePairs(available: everything).contains(.timeAndNote))
+    }
+
     // MARK: - Safety
 
     @Test(
         "Parts a dose is based on cannot be removed",
-        arguments: [TreatmentLayoutItem.chart, .carbs, .recommendation, .bolus]
+        arguments: [TreatmentLayoutItem.carbs, .recommendation, .bolus]
     ) func requiredPartsStay(item: TreatmentLayoutItem) {
         var layout = TreatmentLayout.default
         let removed = layout.remove(item)
         #expect(!removed)
         #expect(layout.placedItems(available: everything).contains(item))
         #expect(!TreatmentLayout(order: [], hidden: [item]).hidden.contains(item))
+    }
+
+    @Test("The chart can be removed and added again") func chartIsOptional() {
+        var layout = TreatmentLayout.default
+        let removed = layout.remove(.chart)
+        #expect(removed)
+        #expect(!layout.visibleItems(available: everything, holdingValue: []).contains(.chart))
+        layout.move([.chart], to: 0, available: everything)
+        #expect(layout == .default)
     }
 
     @Test("A removed part with a value is shown last") func removedPartWithValueIsShown() {
@@ -119,7 +175,8 @@ import Testing
         state.useSuperBolus = true
         state.mealTimeReminderMinutes = 15
         state.externalInsulin = true
-        let removable = everything.filter { !$0.isRequired }
+        // the chart has nothing to enter
+        let removable = everything.filter { !$0.isRequired && $0 != .chart }
         #expect(state.layoutItemsHoldingValue.isSuperset(of: removable))
     }
 
@@ -131,18 +188,6 @@ import Testing
 
         state.mealManagerOnlyCarbs = true
         #expect(state.layoutItemsHoldingValue.isEmpty)
-    }
-
-    // MARK: - Rows
-
-    @Test("Pairs share a row only next to each other in their default order") func pairedRows() {
-        let rows = TreatmentLayoutRow.rows(from: TreatmentLayout.default.order)
-        #expect(rows.map(\.items) == [
-            [.chart], [.carbs], [.fatAndProtein], [.time, .note],
-            [.bolusModifiers], [.recommendation, .bolus], [.mealTimeReminder, .externalInsulin]
-        ])
-        #expect(TreatmentLayoutRow.rows(from: [.note, .time, .carbs]).map(\.items) == [[.note], [.time], [.carbs]])
-        #expect(TreatmentLayoutRow.rows(from: [.recommendation]).map(\.items) == [[.recommendation]])
     }
 
     // MARK: - Cards

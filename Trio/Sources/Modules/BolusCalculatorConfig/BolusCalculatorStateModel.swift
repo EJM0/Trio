@@ -14,7 +14,6 @@ extension BolusCalculatorConfig {
         @Published var mealTimeReminderPresets: [Decimal] = [15, 30]
         @Published var displayPresets: Bool = true
         @Published var confirmBolusWhenVeryLowGlucose: Bool = false
-        @Published var bolusFollowsRecommendation: Bool = true
         @Published var mealManagerScannerEnabled: Bool = false
         @Published var mealManagerOnlyCarbs: Bool = false
         @Published var openFoodFactsUsername: String = ""
@@ -114,9 +113,6 @@ extension BolusCalculatorConfig {
             subscribeSetting(\.sweetMealFactor, on: $sweetMealFactor) { sweetMealFactor = $0 }
             subscribeSetting(\.confirmBolus, on: $confirmBolusWhenVeryLowGlucose) {
                 confirmBolusWhenVeryLowGlucose = $0
-            }
-            subscribeSetting(\.bolusFollowsRecommendation, on: $bolusFollowsRecommendation) {
-                bolusFollowsRecommendation = $0
             }
             subscribeSetting(\.mealManagerScannerEnabled, on: $mealManagerScannerEnabled) {
                 mealManagerScannerEnabled = $0

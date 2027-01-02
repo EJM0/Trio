@@ -756,12 +756,6 @@ extension SettingsExport {
                 addSetting(
                     category: featuresCategory,
                     subcategory: treatmentsSubcategory,
-                    name: String(localized: "Update Bolus Automatically"),
-                    value: trioSettings.bolusFollowsRecommendation ? String(localized: "Enabled") : String(localized: "Disabled")
-                )
-                addSetting(
-                    category: featuresCategory,
-                    subcategory: treatmentsSubcategory,
                     name: String(localized: "Very Low Glucose Warning"),
                     value: trioSettings.confirmBolus ? String(localized: "Enabled") : String(localized: "Disabled")
                 )
@@ -777,6 +771,14 @@ extension SettingsExport {
                     name: String(localized: "Treatment Layout"),
                     value: trioSettings.treatmentLayout
                         .placedItems(available: TreatmentLayoutItem.available(in: trioSettings))
+                        .map(\.displayName)
+                        .joined(separator: ", ")
+                )
+                addSetting(
+                    category: featuresCategory,
+                    subcategory: treatmentsSubcategory,
+                    name: String(localized: "Combine Rows"),
+                    value: TreatmentLayoutPair.allCases.filter(trioSettings.treatmentLayout.combined.contains)
                         .map(\.displayName)
                         .joined(separator: ", ")
                 )

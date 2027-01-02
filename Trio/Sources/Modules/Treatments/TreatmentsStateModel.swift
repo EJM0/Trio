@@ -26,12 +26,7 @@ extension Treatments {
         var glucoseColorScheme: GlucoseColorScheme = .staticColor
 
         var predictions: Predictions?
-        var amount: Decimal = 0 {
-            didSet { if amount != oldValue { isBolusUpdatePending = false } }
-        }
-
-        var isBolusUpdatePending = false
-        var isKeyboardVisible = false
+        var amount: Decimal = 0
         var insulinRecommended: Decimal = 0
         var insulinRequired: Decimal = 0
         var units: GlucoseUnits = .mgdL
@@ -48,17 +43,12 @@ extension Treatments {
         var minDelta: Decimal = 0
         var expectedDelta: Decimal = 0
         var minPredBG: Decimal = 0
-
-        /// `minPredBG` from a forecast that excludes the bolus sitting in the entry field.
+        /// `minPredBG` without the bolus in the entry field, for the recommendation only.
         ///
-        /// The chart and the pre-enact warning want the entered dose included — that is exactly the
-        /// "what happens if I give this" preview. The recommendation must not see it: the entered
-        /// amount is not delivered insulin, and feeding it back makes the calculation self-cancelling.
-        /// Accepting a meal bolus dips the forecast below 54, the calculator's safety check then
-        /// returns 0, and the next recalculation (a Reduced/Super Bolus toggle) collapses both the
-        /// recommendation and the accepted amount to 0.
+        /// That bolus is not delivered yet. Counting it would make the recommendation cancel itself out: using it
+        /// lowers the forecast, and below 54 mg/dL the next calculation (a Reduced or Super Bolus toggle, other
+        /// carbs, another time) returns 0. The chart and the low glucose warning do count the entered bolus.
         var minPredBGWithoutEnteredBolus: Decimal = 0
-
         var lastLoopDate: Date?
         var isAwaitingDeterminationResult: Bool = false
         var carbRatio: Decimal = 0
@@ -90,7 +80,6 @@ extension Treatments {
         var useFattyMealCorrectionFactor: Bool = false
         var displayPresets: Bool = true
         var confirmBolus: Bool = false
-        var bolusFollowsRecommendation: Bool = true
 
         var currentBasal: Decimal = 0
         var currentCarbRatio: Decimal = 0
@@ -183,7 +172,6 @@ extension Treatments {
         /// since Home.StateModel sorts the opposite way under the same property name.
         var latestGlucose: GlucoseStored? { glucoseFromPersistence.first }
         var determination: [OrefDetermination] = []
-        var chartDeterminations: [OrefDetermination] = []
         var preprocessedData: [(id: UUID, forecast: Forecast, forecastValue: ForecastValue)] = []
         var predictionsForChart: Predictions?
         var simulatedDetermination: Determination?
@@ -289,7 +277,6 @@ extension Treatments {
         /// In-flight work started by this instance; cancelled in `cleanupTreatmentState()`.
         @ObservationIgnored private var setupTask: Task<Void, Never>?
         @ObservationIgnored private var determinationUpdateTask: Task<Void, Never>?
-        @ObservationIgnored private var recommendationTask: Task<Void, Never>?
 
         func cleanupTreatmentState() {
             guard !hasCleanedUp else { return }
@@ -307,7 +294,6 @@ extension Treatments {
             // Cancel in-flight work — the setup task awaits a full oref simulation.
             setupTask?.cancel()
             determinationUpdateTask?.cancel()
-            recommendationTask?.cancel()
 
             broadcaster?.unregister(DeterminationObserver.self, observer: self)
             broadcaster?.unregister(BolusFailureObserver.self, observer: self)
@@ -461,7 +447,6 @@ extension Treatments {
             mealTimeReminderPresets = TrioSettings.normalizedMealTimeReminderPresets(settings.settings.mealTimeReminderPresets)
             displayPresets = settings.settings.displayPresets
             confirmBolus = settings.settings.confirmBolus
-            bolusFollowsRecommendation = settings.settings.bolusFollowsRecommendation
             forecastDisplayType = settings.settings.forecastDisplayType
             lowGlucose = settingsManager.settings.low
             highGlucose = settingsManager.settings.high
@@ -549,9 +534,7 @@ extension Treatments {
 
         /// Calculate insulin recommendation
         func calculateInsulin() async -> Decimal {
-            // Safely get minPredBG on main thread. This is the forecast *without* the entered bolus —
-            // the recommendation says how much to give, so it cannot shrink because the user already
-            // typed (or accepted) an amount into the Bolus field.
+            // Safely get minPredBG on main thread
             let localMinPredBG = await MainActor.run {
                 minPredBGWithoutEnteredBolus
             }
@@ -597,45 +580,6 @@ extension Treatments {
             }
 
             return apsManager.roundBolus(amount: result.insulinCalculated)
-        }
-
-        /// Marks a bolus taken from the recommendation, so it follows the next one.
-        @MainActor func holdAcceptedRecommendation() {
-            guard bolusFollowsRecommendation, amount > 0, amount == insulinCalculated else { return }
-            isBolusUpdatePending = true
-        }
-
-        /// An accepted bolus follows only once the keyboard is closed, so a cleared field can't zero it.
-        @MainActor func applyRecommendation(_ recommendation: Decimal) {
-            insulinCalculated = recommendation
-            guard isBolusUpdatePending, !isKeyboardVisible else { return }
-            amount = recommendation
-            isBolusUpdatePending = false
-        }
-
-        /// Recomputes the recommendation after a user-driven input change. A newer call cancels the
-        /// one in flight, so only the last calculation publishes.
-        ///
-        /// `followsAcceptedAmount: false` is for the Bolus field's own edits. New determinations go
-        /// through `scheduleInsulinAndForecastUpdate()`, which never changes the entered bolus.
-        @MainActor func refreshInsulinRecommendation(
-            updatingForecasts: Bool = false,
-            forceForecasts: Bool = false,
-            followsAcceptedAmount: Bool = true
-        ) {
-            if followsAcceptedAmount { holdAcceptedRecommendation() }
-            recommendationTask?.cancel()
-            recommendationTask = Task { @MainActor in
-                if updatingForecasts {
-                    await updateForecasts(force: forceForecasts)
-                    guard !Task.isCancelled else { return }
-                }
-
-                let newRecommendation = await calculateInsulin()
-                guard !Task.isCancelled else { return }
-
-                applyRecommendation(newRecommendation)
-            }
         }
 
         // MARK: - Button tasks
@@ -1164,21 +1108,7 @@ extension Treatments.StateModel {
         }
     }
 
-    @MainActor private func refreshChartDeterminations() {
-        let request = NSFetchRequest<OrefDetermination>(entityName: "OrefDetermination")
-        request.sortDescriptors = [NSSortDescriptor(keyPath: \OrefDetermination.deliverAt, ascending: false)]
-        request.predicate = NSPredicate.determinationsForCobIobCharts(since: Date(timeIntervalSinceNow: -(4 * 60 + 10) * 60))
-        do {
-            chartDeterminations = try viewContext.fetch(request)
-        } catch {
-            warning(.bolus, "Fetching determinations for the forecast chart failed", error: error)
-        }
-    }
-
     @MainActor private func updateDeterminationFromController() {
-        // before the guard: the chart's history is worth reading even when the loop is stale
-        refreshChartDeterminations()
-
         guard let objects = determinationController.fetchedObjects,
               let mostRecentDetermination = objects.first else { return }
 
@@ -1188,8 +1118,6 @@ extension Treatments.StateModel {
         insulinRequired = (mostRecentDetermination.insulinReq ?? 0) as Decimal
         evBG = (mostRecentDetermination.eventualBG ?? 0) as Decimal
         minPredBG = (mostRecentDetermination.minPredBGFromReason ?? 0) as Decimal
-        // A real determination knows nothing about the amount in the entry field, so it is the
-        // bolus-free forecast until the next simulation runs.
         minPredBGWithoutEnteredBolus = minPredBG
         lastLoopDate = apsManager.lastLoopDate as Date?
         target = (mostRecentDetermination.currentTarget ?? currentBGTarget as NSDecimalNumber) as Decimal
@@ -1234,34 +1162,25 @@ extension Treatments.StateModel {
 }
 
 extension Treatments.StateModel {
-    @MainActor func updateForecasts(with forecastData: Determination? = nil, force: Bool = false)
-    async
-    {
-        guard isActive || force else {
-            debug(.bolus, "updateForecasts not fired")
-            return
-        }
+    @MainActor func updateForecasts(with forecastData: Determination? = nil, force: Bool = false) async {
+        guard isActive || force else { return }
 
         if let forecastData = forecastData {
             simulatedDetermination = forecastData
             debug(.bolus, "Forecast taken from latest determination, min predicted BG \(minPredBG) mg/dL")
         } else {
             let simulatedCarbs = carbs + scannedCarbs
-            let entryDate = date
             let enteredBolus = amount
+            let entryDate = date
 
-            let chartSimulation = Task { [self] in
-                debug(.bolus, "calling simulateDetermineBasal to get forecast data")
-                return await apsManager.simulateDetermineBasal(
+            let simulation = Task { [self] in
+                await apsManager.simulateDetermineBasal(
                     simulatedCarbsAmount: simulatedCarbs,
                     simulatedBolusAmount: enteredBolus,
                     simulatedCarbsDate: entryDate
                 )
             }
-
-            // The recommendation is computed from a forecast without the entered bolus — see
-            // `minPredBGWithoutEnteredBolus`. With an empty Bolus field the two runs are identical,
-            // so the second oref simulation is only paid for once something is actually entered.
+            // Without an entered bolus both would be the same, so the second one is skipped
             let bolusFreeSimulation: Task<Determination?, Never>? = enteredBolus > 0 ? Task { [self] in
                 await apsManager.simulateDetermineBasal(
                     simulatedCarbsAmount: simulatedCarbs,
@@ -1270,8 +1189,8 @@ extension Treatments.StateModel {
                 )
             } : nil
 
-            let simulated = await chartSimulation.value
-            let bolusFree = await bolusFreeSimulation?.value ?? simulated
+            let simulated = await simulation.value
+            let bolusFree = await bolusFreeSimulation?.value ?? (bolusFreeSimulation == nil ? simulated : nil)
 
             // Stale minPredBG/cob from a superseded run would feed the next bolus calculation.
             guard !Task.isCancelled else { return }
@@ -1283,7 +1202,10 @@ extension Treatments.StateModel {
                 minPredBG = simDetermination.minPredBGFromReason ?? 0
                 debug(.bolus, "Forecast simulated, min predicted BG \(minPredBG) mg/dL")
             }
-            minPredBGWithoutEnteredBolus = bolusFree?.minPredBGFromReason ?? minPredBG
+            // If only this simulation failed, the lower value with the bolus is the safe one
+            if simulated != nil || bolusFree != nil {
+                minPredBGWithoutEnteredBolus = bolusFree.map { $0.minPredBGFromReason ?? 0 } ?? minPredBG
+            }
         }
 
         predictionsForChart = simulatedDetermination?.predictions

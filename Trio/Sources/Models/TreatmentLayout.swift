@@ -25,15 +25,15 @@ enum TreatmentLayoutItem: String, CaseIterable, Identifiable, Codable, Hashable 
 
     var id: String { rawValue }
 
-    /// Required parts can be moved, but not removed: they show what a dose is based on.
+    /// Required parts can be moved, but not removed: they are what a dose needs at least.
     var isRequired: Bool {
         switch self {
         case .bolus,
              .carbs,
-             .chart,
              .recommendation:
             return true
         case .bolusModifiers,
+             .chart,
              .externalInsulin,
              .fatAndProtein,
              .mealTimeReminder,
@@ -114,17 +114,44 @@ enum TreatmentLayoutItem: String, CaseIterable, Identifiable, Codable, Hashable 
     }
 }
 
-/// The order of the parts on the treatment screen, and which ones the user removed.
+/// Two parts that are small enough to share one row, if the user wants that.
+enum TreatmentLayoutPair: String, CaseIterable, Identifiable {
+    case timeAndNote
+    case mealTimeReminderAndExternalInsulin
+
+    var id: String { rawValue }
+
+    var items: [TreatmentLayoutItem] {
+        switch self {
+        case .timeAndNote: return [.time, .note]
+        case .mealTimeReminderAndExternalInsulin: return [.mealTimeReminder, .externalInsulin]
+        }
+    }
+
+    var displayName: String { items.map(\.displayName).joined(separator: " + ") }
+}
+
+/// A row on the treatment screen: one part, or a combined pair in the order the user gave it
+struct TreatmentLayoutRow: Identifiable, Equatable {
+    let items: [TreatmentLayoutItem]
+    let pair: TreatmentLayoutPair?
+
+    var id: String { pair?.rawValue ?? items[0].rawValue }
+    var isRemovable: Bool { !items.contains(where: \.isRequired) }
+}
+
+/// The order of the parts on the treatment screen, which ones the user removed, and which share a row.
 struct TreatmentLayout: Equatable {
     /// Every part exactly once, removed ones included, so a part comes back where it was
     private(set) var order: [TreatmentLayoutItem]
     private(set) var hidden: Set<TreatmentLayoutItem>
+    private(set) var combined: Set<TreatmentLayoutPair>
 
     static let `default` = TreatmentLayout(order: TreatmentLayoutItem.allCases, hidden: [])
 
     /// Repairs whatever it is given: duplicates are dropped, required parts are never hidden, and a
     /// missing part (one added in a later version of Trio) is put after the part it follows by default.
-    init(order: [TreatmentLayoutItem], hidden: Set<TreatmentLayoutItem>) {
+    init(order: [TreatmentLayoutItem], hidden: Set<TreatmentLayoutItem>, combined: Set<TreatmentLayoutPair> = []) {
         var repaired: [TreatmentLayoutItem] = []
         for item in order where !repaired.contains(item) {
             repaired.append(item)
@@ -138,6 +165,7 @@ struct TreatmentLayout: Equatable {
 
         self.order = repaired
         self.hidden = hidden.filter { !$0.isRequired }
+        self.combined = combined
     }
 
     // MARK: - Reading
@@ -162,7 +190,38 @@ struct TreatmentLayout: Equatable {
             + removedItems(available: available).filter { holdingValue.contains($0) }
     }
 
+    /// Groups `items` into rows. A combined pair shares a row only where its parts are next to each other.
+    func rows(from items: [TreatmentLayoutItem]) -> [TreatmentLayoutRow] {
+        var rows: [TreatmentLayoutRow] = []
+        var remaining = items[...]
+        while let first = remaining.first {
+            let neighbors = Array(remaining.prefix(2))
+            let pair = neighbors.count == 2 ? combined.first { Set($0.items) == Set(neighbors) } : nil
+            rows.append(TreatmentLayoutRow(items: pair == nil ? [first] : neighbors, pair: pair))
+            remaining = remaining.dropFirst(pair == nil ? 1 : 2)
+        }
+        return rows
+    }
+
+    /// The pairs that can be combined now: both parts are in the layout
+    func combinablePairs(available: Set<TreatmentLayoutItem>) -> [TreatmentLayoutPair] {
+        let placed = placedItems(available: available)
+        return TreatmentLayoutPair.allCases.filter { $0.items.allSatisfy(placed.contains) }
+    }
+
     // MARK: - Changing
+
+    /// Combining moves the lower part up to the other one, so the two are next to each other.
+    mutating func setCombined(_ pair: TreatmentLayoutPair, _ isCombined: Bool) {
+        guard isCombined else {
+            combined.remove(pair)
+            return
+        }
+        let parts = order.filter(pair.items.contains)
+        order.removeAll { $0 == parts[1] }
+        if let index = order.firstIndex(of: parts[0]) { order.insert(parts[1], at: index + 1) }
+        combined.insert(pair)
+    }
 
     /// Puts `item` where `target` is; the parts in between move over by one.
     mutating func place(_ item: TreatmentLayoutItem, on target: TreatmentLayoutItem) {
@@ -178,14 +237,17 @@ struct TreatmentLayout: Equatable {
         hidden.remove(item)
     }
 
-    /// Puts `item` at `index` among the placed parts, after the last one if `index` is past the end
-    mutating func move(_ item: TreatmentLayoutItem, to index: Int, available: Set<TreatmentLayoutItem>) {
+    /// Puts a row's parts at `index` among the other rows, after the last one if `index` is past the end
+    mutating func move(_ items: [TreatmentLayoutItem], to index: Int, available: Set<TreatmentLayoutItem>) {
         let placed = placedItems(available: available)
-        if placed.indices.contains(index) {
-            place(item, on: placed[index])
-        } else if placed.last != item {
-            placeLast(item)
-        }
+        let others = rows(from: placed.filter { !items.contains($0) })
+        let isPlaced = items.allSatisfy(placed.contains)
+        if isPlaced, rows(from: placed).firstIndex(where: { $0.items == items }) == min(index, others.count) { return }
+
+        order.removeAll(where: items.contains)
+        let target = others.indices.contains(index) ? order.firstIndex(of: others[index].items[0]) : nil
+        order.insert(contentsOf: items, at: target ?? order.endIndex)
+        hidden.subtract(items)
     }
 
     mutating func placeLast(_ item: TreatmentLayoutItem) {
@@ -198,6 +260,7 @@ struct TreatmentLayout: Equatable {
     @discardableResult mutating func remove(_ item: TreatmentLayoutItem) -> Bool {
         guard !item.isRequired else { return false }
         hidden.insert(item)
+        combined = combined.filter { !$0.items.contains(item) }
         return true
     }
 }
@@ -206,6 +269,7 @@ extension TreatmentLayout: Codable {
     private enum CodingKeys: String, CodingKey {
         case order
         case hidden
+        case combined
     }
 
     /// Decodes names, not items, so a part this version does not know is skipped
@@ -214,9 +278,11 @@ extension TreatmentLayout: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let order = try container.decode([String].self, forKey: .order)
         let hidden = try container.decodeIfPresent([String].self, forKey: .hidden) ?? []
+        let combined = (try? container.decodeIfPresent([String].self, forKey: .combined)) ?? []
         self.init(
             order: order.compactMap(TreatmentLayoutItem.init(rawValue:)),
-            hidden: Set(hidden.compactMap(TreatmentLayoutItem.init(rawValue:)))
+            hidden: Set(hidden.compactMap(TreatmentLayoutItem.init(rawValue:))),
+            combined: Set(combined.compactMap(TreatmentLayoutPair.init(rawValue:)))
         )
     }
 
@@ -224,6 +290,7 @@ extension TreatmentLayout: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(order.map(\.rawValue), forKey: .order)
         try container.encode(order.filter(hidden.contains).map(\.rawValue), forKey: .hidden)
+        try container.encode(TreatmentLayoutPair.allCases.filter(combined.contains).map(\.rawValue), forKey: .combined)
     }
 }
 
@@ -249,29 +316,5 @@ struct TreatmentLayoutSection: Identifiable, Equatable {
             occurrences[run.group] = occurrence + 1
             return TreatmentLayoutSection(id: "\(run.group.rawValue)-\(occurrence)", items: run.items)
         }
-    }
-}
-
-/// A row on a card: one part, or two that share a row while they are next to each other in their default order
-struct TreatmentLayoutRow: Identifiable, Equatable {
-    static let timeAndNote: [TreatmentLayoutItem] = [.time, .note]
-    static let recommendationAndBolus: [TreatmentLayoutItem] = [.recommendation, .bolus]
-    static let reminderAndExternalInsulin: [TreatmentLayoutItem] = [.mealTimeReminder, .externalInsulin]
-
-    private static let pairs = [timeAndNote, recommendationAndBolus, reminderAndExternalInsulin]
-
-    let items: [TreatmentLayoutItem]
-
-    var id: TreatmentLayoutItem { items[0] }
-
-    static func rows(from items: [TreatmentLayoutItem]) -> [TreatmentLayoutRow] {
-        var rows: [TreatmentLayoutRow] = []
-        var remaining = items[...]
-        while let first = remaining.first {
-            let pair = pairs.first { remaining.starts(with: $0) }
-            rows.append(TreatmentLayoutRow(items: pair ?? [first]))
-            remaining = remaining.dropFirst(pair?.count ?? 1)
-        }
-        return rows
     }
 }
